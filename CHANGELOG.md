@@ -73,21 +73,27 @@ packages decides how much the gates of a project test, and the new level `verify
 - **IDs of approval requests:** hexadecimal, so that no command reads one as an option.
 - **Tests in projects:** the spelling tests no longer depend on the languages of the program, the ports of the tests
   start at 10100, above those a browser refuses to open, and the file server tests pass on a server that hides links.
+  A test of the external database no longer expects exactly one revision: it failed in a project without a table of its
+  own there, and in one with a second revision.
 - **The steady-load test** counts the log segments of the database against their own bound.
 
 ### Code changes
 
 Carry these steps out in a project built with 1.3.0 (one built with an older version carries out the steps of each
 version in between first). The files come from the tag `v1.4.0` of the template (`git -C <template checkout> show
-v1.4.0:<path>`, or the release's source archive). The security step comes first, as a commit of its own
-(`fix(core): apply the security fixes of Aquarium 1.4.0`); the others follow as one step (`feat(core): apply the code
-changes of Aquarium 1.4.0`).
+v1.4.0:<path>`, or the release's source archive). What a file marks for a block the project does not have stays out:
+everything from `aquarium:begin block <name>` to `aquarium:end block <name>`, and each line with `aquarium:block
+<name>`. After that, `scripts/dev --no-build bash -c 'ruff check --fix-only --select I src tests scripts && ruff format
+src tests scripts'` puts the imports and the blank lines in order. The security step comes first, as a commit of its
+own (`fix(core): apply the security fixes of Aquarium 1.4.0`); the others follow as one step (`feat(core): apply the
+code changes of Aquarium 1.4.0`).
 
 1. **Security: links on SFTP servers, asyncssh and PyYAML.** Take `remote.py`, `sftp.py` and `webdav.py` in
    `src/app/platform/gateways/file_gateway/`, `tests/fakes/folder_store.py` and `tests/support/file_servers.py` from
-   `v1.4.0`. In `config/build/licenses.toml`, take the entries of `cryptography` and `pyyaml` from there; then
-   `scripts/dev --no-build uv add asyncssh==2.25.0 cryptography==51.0.1 pyyaml==6.0.5`, `scripts/update_toolchain
-   update` and `scripts/licenses generate`. Verify with `scripts/gates check`, then commit.
+   `v1.4.0`, with the block `external-db` also `tests/integration/test_external_db_backup.py`. In
+   `config/build/licenses.toml`, take the entries of `cryptography` and `pyyaml` from there; then `scripts/dev
+   --no-build uv add asyncssh==2.25.0 cryptography==51.0.1 pyyaml==6.0.5`, `scripts/update_toolchain update` and
+   `scripts/licenses generate`. Verify with `scripts/gates check`, then commit.
 2. **Ask the user two things:**
    - which test package the project takes. `package` replaces `depth`, `coverage` and `mutation` in
      `config/build/gates.toml`, and the gates stop until it stands there; the header of the file in `v1.4.0` says what
@@ -97,11 +103,8 @@ changes of Aquarium 1.4.0`).
 3. **The files of Aquarium Core.** `git -C <template checkout> diff --name-status v1.3.0 v1.4.0 -- src frontend/src
    frontend/tests tests scripts docs` lists them: take each changed (`M`) and new (`A`) file whose owner in
    `config/build/blocks.toml` of `v1.4.0` is Aquarium Core, the new block `user-secrets`, a building block the project
-   has, or a UI language it has; leave template-only files such as `scripts/maintain/` and `docs/decisions/` out. What
-   a file marks for a block the project does not have stays out too (from `aquarium:begin block <name>` to
-   `aquarium:end block <name>`, and each line with `aquarium:block <name>`); `scripts/dev --no-build ruff format src
-   tests scripts` then removes the blank lines left over. A file the project changed itself: merge the change in, never
-   overwrite it. Among them are the new revision
+   has, or a UI language it has; leave template-only files such as `scripts/maintain/` and `docs/decisions/` out. A
+   file the project changed itself: merge the change in, never overwrite it. Among them are the new revision
    `src/app/modules/jobs/adapters/migrations/0003_a_job_that_waits_for_an_approval.py`, which the next start applies,
    `src/app/kernel/approval.py`, `src/app/platform/gateways/file_gateway/tool_files.py` and `src/app/project_parts.py`
    with `tool_files`. `src/app/wiring.py` and `src/app/entrypoints/cli/render_project.py` are the project's own: one

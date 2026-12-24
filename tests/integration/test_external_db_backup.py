@@ -16,11 +16,13 @@ import secrets
 import tomllib
 from collections.abc import Callable, Iterator
 from contextlib import closing
+from functools import partial
 from pathlib import Path
 
 import pytest
 from sqlalchemy import URL, Connection, Engine, create_engine
 
+from app import bootstrap
 from app.bootstrap import Bootstrap
 from app.entrypoints.application import Terminal
 from app.entrypoints.cli.run import main
@@ -30,7 +32,7 @@ from app.kernel.paths import AppPaths
 from app.platform.gateways.relational_gateway import migration as migration_module
 from app.platform.gateways.relational_gateway.backup import ExternalBackup
 from app.platform.gateways.relational_gateway.connection import ExternalDatabase
-from app.platform.gateways.relational_gateway.migration import upgrade_on
+from app.platform.gateways.relational_gateway.migration import ExternalMigrations, upgrade_on
 
 # aquarium:begin block example-db
 from app.platform.gateways.relational_gateway.replacing import MARKER
@@ -106,10 +108,16 @@ class Ledger:
 
 
 @pytest.fixture
-def ledger(tmp_path: Path) -> Iterator[Ledger]:
-    versions = tmp_path / "versions"
-    versions.mkdir()
-    (versions / "0001_ledger.py").write_text(FIRST, encoding="utf-8")
+def versions(tmp_path: Path) -> Path:
+    """The folder with the revision above alone, whatever tables the program has."""
+    folder = tmp_path / "versions"
+    folder.mkdir()
+    (folder / "0001_ledger.py").write_text(FIRST, encoding="utf-8")
+    return folder
+
+
+@pytest.fixture
+def ledger(tmp_path: Path, versions: Path) -> Iterator[Ledger]:
     with empty_database("postgresql", tmp_path) as gateway:
         database = gateway()
         with database.connection() as connection, connection.begin():
@@ -402,10 +410,13 @@ def _core_migrations(paths: AppPaths) -> set[tuple[str, str]]:
 def test_a_failed_external_migration_of_an_update_puts_both_sides_back(
     tmp_path: Path,
     environ: dict[str, str],
+    versions: Path,
     later: NextVersion,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """DAT-04: PostgreSQL rolls the revisions back, the update the SQLite files."""
+    with_ledger = partial(ExternalMigrations, versions=versions)
+    monkeypatch.setattr(bootstrap, "ExternalMigrations", with_ledger)
     program = program_with(tmp_path, "pool_size", "pool_size")
     assert _run(program, {}, "status").code == ExitCode.SUCCESS  # initial version, no database yet
     before = _core_migrations(program)
@@ -428,10 +439,11 @@ def test_a_failed_external_migration_of_an_update_puts_both_sides_back(
     assert failed.code == ExitCode.VERSION, failed.stderr
     assert _core_migrations(program) == before
     assert program.program_version.read_text(encoding="utf-8") == f"{initial}\n"
-    gone = "SELECT to_regclass('checksum_run')::text, to_regclass('alembic_version')::text"
-    assert _sql(environ, gone) == [(None, None)]
+    tables = "SELECT to_regclass('ledger')::text, to_regclass('alembic_version')::text"
+    assert _sql(environ, tables) == [(None, None)]
     monkeypatch.setattr(migration_module, "upgrade_on", upgrade)
     assert _run(program, environ, "status").code == ExitCode.SUCCESS
+    assert _sql(environ, tables) == [("ledger", "alembic_version")]
     assert _sql(environ, "SELECT version_num FROM alembic_version") == [("0001",)]
     assert _core_migrations(program) > before
 
