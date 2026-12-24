@@ -9,7 +9,7 @@ follows. The details are read when a task needs them:
 
 | File | When |
 | --- | --- |
-| [maintaining/release.md](maintaining/release.md) | a release: its scope, the package check, the release pull request, the tag, the release page |
+| [maintaining/release.md](maintaining/release.md) | a release or a release candidate: its version, its page, its scope, the package check, the release pull request, the tag, the way online |
 | [maintaining/packages.md](maintaining/packages.md) | a package or tool changes, a security fix, a package Aquarium provides itself |
 | [maintaining/rules.md](maintaining/rules.md) | a rule, skill, document or the README changes |
 | [maintaining/pitfalls.md](maintaining/pitfalls.md) | before tests, a large change or a run that turned red: the lessons from earlier bugs and failures |
@@ -36,7 +36,8 @@ rules for developing Aquarium.
 an exception of Aquarium Core is recorded with its reason.
 
 **The vision is not up for change.** The stack, the program, the verbs of the Aquarium CLI and the names Aquarium Core
-and Aquarium Edition stay. A review that criticizes them leads to a better explanation, never to removing or rebuilding
+and Aquarium Edition stay. A part of the stack changes only when it is really necessary, and only after the owner has
+agreed to it in an issue. A review that criticizes them leads to a better explanation, never to removing or rebuilding
 them. The family of variants (Cove, Reef, Atoll) is better named too often than too seldom.
 
 ## Roles
@@ -65,10 +66,11 @@ An agent works for one maintainer, inside a piece of work whose scope that maint
   green, and only then continue with the next step (such as a release); a failure on an already open branch is fixed
   directly on that branch. The owner's confirmation is still required if the fix would touch a gated area below
   (architecture, scope, security, license, release, or an irreversible change).
-- **With the owner's confirmation, each one by itself:** every release and pre-release (before the tag, before
-  `scripts/update_toolchain prerelease --confirm`, before `release --confirm`, and before publishing); repository
-  settings, rulesets, visibility, secrets, creating or changing the repository's label definitions (assigning existing
-  labels to an issue is normal work); a push to the container registry.
+- **With the owner's confirmation, each one by itself:** every release and every release candidate (before the tag,
+  before `scripts/update_toolchain release --confirm`, and before publishing; the owner may confirm the whole way of
+  one release at once); files staged for the CI (`scripts/update_toolchain stage --confirm`); repository settings,
+  rulesets, visibility, secrets, creating or changing the repository's label definitions (assigning existing labels to
+  an issue is normal work); a push to the container registry.
 - **Delete:** only branches it merged, and its own throwaway things (temporary folders, its own Docker containers,
   images and volumes). Deleting a file inside a pull request is ordinary work. Everything else is confirmed first:
   releases, tags, packages and images in the registry, issues, branches that are not merged, data.
@@ -92,7 +94,8 @@ The agent decides small things of content itself and names them in the pull requ
 agent"). It asks before anything that cannot be undone, touches security, a license or a publication, changes the scope,
 chooses between fundamentally different ways or contradicts an earlier decision. How work is cut into commits, branches
 and pull requests, and what appears on GitHub, follows these rules; what they do not cover, the agent proposes and the
-maintainer decides. A maintainer may make an exception to any rule; the exception is recorded in the pull request.
+maintainer decides. A maintainer may make an exception to any rule, recorded in the pull request, but not to those of a
+release ([maintaining/release.md](maintaining/release.md)): they hold always and in full, for everyone.
 
 At the start the agent names the state (branch, open issues and pull requests, unfinished work with the last comment of
 its issue, [Handing over](#handing-over-unfinished-work)) and waits for the maintainer's go; nothing starts only because
@@ -132,11 +135,10 @@ Claude Code also lists the skills of the repository to the agent. A maintainer t
    statement about the state, ask Git and GitHub again; never answer from memory.
 2. **Issue.** Every piece of work is an issue, never only a note, and every issue carries at least one matching label
    (if none is set, a maintainer or agent adds it). What a release holds is planned in the issue of the release (label
-   `release`, [maintaining/release.md](maintaining/release.md#1-the-scope)), never in a milestone on GitHub; its level
-   follows from its changes by a [fixed table](maintaining/release.md#the-version), and only the owner makes an
-   exception. Before the
-   work starts, its full scope is written in the issue, every part listed; the maintainer approves, strikes or postpones
-   parts there, and every decision stays in the issue or pull request that led to it, with who made it.
+   `release`, [maintaining/release.md](maintaining/release.md#1-the-scope)), never in a milestone on GitHub; its version
+   skips none and follows from its changes by a [fixed table](maintaining/release.md#the-version), without an exception.
+   Before the work starts, its full scope is written in the issue, every part listed; the maintainer approves, strikes
+   or postpones parts there, and every decision stays in the issue or pull request that led to it, with who made it.
    An issue keeps its full scope: a part goes only with a note in the issue. Before asking, search the issues, the
    pull requests, the documents and the rules.
 3. **Branch.** One branch per piece of work, from `main`, named in lowercase English words with hyphens that say what
@@ -153,7 +155,7 @@ Claude Code also lists the skills of the repository to the agent. A maintainer t
    72 characters: what and why, then the main parts as a list; one or two sentences for a small commit. Never a line
    that credits an AI tool. The `commit-msg` hook runs `python3 scripts/maintain/check_commit.py`; run it on the message
    before the commit. After any change to `config/build/targets.toml`, run `scripts/update_toolchain check-released`
-   before pushing so a needed SemVer pre-release (`vX.Y.Z-rc.N`) is caught immediately
+   before pushing: it names every archived file the CI cannot load yet, which is staged first
    ([maintaining/packages.md](maintaining/packages.md)).
 6. **Pull request.** The title has the form of a commit subject (GIT-08) — under squash and merge, GitHub uses the
    pull request title plus `(#<n>)` as the commit subject on `main` and places the branch's commit details in the
@@ -161,17 +163,17 @@ Claude Code also lists the skills of the repository to the agent. A maintainer t
    ([the template](.github/pull_request_template.md)). The checks are those that matter: the gates with their level
    and architecture, mutation testing, the tests that prove the change; never checks that only read texts.
    `python3 scripts/maintain/check_pr.py` checks title, branch and description.
-   **The CI's time is a fixed rule, in three stages.** A pull request runs the short check, aiming at 5 minutes, at most
-   10: on x86-64 and ARM64, the fast gates and the unit, contract and structural tests, no integration tests and no
-   mutation testing. A push to `main`, after a merge, runs `check` over everything but the pruned program, with the stress
-   tests and the image, aiming at 15 minutes, at most 30; it blocks no pull request but reports at once what the short
-   check leaves out. The pull request of a release runs `full` and the whole mutation suite, aiming at 45 minutes, at
-   most 60. Every stage runs in as many parts side by side as GitHub runs at once, and every job has a timeout of its
-   stage's limit. A stage that takes longer than its aim is a defect: its tests are made faster or cut into more parts
-   at once, never dropped. A test that fails by chance, without a change that explains it, leaves the pull request's run
-   at once: it gets an issue and is fixed before the release; no release ships while such an issue is open, and nobody
-   runs a pull request again until it turns green. A red `main` comes first: it is fixed or its merge reverted before
-   the next merge.
+   **The CI's time is a fixed rule, in three stages.** A pull request runs the short check, aiming at 5 minutes, at
+   most 10: on x86-64 and ARM64, the fast gates and the unit, contract and structural tests, no integration tests and
+   no mutation testing. A push to `main`, after a merge, runs `check` over everything but the pruned program, with the
+   stress tests and the image, aiming at 15 minutes, at most 30; it blocks no pull request but reports at once what the
+   short check leaves out. The pull request of a release runs `full` and the whole mutation suite, aiming at 45
+   minutes, at most 60; that of a release candidate runs the short check only. Every stage runs in as many parts side
+   by side as GitHub runs at once, and every job has a timeout of its stage's limit. A stage that takes longer than its
+   aim is a defect: its tests are made faster or cut into more parts at once, never dropped. A test that fails by
+   chance, without a change that explains it, leaves the pull request's run at once: it gets an issue and is fixed
+   before the release; no release ships while such an issue is open, and nobody runs a pull request again until it
+   turns green. A red `main` comes first: it is fixed or its merge reverted before the next merge.
 
    **A red job is found locally, not by pushing again.** The workflows hold no logic: every step of more than two
    lines is a command of `scripts/workflow.py` (or, for the template's release, `scripts/standards_release.py`), and
@@ -232,8 +234,9 @@ stops after its comment.
 ## Security
 
 A security report, an advisory on a package of the image (Dependabot, `pip-audit`, `npm audit`, its maker) or a
-security bug in the code of Aquarium Core is assessed within 7 days and fixed in a patch release with its code
-steps (`### Code changes`). A security fix of a package never waits for the usual 5 days
+security bug in the code of Aquarium Core is assessed within 7 days. Its fix waits for nothing else and comes with the
+next release, with its code steps (`### Code changes`, [maintaining/release.md](maintaining/release.md#rhythm)). A
+security fix of a package never waits for the usual 5 days
 ([maintaining/packages.md](maintaining/packages.md#security-fixes)). How a vulnerability is reported is in
 [SECURITY.md](SECURITY.md).
 

@@ -16,7 +16,7 @@ tests that matter. Never a check that only reads texts. -->
 - [ ] One thing, on a branch of its own whose name says what it does
 - [ ] Tests first: a bug is shown by a test that fails without the fix
 - [ ] Documentation and rules changed together with the code
-- [ ] No dependency file changed, unless an issue agreed it
+- [ ] No dependency file and no part of the tech stack changed, unless an issue agreed it
 - [ ] A bug or failure whose cause was found left its lesson, as a test or in `maintaining/pitfalls.md`
 - [ ] A fundamental decision has its record in `docs/decisions/`, a new name its entry in `docs/terms.md`
 

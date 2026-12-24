@@ -8,13 +8,13 @@
 #       Loads every file that the build takes from a release (`from = "release"`, such as the browser of the dev
 #       stage) into the local cache toolchain/, with gh (private repositories too) or curl, and checks size and
 #       SHA-256 — never from an upstream source URL:
-#         1. First (always primary): from the published release vX.Y.Z of pyproject.toml (checked against its
-#            SHA256SUMS), or from the release an entry names in `release`.
-#         2. Automatic fallback when vX.Y.Z is not published yet (e.g. a release pull request or release.yml):
+#         1. First (always primary): from the published release of the version in pyproject.toml, vX.Y.Z or
+#            vX.Y.Z-rc.N (checked against its SHA256SUMS), or from the release an entry names in `release`.
+#         2. Automatic fallback when that one is not published yet (e.g. a release pull request or release.yml):
 #            unchanged files from the newest published regular release.
-#         3. Automatic fallback only for files not yet matching in (1) or (2): from published SemVer pre-releases
-#            (vX.Y.Z-rc.N, checked against their SHA256SUMS).
-#       With --release-only (or when HEAD is tagged with the published regular release vX.Y.Z), fallbacks (2) and
+#         3. Automatic fallback only for files not yet matching in (1) or (2): from the staged files (`stage`), then
+#            from published SemVer pre-releases (vX.Y.Z-rc.N, checked against their SHA256SUMS).
+#       With --release-only (or when HEAD is tagged with the published release of its version), fallbacks (2) and
 #       (3) stay off so a broken or incomplete release always fails. A file already in toolchain/ is kept when its
 #       size and SHA-256 match and loaded again when not. Without --arch: this host's architecture. With
 #       [toolchain] images = "local" it then loads the images kept in toolchain/images/ (scripts/mirror_images --load,
@@ -22,14 +22,17 @@
 #   scripts/update_toolchain verify [--arch x86_64|aarch64|all]
 #       Checks the SHA-256 of every file the build takes from the local cache (not the source packages).
 #   scripts/update_toolchain check-released [--arch x86_64|aarch64|all]
-#       Checks (read-only, without downloading archives) that every `from = "release"` file in targets.toml (for all
-#       architectures by default) is already present in a published release (matching size and SHA-256 from
-#       toolchain.json) or SemVer pre-release (matching SHA-256 from SHA256SUMS). Exits 0 when covered, or 1 naming
-#       every file that needs a SemVer pre-release first.
-#   scripts/update_toolchain prerelease vX.Y.Z-(alpha|beta|rc).N [--confirm]
-#       Publishes a SemVer pre-release (never marked latest, never offered as a standards update) holding only the
-#       `from = "release"` files that are not yet in any published release or pre-release, together with SHA256SUMS.
-#       Without --confirm it only shows what it would upload; publishing needs the owner's permission (GIT-10).
+#       Checks (read-only, without downloading archives) that the CI and every other computer can load each
+#       `from = "release"` file of targets.toml (for all architectures by default): it is in a published release or
+#       pre-release (size and SHA-256 from toolchain.json, SHA-256 from SHA256SUMS), or it is staged. Exits 0 when
+#       all are covered, or 1 naming every file that has to be staged first.
+#   scripts/update_toolchain stage [--confirm]
+#       Stages the `from = "release"` files that no release holds yet, so that the CI and other computers can load
+#       them before the release that will carry them. No release is made for that: one always carries every attachment
+#       (REL-01). They go into Git of [toolchain] repository, each as a commit of its own under
+#       refs/toolchain/<SHA-256>, in parts of 45 MB, since GitHub takes no file over 100 MB; no branch and no tag
+#       leads there, and no clone loads them. The staged files a release holds by now are removed. Without --confirm
+#       it only shows both; pushing needs the owner's permission (GIT-10).
 #   scripts/update_toolchain update
 #       Brings the entries to the pinned versions (after a new version in [python], [tools], a new Playwright in
 #       uv.lock or a new Debian snapshot): copies the dpkg status of the base image per architecture ([toolchain]
@@ -54,7 +57,8 @@
 #       of vX.Y.Z that the release workflow made for the tag and checks every attachment. Publishing the draft needs
 #       the user's permission (GIT-10).
 #   scripts/update_toolchain upload [--confirm]
-#       For a project on GitHub that does not publish (REL-07, SET-07): uploads every file that is in no release
+#       For a project on GitHub that does not publish (REL-07, SET-07), never for Aquarium itself, whose releases are
+#       all complete: uploads every file that is in no release
 #       yet, for all architectures, into a new release toolchain-<date> of [toolchain] repository, marked as not
 #       latest, and records the release in each file's entry (REL-01); the source packages and SBOMs
 #       (`from = "sources"`) go into toolchain-<date>-sources (REL-04). A release stays a draft until every asset
@@ -117,6 +121,11 @@ project_field() {  # $1 = name or version: of [project] in pyproject.toml, which
     pyproject.toml
 }
 
+project_tag() {  # vX.Y.Z, or vX.Y.Z-rc.N for the X.Y.ZrcN that pyproject.toml has by PEP 440
+  sed -E 's/^v?/v/; s/([0-9])(a|b|rc)([0-9]+)$/\1-\2.\3/; s/-a\./-alpha./; s/-b\./-beta./' \
+    <<<"$(project_field version)"
+}
+
 repository() {
   awk '/^\[/ { section = $0 } section == "[toolchain]" && $1 == "repository" { gsub(/"/, "", $3); print $3 }' \
     "$TARGETS"
@@ -151,7 +160,8 @@ asset_name() {  # $1 = file name
   sed 's/[^A-Za-z0-9._+-]/./g' <<<"$1"
 }
 
-PRERELEASE_MARKER="<!-- aquarium:toolchain-prerelease -->"
+# Where `stage` puts the files no release holds yet, each under its SHA-256.
+STAGED_REFS=refs/toolchain
 TOOLCHAIN_RELEASE_ONLY=${TOOLCHAIN_RELEASE_ONLY:-0}
 FAILED_BUNDLES=""
 FAILED_SUMS=""
@@ -166,14 +176,6 @@ QUERY_ERROR=""
 
 gh_ready() {
   [[ -z ${TOOLCHAIN_MIRROR:-} ]] && command -v gh >/dev/null && gh auth status >/dev/null 2>&1
-}
-
-pep440_of() {  # $1 = SemVer without leading v (e.g. 1.4.0-rc.1 -> 1.4.0rc1)
-  local v=$1
-  v=${v/-alpha./a}
-  v=${v/-beta./b}
-  v=${v/-rc./rc}
-  printf '%s' "$v"
 }
 
 sums_has_name() {  # $1 = SHA256SUMS file, $2 = exact asset filename
@@ -332,13 +334,12 @@ for item in data if isinstance(data, list) else []:
 }
 
 # Strict release-only mode: --release-only, TOOLCHAIN_RELEASE_ONLY=1, or HEAD sitting directly on
-# the published regular release tag v<project.version>. Fallbacks stay off there.
+# the tag of the published release of its version. Fallbacks stay off there.
 is_strict_release_only() {
   [[ $TOOLCHAIN_RELEASE_ONLY == 1 ]] && return 0
   local wanted
-  wanted=v$(project_field version)
-  wanted=${wanted#vv}
-  if [[ $wanted =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] && command -v git >/dev/null 2>&1; then
+  wanted=$(project_tag)
+  if command -v git >/dev/null 2>&1; then
     if git tag --points-at HEAD 2>/dev/null | grep -qxF "$wanted"; then
       check_release_state "$wanted"
       [[ $RELEASE_STATE == published ]] && return 0
@@ -424,8 +425,8 @@ from_bundle_tag() {  # $1 = tag, $2 = name, $3 = kind, $4 = architecture, $5 = t
   fi
 }
 
-# Stage 3 fallback: looks for a single file in published SemVer pre-releases (never upstream source).
-# Supports both lightweight toolchain pre-releases (direct file + SHA256SUMS) and bundled RCs.
+# Fallback 3, when it is not staged: looks for a file in the published SemVer pre-releases (never upstream source), in
+# their archives or attached by itself.
 from_prerelease() {  # $1 = name, $2 = kind, $3 = arch, $4 = sha, $5 = size, $6 = target file
   local pretag sums asset archive
   load_release_lists
@@ -456,15 +457,85 @@ from_prerelease() {  # $1 = name, $2 = kind, $3 = arch, $4 = sha, $5 = size, $6 
   return 1
 }
 
+# Git at [toolchain] repository, with the sign-in of gh where one is asked for and never with a question. What it
+# carries is compressed already.
+staged_git() {
+  GIT_TERMINAL_PROMPT=0 git -c core.compression=0 \
+    -c credential.helper= -c credential.helper='!gh auth git-credential' "$@"
+}
+
+staged_url() {
+  echo "${TOOLCHAIN_MIRROR:-https://github.com}/$REPOSITORY.git"
+}
+
+# The SHA-256 of every staged file, one per line.
+staged_files() {
+  staged_git ls-remote "$(staged_url)" "$STAGED_REFS/*" | sed "s|^.*$STAGED_REFS/||" || {
+    echo "update_toolchain: cannot read the staged files of $REPOSITORY" >&2
+    return 1
+  }
+}
+
+# The functions for staged files name the result of every step: `set -e` is off where a caller asks for theirs.
+
+# Puts the parts of a commit together in their order, byte for byte: Git changes no line end here.
+join_parts() {  # $1 = Git folder, $2 = commit, $3 = target file
+  local parts blob
+  parts=$(git --git-dir "$1" ls-tree "$2") || return 1
+  : >"$3" || return 1
+  while read -r _ _ blob _; do
+    git --git-dir "$1" cat-file blob "$blob" >>"$3" || return 1
+  done <<<"$parts"
+}
+
+# Loads a staged file.
+from_staged() {  # $1 = SHA-256, $2 = target file
+  local work status=1
+  work=$(mktemp -d) || return 1
+  if git init -q --bare "$work" \
+    && staged_git --git-dir "$work" fetch -q "$(staged_url)" "$STAGED_REFS/$1" 2>/dev/null; then
+    join_parts "$work" FETCH_HEAD "$2" && status=0
+  fi
+  rm -rf "$work"
+  return "$status"
+}
+
+# Prints a new commit without a parent that holds a file in parts of 45 MB, each as it is.
+commit_parts() {  # $1 = file, $2 = Git folder
+  local part blob tree list=""
+  split -b 45000000 "$1" "$2/part." || return 1
+  for part in "$2"/part.*; do
+    blob=$(staged_git --git-dir "$2" hash-object -w --no-filters "$part") || return 1
+    list+="100644 blob $blob"$'\t'"${part##*/}"$'\n'
+  done
+  tree=$(printf '%s' "$list" | git --git-dir "$2" mktree) || return 1
+  git -c user.name=update_toolchain -c user.email=update_toolchain@example.invalid \
+    --git-dir "$2" commit-tree "$tree" -m "${1##*/}"
+}
+
+# Stages one file. Only what gives the file again goes online, since a staged file counts as there from then on; then
+# it is loaded as the CI will load it.
+push_staged() {  # $1 = file, $2 = size, $3 = SHA-256
+  local work commit status=1
+  work=$(mktemp -d) || return 1
+  if git init -q --bare "$work" && commit=$(commit_parts "$1" "$work") \
+    && join_parts "$work" "$commit" "$work/again" && matches_entry "$work/again" "$2" "$3" \
+    && staged_git --git-dir "$work" push -q "$(staged_url)" "$commit:$STAGED_REFS/$3"; then
+    rm -f "$work/again"
+    from_staged "$3" "$work/again" && matches_entry "$work/again" "$2" "$3" && status=0
+  fi
+  rm -rf "$work"
+  ((status == 0)) || echo "update_toolchain: $1 could not be staged and loaded again" >&2
+  return "$status"
+}
+
 # Sets global RESOLVED_PRIMARY once per run (no subshell loss):
-#   Stage 1: explicit BUNDLE_VERSION, or published v<project.version> (always first)
-#   Stage 2: newest published regular release when v<project.version> is not published yet (unless strict)
+#   1. explicit BUNDLE_VERSION, or the published release of the project's version (always first)
+#   2. newest published regular release while that one is not published yet (unless strict)
 resolve_primary_tag() {
   [[ -z $RESOLVED_PRIMARY ]] || return 0
   local wanted
-  wanted=v${BUNDLE_VERSION:-$(project_field version)}
-  wanted=${wanted#vv}
-  [[ $wanted == v* ]] || wanted=v$wanted
+  wanted=${BUNDLE_VERSION:-$(project_tag)}
   if [[ -n ${BUNDLE_VERSION:-} ]]; then
     RESOLVED_PRIMARY=$wanted
     return 0
@@ -519,7 +590,9 @@ fetch() {  # $1 = architecture, $2 = release (default) or sources
         status=1
         if ((strict == 0)); then
           status=0
-          from_prerelease "$name" "$kind" "$arch" "$sha" "$size" "$file.part" || status=$?
+          # The staged file first: it is asked for by its SHA-256, a pre-release only by its whole archive.
+          from_staged "$sha" "$file.part" \
+            || from_prerelease "$name" "$kind" "$arch" "$sha" "$size" "$file.part" || status=$?
         fi
       fi
     else
@@ -685,6 +758,10 @@ upload_kind() {  # $1 = release (build) or sources (REL-04), $2 = --confirm or e
 }
 
 upload() {  # $1 = --confirm or empty
+  [[ ! -f .github/workflows/standards-release.yml ]] || {  # Aquarium itself
+    echo "update_toolchain: Aquarium publishes only complete releases: stage the files, then release vX.Y.Z" >&2
+    return 1
+  }
   UPLOAD_LIST=$(mktemp)
   trap 'rm -f "$UPLOAD_LIST"' EXIT
   if [[ $1 == --confirm ]]; then
@@ -791,143 +868,86 @@ unreleased_entries() {  # $1 = arch, $2 = released index file
   done < <(selected "$1" release)
 }
 
-check_released() {  # $1 = arch (default: all)
-  local total=0 missing=0 name kind sha size release arch
-  CHECK_TMP=$(mktemp -d)
-  trap 'rm -rf "${CHECK_TMP:-}"' EXIT
-  local index="$CHECK_TMP/index" missing_file="$CHECK_TMP/missing"
-  collect_released_index "$index" || return 1
-  while read -r name kind sha size release arch; do
-    [[ $release == - ]] || continue
-    total=$((total + 1))
-  done < <(selected "$1" release)
-  unreleased_entries "$1" "$index" >"$missing_file"
+# Prints the entries that neither a release holds nor a staged file.
+unavailable_entries() {  # $1 = arch, $2 = released index file
+  local name kind sha size arch missing staged
+  missing=$(unreleased_entries "$1" "$2")
+  [[ -n $missing ]] || return 0
+  staged=$(staged_files) || return 1
   while read -r name kind sha size arch; do
-    [[ -n $name ]] || continue
-    echo "update_toolchain: missing from published releases: $name ($arch, $((size / 1000000)) MB)" >&2
-    missing=$((missing + 1))
-  done <"$missing_file"
+    grep -qxF "$sha" <<<"$staged" || echo "$name $kind $sha $size $arch"
+  done <<<"$missing"
+}
+
+check_released() {  # $1 = arch (default: all)
+  local total missing name size arch
+  WORK=$(mktemp -d)
+  trap 'rm -rf "${WORK:-}"' EXIT
+  collect_released_index "$WORK/index" || return 1
+  unavailable_entries "$1" "$WORK/index" >"$WORK/missing" || return 1
+  while read -r name _ _ size arch; do
+    echo "update_toolchain: in no release and not staged: $name ($arch, $((size / 1000000)) MB)" >&2
+  done <"$WORK/missing"
+  total=$(selected "$1" release | awk '$5 == "-"' | wc -l | tr -d ' ')
+  missing=$(wc -l <"$WORK/missing" | tr -d ' ')
   if ((missing == 0)); then
-    echo "update_toolchain: all $total release file(s) are available in published releases (no pre-release needed)" >&2
+    echo "update_toolchain: the CI can load all $total release file(s)" >&2
     return 0
   fi
-  echo "update_toolchain: $missing of $total release file(s) need a SemVer pre-release first:" \
-    "scripts/update_toolchain prerelease v<next>-rc.1 [--confirm]" >&2
+  echo "update_toolchain: $missing of $total release file(s) have to be staged first:" \
+    "scripts/update_toolchain stage [--confirm]" >&2
   return 1
 }
 
-prerelease() {  # $1 = vX.Y.Z-(alpha|beta|rc).N, $2 = --confirm or empty
-  local tag=$1 confirm=${2:-} name kind sha size arch file asset count=0 bytes=0
-  PRERELEASE_TMP=$(mktemp -d)
-  trap 'rm -rf "${PRERELEASE_TMP:-}"' EXIT
-  local index="$PRERELEASE_TMP/index" list="$PRERELEASE_TMP/list" work="$PRERELEASE_TMP/work"
-  mkdir -p "$work"
-  collect_released_index "$index" || return 1
-  check_release_state "$tag"
-  if [[ $RELEASE_STATE == error ]]; then
-    echo "update_toolchain: $QUERY_ERROR" >&2
-    return 1
-  fi
-  if [[ $RELEASE_STATE == published ]]; then
-    echo "update_toolchain: pre-release $tag is already published; choose the next pre-release number" >&2
-    return 1
-  fi
-  : >"$list"
+stage() {  # $1 = --confirm or empty
+  local name kind sha size arch file staged
+  WORK=$(mktemp -d)
+  trap 'rm -rf "${WORK:-}"' EXIT
+  collect_released_index "$WORK/index" || return 1
+  unavailable_entries all "$WORK/index" >"$WORK/new" || return 1
+  staged=$(staged_files) || return 1
+  while read -r sha; do  # what a release holds by now
+    [[ -z $sha ]] || ! grep -q " $sha\$" "$WORK/index" || echo "$sha"
+  done <<<"$staged" >"$WORK/done"
   while read -r name kind sha size arch; do
-    [[ -n $name ]] || continue
     file=toolchain/$(folder "$kind")/$name
-    if ! matches_entry "$file" "$size" "$sha"; then
+    matches_entry "$file" "$size" "$sha" || {
       echo "update_toolchain: $file is missing or damaged; run scripts/update_toolchain update or add first" >&2
       return 1
-    fi
-    ((size < 2147483648)) || { echo "update_toolchain: $name is 2 GiB or larger (REL-03, REL-10)" >&2; return 1; }
-    echo "$name $file $size $sha $arch" >>"$list"
-    count=$((count + 1))
-    bytes=$((bytes + size))
-  done < <(unreleased_entries all "$index")
-  if ((count == 0)); then
-    echo "update_toolchain: every release file is already in a published release; no pre-release needed" >&2
+    }
+    echo "update_toolchain: to stage: $name ($arch, $((size / 1000000)) MB)" >&2
+  done <"$WORK/new"
+  while read -r sha; do echo "update_toolchain: to remove, a release holds it: $sha" >&2; done <"$WORK/done"
+  if [[ ! -s $WORK/new && ! -s $WORK/done ]]; then
+    echo "update_toolchain: nothing to stage and nothing to remove" >&2
     return 0
   fi
-  ((count + 1 <= 1000)) || {
-    echo "update_toolchain: $((count + 1)) files, a release holds at most 1000 (REL-10)" >&2
-    return 1
-  }
-  local clash
-  clash=$(while read -r name _ _ _ _; do asset_name "$name"; done <"$list" | sort | uniq -d)
-  [[ -z $clash ]] || { echo "update_toolchain: these files get the same name on GitHub: $clash" >&2; return 1; }
-  clash=$(cut -d' ' -f1 "$list" | grep -F '#' || true)
-  [[ -z $clash ]] || { echo "update_toolchain: gh cannot upload file names with #: $clash" >&2; return 1; }
-  if [[ $confirm != --confirm ]]; then
-    while read -r name _ size _ arch; do
-      echo "  $name ($arch, $((size / 1000000)) MB)" >&2
-    done <"$list"
-    echo "update_toolchain: publishing pre-release $tag ($count file(s), $((bytes / 1000000)) MB)" \
-      "to $REPOSITORY needs the owner's confirmation; then add --confirm (GIT-10)" >&2
+  if [[ $1 != --confirm ]]; then
+    echo "update_toolchain: pushing to $REPOSITORY needs the owner's permission; then add --confirm (GIT-10)" >&2
     return 0
   fi
   gh auth status >/dev/null 2>&1 || { echo "update_toolchain: gh is missing or not logged in" >&2; return 1; }
-  local sums="$work/SHA256SUMS" check_list="$work/assets.list" notes title
-  : >"$sums"
-  : >"$check_list"
-  local uploads=() start=0
-  while read -r name file size sha _; do
-    asset=$(asset_name "$name")
-    echo "$sha  $asset" >>"$sums"
-    echo "$name $file $size $sha" >>"$check_list"
-    uploads+=("$file")
-  done <"$list"
-  echo "SHA256SUMS $sums $(size_of "$sums") $(sha256_of "$sums")" >>"$check_list"
-  uploads+=("$sums")
-  if [[ $RELEASE_STATE == draft ]]; then
-    local is_pre body present extra
-    is_pre=$(gh release view "$tag" -R "$REPOSITORY" --json isPrerelease --jq .isPrerelease 2>/dev/null || true)
-    body=$(gh release view "$tag" -R "$REPOSITORY" --json body --jq .body 2>/dev/null || true)
-    if [[ $is_pre != true ]] || ! grep -qF "$PRERELEASE_MARKER" <<<"$body"; then
-      echo "update_toolchain: draft $tag is not a toolchain pre-release draft; refusing to touch it" >&2
-      return 1
-    fi
-    present=$(release_assets "$tag")
-    extra=$(comm -23 <(cut -d' ' -f1 <<<"$present" | sed '/^$/d' | sort) \
-      <(while read -r name _ _ _; do asset_name "$name"; done <"$check_list" | sort))
-    [[ -z $extra ]] || {
-      echo "update_toolchain: draft $tag holds unexpected assets: $extra" >&2
-      echo "update_toolchain: delete it with: gh release delete $tag -R $REPOSITORY" >&2
-      return 1
-    }
-    echo "update_toolchain: continuing toolchain pre-release draft $tag" >&2
-  else
-    title="$(project_field name) $tag (toolchain pre-release)"
-    notes=$(printf '%s\n\n%s\n%s\n' \
-      "$PRERELEASE_MARKER" \
-      "Prepared toolchain files ahead of the next release (REL-01, REL-02)." \
-      "This is a pre-release and never becomes latest; the full release bundles every file.")
-    gh release create "$tag" -R "$REPOSITORY" --draft --prerelease --latest=false \
-      --title "$title" --notes "$notes"
-  fi
-  while ((start < ${#uploads[@]})); do
-    gh release upload "$tag" -R "$REPOSITORY" --clobber "${uploads[@]:start:20}"
-    start=$((start + 20))
-  done
-  check_assets "$tag" "$check_list" || {
-    echo "update_toolchain: the draft $tag stays unpublished; rerun prerelease $tag --confirm" >&2
-    return 1
-  }
-  gh release edit "$tag" -R "$REPOSITORY" --draft=false --prerelease --latest=false >/dev/null
-  echo "update_toolchain: pre-release $tag published with $count file(s) and SHA256SUMS" >&2
+  while read -r name kind sha size arch; do
+    push_staged "toolchain/$(folder "$kind")/$name" "$size" "$sha" </dev/null || return 1
+    echo "update_toolchain: staged $name" >&2
+  done <"$WORK/new"
+  git init -q --bare "$WORK/git"
+  while read -r sha; do
+    staged_git --git-dir "$WORK/git" push -q "$(staged_url)" ":$STAGED_REFS/$sha" </dev/null || return 1
+    echo "update_toolchain: removed $sha" >&2
+  done <"$WORK/done"
 }
 
 # The attachments of the release vX.Y.Z (see the header).
 release() {  # $1 = vX.Y.Z, $2 = --confirm or empty
-  local version=${1#v} proj_ver name out list file
+  local version=${1#v} name out list file
   name=$(project_field name)
-  proj_ver=$(project_field version)
-  [[ $version == "$proj_ver" || $(pep440_of "$version") == "$proj_ver" ]] || {
-    echo "update_toolchain: $1 is not the version of pyproject.toml ($proj_ver)" >&2
+  [[ $1 == "$(project_tag)" ]] || {
+    echo "update_toolchain: $1 is not the version of pyproject.toml ($(project_field version))" >&2
     return 1
   }
   # The files that did not change come from the newest published regular release; any newly
-  # updated files already in toolchain/ (or in a SemVer pre-release) are picked up too.
+  # updated files already in toolchain/ (or in a pre-release, or staged) are picked up too.
   load_release_lists
   [[ $RESOLVED_LATEST != v* ]] || BUNDLE_VERSION=$RESOLVED_LATEST
   fetch all sources || return 1
@@ -955,7 +975,7 @@ release() {  # $1 = vX.Y.Z, $2 = --confirm or empty
 usage() {
   usage="usage: scripts/update_toolchain fetch [--arch x86_64|aarch64|all] [--release-only]"
   echo "$usage | verify [--arch x86_64|aarch64|all] | check-released [--arch x86_64|aarch64|all]" \
-    "| update | add … | prerelease vX.Y.Z-rc.N [--confirm] | release vX.Y.Z [--confirm] | upload [--confirm]" >&2
+    "| stage [--confirm] | update | add … | release vX.Y.Z [--confirm] | upload [--confirm]" >&2
   exit 2
 }
 
@@ -974,14 +994,9 @@ case $command in
   add)
     exec scripts/dev python3 scripts/toolchain.py add "$@"
     ;;
-  upload)
+  stage | upload)
     [[ $# -eq 0 || ($# -eq 1 && $1 == --confirm) ]] || usage
-    upload "${1:-}"
-    ;;
-  prerelease)
-    [[ $# -ge 1 && $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[1-9][0-9]*$ ]] || usage
-    [[ $# -eq 1 || ($# -eq 2 && $2 == --confirm) ]] || usage
-    prerelease "$1" "${2:-}"
+    "$command" "${1:-}"
     ;;
   release)
     [[ $# -ge 1 && $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]] || usage

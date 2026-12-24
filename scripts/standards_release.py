@@ -3,46 +3,56 @@
 
 Removed from user projects in M1-S1 (`SET-04`, `[template_only]` in `config/build/blocks.toml`).
 
+There are two kinds of releases, `vX.Y.Z` and the release candidate `vX.Y.Z-rc.N`, and both are made
+by these commands in the same way: the same page, the same attachments (maintaining/release.md).
+
 Commands:
 - `check --version <ver> [--previous <ver>] [--changelog <path>]`:
   verifies that `[standards].version`, `pyproject.toml`, the `SKILL.md` of every Aquarium skill
   and its pointer in `.claude/skills/`, every template-owned block marker in `AGENTS.md` and the
   main skill, the `rules-summary` block parity, every skill's `SHA256SUMS` and `chat/` agree on
   `<ver>`, and so does the line `- Built with: Aquarium v<ver>` in `AGENTS.md`. For a major
-  release (a higher major than the newest older `v*` tag or `--previous`; without either, a
-  version `X.0.0` from `2.0.0` on), such as a Bootstrap 6 upgrade, requires a `Migration`
-  section in the changelog entry. The highlights stay within the kind of the release: a patch
-  at most two sentences and no picture, a minor two pictures, a major and the first release
-  three. The version is no lower than the level `level` proposes, unless the message of the
-  release commit names the owner's exception (`Release-Level-Exception: <reason>`, also in the
-  pull request; `check` reads the commit, which the squash merge keeps on `main`).
+  release (a higher major than the last release or `--previous`; without either, a version
+  `X.0.0` from `2.0.0` on), such as a Bootstrap 6 upgrade, requires a `Migration` section in the
+  changelog entry. The highlights stay within the kind of the release: a patch at most two
+  sentences and no picture, a minor two pictures, a major and the first release three. The
+  version skips none and is no lower than the level `level` proposes, and a release holds no
+  archived file that no release candidate held before, all without an exception. The page this
+  entry makes has the form of every release (`scripts/maintain/check_release_notes.py`).
+  `--previous` compares with another release than the last one, never with a candidate.
 - `level`: proposes major, minor or patch from the changes since the last release tag, by the
-  table of `maintaining/release.md`, and names every reason. It reads committed changes whose
-  gates ran: `scripts/api_stability.py` finds the breaking changes of the API.
+  table of `maintaining/release.md`, names every reason and says whether a release candidate has
+  to come first. It reads committed changes whose gates ran: `scripts/api_stability.py` finds
+  the breaking changes of the API.
 - `notes --version <ver> [--previous <ver>] [--changelog <path>] [--output <path>]
   [--without-github]`:
   writes the release page: banner, kind, highlights, the changes, new contributors, the full
-  changelog link, update instructions, attachments and how to verify them. The first release
-  takes its short list from the changelog entry; every later one lists the commits since the
-  previous release by kind, each with its author and pull request (or short hash), asking
-  GitHub through `gh api` (signed in, or `GH_TOKEN`). A commit GitHub names no account or pull
-  request for stops the page with an error that names it; only `--without-github` lets such a
-  line name the author and the short hash instead. No emojis. With `--github-output NAME` the
-  page becomes the output NAME of the workflow's step (`GITHUB_OUTPUT`).
+  changelog link, update instructions, attachments and how to verify them, always in this form
+  (`scripts/maintain/check_release_notes.py`). The first release takes its short list from the
+  changelog entry; every later one, a release candidate too, lists the commits since the last
+  release `vX.Y.Z` by kind, each with its author and pull request (or short hash), asking GitHub
+  through `gh api` (signed in, or `GH_TOKEN`). A commit GitHub names no account or pull request
+  for stops the page with an error that names it; only `--without-github` lets such a line name
+  the author and the short hash instead. No emojis. With `--github-output NAME` the page becomes
+  the output NAME of the workflow's step (`GITHUB_OUTPUT`).
 - `version`: the version of the release from the tag pushed (`REF_NAME`) or the input of a dry
-  run (`INPUT_VERSION`, `EVENT_NAME` workflow_dispatch); SemVer only, as the step's outputs
-  `version`, `tag`, `publish` and `prerelease`.
-- `pr-green` (`TAG`, `GH_REPO`): verifies that a published toolchain pre-release (SemVer
-  pre-release carrying the toolchain marker) skips the release build cleanly
-  (`toolchain_prerelease=true`); for every stable release and code pre-release, proves that the
-  tag is the squashed commit of `release-X.Y.Z` on `main` holding the exact tree tested by CI,
-  and that the pull request's head ran the whole suite green with the job "Mutation scores"
-  (`maintaining/release.md`).
+  run (`INPUT_VERSION`, `EVENT_NAME` workflow_dispatch), as the step's outputs `version`, `tag`,
+  `publish` and `prerelease`; every other tag is refused.
+- `ci-green` (`TAG`, `GH_REPO`): proves that the tag is the squashed commit of `release-X.Y.Z` on
+  `main` holding the exact tree its pull request's CI ran green, and that the run on `main` after
+  the merge is green. The pull request of a release ran the whole suite with the job "Mutation
+  scores"; that of a release candidate ran the short check, never the long run.
+- `publish <tag> [--confirm]`: the only way a draft goes online. Refuses unless the draft is
+  complete: its version, its title, its mark as a pre-release, its page, which `notes` writes once
+  more to compare, the six attachments with their checksums, every file of the toolchain and the
+  CI. Only what is online on GitHub counts here as an earlier release or candidate, a tag alone
+  does not. Without `--confirm` it changes nothing.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import itertools
 import json
 import os
@@ -50,15 +60,17 @@ import re
 import secrets
 import subprocess
 import sys
+import tempfile
 import tomllib
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Protocol
 
 import chat_package
 import prune
 import update_standards as std
+from maintain import check_release_notes
 
 ROOT = Path(__file__).resolve().parents[1]
 PYPROJECT_PATH = Path("pyproject.toml")
@@ -98,35 +110,58 @@ def pep440_version(version: std.SemVer) -> str:
     return f"{base}-{version.prerelease}"
 
 
-def _previous_tag_version(root: Path, target: std.SemVer) -> std.SemVer | None:
-    """Finds the newest SemVer Git tag strictly older than `target`, or `None`."""
-    if not (root / ".git").exists():
-        return None
-    done = subprocess.run(
-        ["git", "tag", "--list", "v*"],  # noqa: S607 - git from PATH
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if done.returncode != 0:
-        return None
-    older: list[std.SemVer] = []
-    for line in done.stdout.splitlines():
-        try:
-            ver = std.parse_version(line.strip())
-        except ValueError:
-            continue
-        if ver < target and (not ver.prerelease or target.prerelease):
-            older.append(ver)
-    return max(older) if older else None
+def _tagged(
+    root: Path, online: frozenset[str] | None = None, *, merged: str | None = None
+) -> list[std.SemVer]:
+    """Every release and release candidate tagged in Git.
+
+    Args:
+        root: The template repository.
+        online: The tags whose release is published; given, no other tag counts.
+        merged: Only what this Git ref holds.
+    """
+    held = ("--merged", merged) if merged else ()
+    tags = (_git(root, "tag", "--list", "v*", *held) or "").splitlines()
+    return [
+        std.parse_version(tag)
+        for tag in tags
+        if _TAG.fullmatch(tag) and (online is None or tag in online)
+    ]
+
+
+def _releases(root: Path, online: frozenset[str] | None = None) -> list[std.SemVer]:
+    """Every release `vX.Y.Z` in Git. A release candidate is none."""
+    return [version for version in _tagged(root, online) if not version.prerelease]
+
+
+def _last_release(
+    root: Path, target: std.SemVer, online: frozenset[str] | None = None
+) -> std.SemVer | None:
+    """The newest release `vX.Y.Z` in Git older than `target`, or `None`.
+
+    A release candidate is never the last release: a candidate and the release after it both hold
+    everything since the last `vX.Y.Z`.
+    """
+    return max((version for version in _releases(root, online) if version < target), default=None)
+
+
+def _previous(raw: str | None) -> std.SemVer | None:
+    """The release to compare with instead of the last one.
+
+    Raises:
+        ValueError: It is a release candidate, which nothing is ever compared with.
+    """
+    version = std.parse_version(raw) if raw else None
+    if version is not None and version.prerelease:
+        raise ValueError(f"{version} is a release candidate: compare with the release before it")
+    return version
 
 
 def determine_release_kind(
     root: Path, target: std.SemVer, previous: std.SemVer | None = None
 ) -> str:
     """Classifies a standards release as `major`, `minor` or `patch` (REL-12)."""
-    prev = previous if previous is not None else _previous_tag_version(root, target)
+    prev = previous if previous is not None else _last_release(root, target)
     if prev is not None:
         return std.classify_change(prev, target)
     if target.major >= 2 and target.minor == 0 and target.patch == 0:  # noqa: PLR2004 - a major version from 2 on
@@ -166,7 +201,7 @@ def _rules_summary_block(path: Path) -> str:
 
 
 def _check_built_with(root: Path, expected: str) -> list[str]:
-    """The line `- Built with: Aquarium v<ver>` in AGENTS.md names the release (regeln §6)."""
+    """The line `- Built with: Aquarium v<ver>` in AGENTS.md names the release."""
     agents = root / std.AGENTS_PATH
     built = std._BUILT_WITH.search(agents.read_text(encoding="utf-8")) if agents.is_file() else None
     if built is None:
@@ -260,7 +295,7 @@ def check_release(
 ) -> list[str]:
     """Validates every precondition for a standards release (REL-08, REL-12)."""
     target = std.parse_version(raw_version)
-    previous = std.parse_version(raw_previous) if raw_previous else None
+    previous = _previous(raw_previous)
     kind = determine_release_kind(root, target, previous)
     if kind in {"downgrade", "same"}:
         return [f"release version {target} must be newer than previous version {previous}"]
@@ -281,7 +316,9 @@ def check_release(
                 f"major release {target} needs a Migration section in {changelog.name} (REL-12)"
             )
         problems.extend(
-            _check_highlights(changelog.name, section, release_kind(root, target, previous))
+            highlight_problems(
+                root, raw_version, raw_previous=raw_previous, changelog_path=changelog
+            )
         )
         problems.extend(_check_code_changes(root, target, previous, section))
     elif kind == "major":
@@ -289,6 +326,40 @@ def check_release(
             f"major release {target} requires {changelog.name} with migration notes (REL-12)"
         )
     return problems
+
+
+class Offline:
+    """No GitHub: for a page that is only checked for its form."""
+
+    def commit(self, sha: str) -> tuple[str | None, int | None]:  # noqa: ARG002 - as GitHub
+        """No account and no pull request."""
+        return None, None
+
+    def contributed_before(self, login: str, ref: str) -> bool:  # noqa: ARG002 - as GitHub
+        """Nobody is new."""
+        return True
+
+
+def check_page(
+    root: Path,
+    raw_version: str,
+    *,
+    raw_previous: str | None = None,
+    changelog_path: Path | None = None,
+) -> list[str]:
+    """The page this changelog entry makes has the form of every release."""
+    changelog = changelog_path if changelog_path is not None else root / std.CHANGELOG_PATH
+    if not extract_version_section(changelog, std.parse_version(raw_version)):
+        return []  # check_release names the missing entry
+    page = render_release_notes(
+        root,
+        raw_version,
+        raw_previous=raw_previous,
+        changelog_path=changelog_path,
+        github=Offline(),
+        without_github=True,
+    )
+    return check_release_notes.form_problems(page, check_release_notes.groups())
 
 
 def _check_code_changes(
@@ -300,12 +371,9 @@ def _check_code_changes(
     it, as a test with the old version did in 1.0.1. A step names a file, runs the command that
     writes it, or lists the changes of its folder with `git diff --name-status`.
     """
-    before = previous or _previous_tag_version(root, target)
-    changed = (
-        None
-        if before is None
-        else _git(root, "diff", "--name-only", f"v{before}", _end_ref(root, f"v{target}"))
-    )
+    before = previous or _last_release(root, target)
+    end = _end_ref(root, target.tag)
+    changed = None if before is None else _git(root, "diff", "--name-only", before.tag, end)
     manifest_file = root / prune.MANIFEST_PATH
     if before is None or not changed or not manifest_file.is_file():
         return []
@@ -315,7 +383,6 @@ def _check_code_changes(
         for name in changed.splitlines()
         if prune.is_core_owned(manifest, name) and not name.startswith(_UPDATED_ALONE)
     ]
-    end = _end_ref(root, f"v{target}")
     core = [name for name in core if not _only_the_version(root, before, target, end, name)]
     if not core:
         return []
@@ -342,19 +409,22 @@ def _only_the_version(
     """The file changed only where it names the version of the template.
 
     `update_standards apply` sets `[standards].version` itself, and the version in
-    `pyproject.toml` and what is written from it is the project's own: no step brings them.
+    `pyproject.toml` and what is written from it is the project's own: no step brings them. A
+    release candidate has two spellings, `1.4.0-rc.1` and by PEP 440 `1.4.0rc1`.
     """
     diff = _git(root, "diff", "--unified=0", f"v{before}", end, "--", name) or ""
     lines = diff.splitlines()
     removed = [line[1:] for line in lines if line.startswith("-") and not line.startswith("---")]
     added = [line[1:] for line in lines if line.startswith("+") and not line.startswith("+++")]
-    renamed = [
-        line.replace(str(before), str(target)).replace(
-            pep440_version(before), pep440_version(target)
+    spellings = ((str(before), str(target)), (pep440_version(before), pep440_version(target)))
+    return (
+        bool(removed)
+        and len(removed) == len(added)
+        and all(
+            new != old and new in {old.replace(was, now) for was, now in spellings}
+            for old, new in zip(removed, added, strict=True)
         )
-        for line in removed
-    ]
-    return bool(removed) and renamed == added and renamed != removed
+    )
 
 
 # How far a release raises the version, from low to high; the highest level found wins.
@@ -369,8 +439,6 @@ _SETUP_OPTION = re.compile(r"add_argument\(\s*(?:\"-\w\",\s*)?\"(--[a-z][\w-]*)\
 _XML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 _SETTING = re.compile(r"<setting\b[^>]*?\skey=\"([^\"]+)\"")
 _YAML_KEY = re.compile(r"^(?P<indent> {2})?(?P<key>[a-z_]\w*):(?P<value>[^#]*)")
-_RELEASE_TAG = re.compile(r"^v\d+\.\d+\.\d+$")
-_EXCEPTION = re.compile(r"^Release-Level-Exception: +(\S.*)$", re.MULTILINE)
 
 
 def _rule_ids(text: str) -> set[str]:
@@ -465,6 +533,15 @@ _NAMES = (
 )
 
 
+def _raised(since: std.SemVer, level: str) -> std.SemVer:
+    """The version a release of this level gets after the release `since`."""
+    if level == "major":
+        return std.SemVer(since.major + 1, 0, 0)
+    if level == "minor":
+        return std.SemVer(since.major, since.minor + 1, 0)
+    return std.SemVer(since.major, since.minor, since.patch + 1)
+
+
 @dataclass(frozen=True)
 class Proposal:
     """The level of a release and why: `(level, reason)`, the reasons of the highest first."""
@@ -480,12 +557,7 @@ class Proposal:
     @property
     def lowest(self) -> std.SemVer:
         """The lowest version of this level after the last release."""
-        since = self.since
-        if self.level == "major":
-            return std.SemVer(since.major + 1, 0, 0)
-        if self.level == "minor":
-            return std.SemVer(since.major, since.minor + 1, 0)
-        return std.SemVer(since.major, since.minor, since.patch + 1)
+        return _raised(self.since, self.level)
 
 
 def _name_reasons(root: Path, start: str, end: str) -> list[tuple[str, str]]:
@@ -541,15 +613,58 @@ def propose_level(root: Path, since: std.SemVer, end: str, section: str = "") ->
     return Proposal(since, tuple(reasons))
 
 
-def _owner_exception(root: Path, target: std.SemVer, start: str, end: str) -> str:
-    """The reason of the owner's exception in the release commit of `target`, or ""."""
-    log = _git(root, "log", "--format=%s%x1f%b%x1e", f"{start}..{end}") or ""
-    title = re.compile(rf"^chore\(release\): prepare {re.escape(target.tag)}(?: \(#\d+\))?$")
-    for record in log.split("\x1e"):
-        subject, _, body = record.strip().partition("\x1f")
-        if title.match(subject) and (found := _EXCEPTION.search(body)):
-            return found.group(1).strip()
-    return ""
+def _skipped(
+    root: Path, target: std.SemVer, since: std.SemVer, online: frozenset[str] | None
+) -> list[str]:
+    """Why `target` is not the next version after the release `since`, or nothing."""
+    release = std.SemVer(target.major, target.minor, target.patch)
+    newest = max(_releases(root, online), default=since)
+    if release < newest or (target.prerelease and release == newest):
+        return [f"{target} comes too late: {newest} is released already"]
+    following = [_raised(since, level) for level in _LEVELS]
+    if release not in following:
+        allowed = ", ".join(str(version) for version in following)
+        return [f"{target} skips a version: after {since} comes one of {allowed}"]
+    number = int(target.prerelease.partition(".")[2] or 1)
+    before = std.parse_version(f"{release}-rc.{number - 1}") if number > 1 else None
+    if before is not None and before not in _tagged(root, online):
+        return [f"{target} skips a candidate: there is no {before}"]
+    return []
+
+
+def _archived_files(root: Path, ref: str) -> set[tuple[str, str]]:
+    """Name and SHA-256 of every file the build takes from a release, as of a Git ref."""
+    targets = tomllib.loads(_git(root, "show", f"{ref}:{std.TARGETS_PATH}") or "")
+    return {
+        (str(entry["name"]), str(entry["sha256"]))
+        for entry in targets.get("file", [])
+        if entry["from"] == "release"
+    }
+
+
+def untried_files(
+    root: Path, since: std.SemVer, end: str, online: frozenset[str] | None = None
+) -> list[str]:
+    """The archived files at `end` that neither the release `since` nor a candidate after it held.
+
+    Such a file, a new sqlite-multiwriter for example, comes from Aquarium's own releases alone, so
+    a release candidate carries it before a release does (maintaining/release.md).
+    """
+    tried = _archived_files(root, since.tag).union(
+        *(
+            _archived_files(root, version.tag)
+            for version in _tagged(root, online, merged=end)
+            if version.prerelease and version > since
+        )
+    )
+    return sorted({name for name, _ in _archived_files(root, end) - tried})
+
+
+def _has_older_entry(changelog: Path, target: std.SemVer) -> bool:
+    """Whether the changelog has a release `X.Y.Z` before `target`."""
+    lines = changelog.read_text(encoding="utf-8").splitlines() if changelog.is_file() else []
+    named = [found.group(1) for line in lines if (found := _CHANGELOG_HEADING.match(line))]
+    return any(std.parse_version(name) < target for name in named if "-" not in name)
 
 
 def check_level(
@@ -558,39 +673,56 @@ def check_level(
     *,
     raw_previous: str | None = None,
     changelog_path: Path | None = None,
+    online: frozenset[str] | None = None,
 ) -> list[str]:
-    """The version is no lower than its changes ask for, or the owner made an exception."""
+    """The version follows the last release without a gap, no lower than its changes ask for.
+
+    A release whose archived files changed also needs a release candidate that held them.
+
+    Args:
+        root: The template repository.
+        raw_version: The version to check.
+        raw_previous: The release to compare with instead of the last one.
+        changelog_path: The changelog, when it is not the one of `root`.
+        online: The tags of the published releases, as `publish` reads them from GitHub; without
+            it every tag in Git counts.
+    """
     target = std.parse_version(raw_version)
+    if not _TAG.fullmatch(target.tag):
+        return [f"{target} is neither a release X.Y.Z nor a release candidate X.Y.Z-rc.N"]
     # A pre-release counts by the release it leads to, always against the last stable one.
     release = std.SemVer(target.major, target.minor, target.patch)
-    since = std.parse_version(raw_previous) if raw_previous else None
-    if since is None or since.prerelease:
-        since = _previous_tag_version(root, release)
-    if since is None or release <= since:  # nothing to compare; check_release names a downgrade
-        return []
     changelog = changelog_path if changelog_path is not None else root / std.CHANGELOG_PATH
+    known = (root / ".git").exists()
+    since = _previous(raw_previous) or _last_release(root, release, online)
+    if since is None:  # only the first release has none before it
+        lost = known and _has_older_entry(changelog, release)
+        return [f"Git knows no release before {release}: `git fetch --tags`"] if lost else []
+    if release <= since:  # check_release names a downgrade
+        return []
+    if skipped := _skipped(root, target, since, online):
+        return skipped
     end = _end_ref(root, target.tag)
     proposal = propose_level(root, since, end, extract_version_section(changelog, target))
     if proposal is None:
-        known = (root / ".git").exists()
         return [f"Git does not know the tag {since.tag}: `git fetch --tags`"] if known else []
-    if release >= proposal.lowest:
-        return []
-    if _owner_exception(root, target, since.tag, end):
-        return []
-    why = "; ".join(reason for level, reason in proposal.reasons if level == proposal.level)
-    return [
-        f"{target} is lower than its changes ask for: {proposal.level} since {since.tag}, at "
-        f"least {proposal.lowest} ({why}). An exception of the owner is a line "
-        "`Release-Level-Exception: <reason>` in the message of the release commit, and the same "
-        "line in the pull request"
-    ]
+    problems = []
+    if release < proposal.lowest:
+        why = "; ".join(reason for level, reason in proposal.reasons if level == proposal.level)
+        problems.append(
+            f"{target} is lower than its changes ask for: {proposal.level} since {since.tag}, at "
+            f"least {proposal.lowest} ({why})"
+        )
+    if not target.prerelease and (untried := untried_files(root, since, end, online)):
+        problems.append(
+            f"{target} needs a release candidate first, no release held: {', '.join(untried)}"
+        )
+    return problems
 
 
 def print_level(root: Path) -> int:
     """Prints the proposed level of the next release and its reasons."""
-    tags = (_git(root, "tag", "--list", "v*", "--merged", "HEAD") or "").splitlines()
-    releases = [std.parse_version(tag) for tag in tags if _RELEASE_TAG.match(tag)]
+    releases = _releases(root)
     proposal = propose_level(root, max(releases), "HEAD") if releases else None
     if proposal is None:
         sys.stderr.write("standards_release: no release tag vX.Y.Z before this commit\n")
@@ -600,11 +732,21 @@ def print_level(root: Path) -> int:
         lines += [f"  {level}", *(f"    {reason}" for _, reason in reasons)]
     if not proposal.reasons:
         lines.append("  nothing asks for more than a patch")
+    if untried := untried_files(root, proposal.since, "HEAD"):
+        lines.append(
+            f"A release candidate has to come first, no release held: {', '.join(untried)}"
+        )
+    else:
+        tried = _archived_files(root, "HEAD") - _archived_files(root, proposal.since.tag)
+        why = "a candidate held every changed one" if tried else "no archived file changed"
+        lines.append(f"No release candidate has to come first: {why}")
     sys.stdout.write("\n".join(lines) + "\n")
     return 0
 
 
-# The attachments of every release and what each holds (REL-01, REL-04).
+# The attachments of every release and every release candidate, and what each holds (REL-01,
+# REL-04); none goes online without all of them (`publish`).
+_SUMS = "SHA256SUMS"
 _ATTACHMENTS = (
     ("toolchain-x86-64.tar", "x86-64", "what the build takes from the release"),
     ("toolchain-arm64.tar", "ARM64", "what the build takes from the release"),
@@ -644,9 +786,13 @@ def _sentences(text: str) -> int:
     return len(_SENTENCE_END.findall(text)) + open_items
 
 
-def _check_highlights(name: str, section: str, kind: str) -> list[str]:
-    """The highlights stay within what a release of this kind shows."""
-    highlights, _ = _split_highlights(section)
+def highlight_problems(
+    root: Path, raw_version: str, *, raw_previous: str | None = None, changelog_path: Path
+) -> list[str]:
+    """The highlights of the changelog entry stay within what a release of its kind shows."""
+    target, name = std.parse_version(raw_version), changelog_path.name
+    kind = release_kind(root, target, _previous(raw_previous))
+    highlights, _ = _split_highlights(extract_version_section(changelog_path, target))
     problems = []
     limit = _HIGHLIGHT_PICTURES.get(kind)
     pictures = len(_PICTURE.findall(highlights))
@@ -960,24 +1106,9 @@ def unwrap(markdown: str) -> str:
     return "\n".join(lines)
 
 
-def _stable_before(root: Path, target: std.SemVer) -> bool:
-    """Whether a stable release `v*` older than `target` is tagged."""
-    for line in (_git(root, "tag", "--list", "v*") or "").splitlines():
-        try:
-            version = std.parse_version(line.strip())
-        except ValueError:
-            continue
-        if not version.prerelease and version < target:
-            return True
-    return False
-
-
 def release_kind(root: Path, target: std.SemVer, previous: std.SemVer | None) -> str:
-    """`first` until a stable release is out (its pre-releases too), else major, minor or patch."""
-    older = previous or _previous_tag_version(root, target)
-    if older is None:
-        return "first"
-    if older.prerelease and not _stable_before(root, target):
+    """`first` until a release is out (its candidates too), else major, minor or patch."""
+    if previous is None and _last_release(root, target) is None:
         return "first"
     return determine_release_kind(root, target, previous)
 
@@ -1016,16 +1147,18 @@ def render_release_notes(  # noqa: PLR0913 - the release, where it comes from, a
 ) -> str:
     """The page of an Aquarium release (REL-12): its changes, its attachments, how to check them.
 
-    The first release shows the short list of its changelog entry; every later one lists the
-    commits since the previous release, each with its author and pull request (or short hash),
-    welcomes new contributors and links the full comparison. Without Git the page falls back to
-    the changelog entry. A commit without an account or a pull request on GitHub raises
-    `ValueError`, unless `without_github` lets its line name the author and the short hash.
+    A release candidate has the page of a release; only what differs reads differently: how a
+    project loads it, and what the CI ran. The first release shows the short list of its changelog
+    entry; every later one lists the commits since the last release, each with its author and pull
+    request (or short hash), welcomes new contributors and links the full comparison. Without Git
+    the page falls back to the changelog entry. A commit without an account or a pull request on
+    GitHub raises `ValueError`, unless `without_github` lets its line name the author and the
+    short hash.
     """
     target = std.parse_version(raw_version)
-    previous = std.parse_version(raw_previous) if raw_previous else None
+    previous = _previous(raw_previous)
     kind = release_kind(root, target, previous)
-    older = previous or _previous_tag_version(root, target)
+    older = previous or _last_release(root, target)
     titles = {
         "major": "Major release — code migration required in existing projects.",
         "minor": "Minor release — new rules, options or building blocks.",
@@ -1035,14 +1168,20 @@ def render_release_notes(  # noqa: PLR0913 - the release, where it comes from, a
     targets = tomllib.loads((root / "config/build/targets.toml").read_text(encoding="utf-8"))
     repository = str(targets["standards"]["repository"]).removesuffix("/")
     slug = repository.removeprefix("https://github.com/")
-    # Pictures through github.com/…/raw/<tag>/: shown in a private repository to its members too.
-    raw = f"{repository}/raw"
     changelog = changelog_path if changelog_path is not None else root / std.CHANGELOG_PATH
     body = extract_version_section(changelog, target) if changelog.is_file() else ""
     # The entry without its heading `## [X.Y.Z] - date`: the page has a title of its own.
     heading, _, entry = body.partition("\n")
     highlights, changes = _split_highlights(entry if _CHANGELOG_HEADING.match(heading) else body)
     tag = target.tag
+    flag, gates = (
+        (
+            " --include-prerelease",
+            "`scripts/gates check`, the stress tests and the image on x86-64 and ARM64",
+        )
+        if target.prerelease
+        else ("", "`scripts/gates full` on x86-64 and ARM64, `scripts/gates mutation --all`")
+    )
     end = _end_ref(root, tag)
     commits = release_commits(root, older.tag, end) if older and kind != "first" else None
     contributors: list[str] = []
@@ -1056,11 +1195,8 @@ def render_release_notes(  # noqa: PLR0913 - the release, where it comes from, a
         )
         contributors = new_contributors(commits, repository, github, older.tag)
     parts = [
-        f"![Aquarium]({raw}/{tag}/.github/readme/aquarium-banner.png)",
-        "",
-        "Aquarium is a GitHub template and rule set for self-hosted Python programs that run "
-        "around the clock in one Docker container, built with any AI tool.",
-        f"This release carries the rules, the code and the complete toolchain of {tag}.",
+        # Through github.com/…/raw/<tag>/: shown in a private repository to its members too.
+        f"![Aquarium]({repository}/raw/{tag}/.github/readme/aquarium-banner.png)",
         "",
         f"**Release kind:** `{kind}` — {titles.get(kind, '')}",
     ]
@@ -1088,7 +1224,7 @@ def render_release_notes(  # noqa: PLR0913 - the release, where it comes from, a
                 "## Updating an existing project",
                 "",
                 "```bash",
-                "scripts/update_standards check",
+                f"scripts/update_standards check{flag}",
                 f"scripts/update_standards apply --version {target}",
                 "```",
             ]
@@ -1104,20 +1240,20 @@ def render_release_notes(  # noqa: PLR0913 - the release, where it comes from, a
                 f"| `aquarium-{tag}-{name}` | {arch} | {holds} |"
                 for name, arch, holds in _ATTACHMENTS
             ),
-            "| `SHA256SUMS` | both | the SHA-256 of every attachment |",
+            f"| `{_SUMS}` | both | the SHA-256 of every attachment |",
             "",
             "## Verify",
             "",
             "```bash",
             f"gh release download {tag} -R {repository.removeprefix('https://github.com/')}",
-            "sha256sum --check SHA256SUMS",
+            f"sha256sum --check {_SUMS}",
             "```",
             "",
             "## Release checks",
             "",
             "- versions, rule checksums and migration notes (`scripts/standards_release.py check`)",
-            "- `scripts/gates full` on x86-64 and ARM64, `scripts/gates mutation --all`",
-            "- every attachment against `SHA256SUMS` and every file against its entry in "
+            f"- {gates}",
+            f"- every attachment against `{_SUMS}` and every file against its entry in "
             "`config/build/targets.toml`",
         ]
     )
@@ -1145,51 +1281,28 @@ def _step_output(name: str, value: str) -> None:
         sys.stdout.write(line)
 
 
+# The tag of a release, or of a release candidate: always with the dot, never another stage.
+_TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[1-9][0-9]*)?")
+
+
 def release_version() -> int:
     """The version of the release: from the tag pushed, or the input of a dry run by hand."""
-    if os.environ.get("EVENT_NAME") == "workflow_dispatch":
-        raw, publish = os.environ.get("INPUT_VERSION", "").removeprefix("v"), "false"
-    else:
-        raw, publish = os.environ.get("REF_NAME", "").removeprefix("v"), "true"
-    # SemVer only: a tag name may carry quotes, `;` or `$(`, and nothing else may pass on.
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?", raw):
-        sys.stderr.write(f"not a SemVer version: {raw}\n")
+    by_hand = os.environ.get("EVENT_NAME") == "workflow_dispatch"
+    raw = os.environ.get("INPUT_VERSION" if by_hand else "REF_NAME", "")
+    tag = f"v{raw.removeprefix('v')}" if by_hand else raw
+    # Nothing else may pass on: a tag name may also carry quotes, `;` or `$(`.
+    if not _TAG.fullmatch(tag):
+        sys.stderr.write(f"neither a release vX.Y.Z nor a release candidate vX.Y.Z-rc.N: {raw}\n")
         return 1
+    version = tag.removeprefix("v")
     for name, value in (
-        ("version", raw),
-        ("tag", f"v{raw}"),
-        ("publish", publish),
-        ("prerelease", "true" if "-" in raw else "false"),
+        ("version", version),
+        ("tag", tag),
+        ("publish", "false" if by_hand else "true"),
+        ("prerelease", "true" if "-" in version else "false"),
     ):
         _step_output(name, value)
     return 0
-
-
-def _git_out(*args: str) -> str | None:
-    done = subprocess.run(  # noqa: S603 - fixed git calls
-        ["git", *args],  # noqa: S607 - git from PATH
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return done.stdout.strip() if done.returncode == 0 else None
-
-
-def _is_toolchain_prerelease(repo: str, tag: str) -> bool:
-    """True only for a published GitHub pre-release carrying the toolchain marker."""
-    try:
-        info = json.loads(_gh_api(f"repos/{repo}/releases/tags/{tag}"))
-    except (subprocess.CalledProcessError, json.JSONDecodeError):
-        return False
-    if not isinstance(info, dict):
-        return False
-    body = info.get("body")
-    return (
-        info.get("draft") is False
-        and info.get("prerelease") is True
-        and isinstance(body, str)
-        and std.TOOLCHAIN_PRERELEASE_MARKER in body
-    )
 
 
 def _release_pr_head(repo: str, commit: str, expected_branch: str) -> str | None:
@@ -1226,80 +1339,242 @@ def _head_tree_sha(repo: str, head: str) -> str | None:
     return sha if isinstance(sha, str) else None
 
 
-def _green_mutation_run(repo: str, head: str) -> str | None:
-    """ID of a green pull_request CI run on `head` that passed `Mutation scores`, or None."""
-    runs = _gh_api(
-        "-X", "GET", f"repos/{repo}/actions/workflows/ci.yml/runs", "-f", "event=pull_request",
-        "-f", f"head_sha={head}", "-f", "status=success", "--jq", ".workflow_runs[].id",
-    )  # fmt: skip
-    for run in runs.split():
-        scores = _gh_api(
-            f"repos/{repo}/actions/runs/{run}/jobs?per_page=100",
-            "--jq",
-            '.jobs[] | select(.name == "Mutation scores" and .conclusion == "success") | .id',
-        )
-        if scores.strip():
-            return run
-    return None
+def _green_runs(repo: str, event: str, commit: str) -> list[str]:
+    """The IDs of the green CI runs for `event` on `commit`, a push only to `main`.
 
-
-def release_pr_green() -> int:
-    """0 when the tag holds the tree its squashed release PR's CI ran green with every mutant.
-
-    Published toolchain pre-releases (SemVer pre-releases carrying the toolchain marker) skip
-    cleanly with `toolchain_prerelease=true`. Every stable tag and every code pre-release must
-    sit on the squash commit of `release-X.Y.Z` on `main`, match the tested PR head's tree on
-    GitHub, and have a green release CI run with the `Mutation scores` job.
+    The push of a tag also starts a run, which tests nothing in the template.
     """
-    tag, repo = os.environ["TAG"], os.environ["GH_REPO"]
-    if "-" in tag and _is_toolchain_prerelease(repo, tag):
-        _step_output("toolchain_prerelease", "true")
-        sys.stdout.write(
-            f"{tag} is a published toolchain pre-release: skipping standards release build\n"
-        )
-        return 0
-    _step_output("toolchain_prerelease", "false")
-    commits = (_git_out("rev-list", "--parents", "-n", "1", f"{tag}^{{commit}}") or "").split()
-    if len(commits) != 2:  # noqa: PLR2004 - a squash commit has exactly one parent
-        sys.stderr.write(f"{tag} is not a squash commit of a release pull request\n")
-        return 1
-    commit = commits[0]
-    expected_branch = f"release-{tag.removeprefix('v')}"
-    head = _release_pr_head(repo, commit, expected_branch)
-    if head is None:
-        sys.stderr.write(
-            f"{tag} ({commit[:7]}) is not the squashed release pull request of {expected_branch}\n"
-        )
-        return 1
-    tag_tree = _git_out("rev-parse", f"{commit}^{{tree}}")
-    if not tag_tree or tag_tree != _head_tree_sha(repo, head):
-        sys.stderr.write(f"{tag} does not hold the tree of its release branch ({head[:7]})\n")
-        return 1
-    run = _green_mutation_run(repo, head)
-    if run is not None:
-        sys.stdout.write(
-            f"The release pull request ran the whole suite green: run {run} on {head}\n"
-        )
-        return 0
-    sys.stderr.write(
-        f"No green CI run with the whole mutation suite for {head}, the head of the release branch"
-        f" of {tag}\n"
+    on_main = ("-f", "branch=main") if event == "push" else ()
+    runs = _gh_api(
+        "-X", "GET", f"repos/{repo}/actions/workflows/ci.yml/runs", "-f", f"event={event}",
+        "-f", f"head_sha={commit}", "-f", "status=success", *on_main,
+        "--jq", ".workflow_runs[].id",
+    )  # fmt: skip
+    return runs.split()
+
+
+def _ran_every_mutant(repo: str, run: str) -> bool:
+    """Whether the run has the green job `Mutation scores`, which only the long run has."""
+    scores = _gh_api(
+        f"repos/{repo}/actions/runs/{run}/jobs?per_page=100",
+        "--jq",
+        '.jobs[] | select(.name == "Mutation scores" and .conclusion == "success") | .id',
     )
-    return 1
+    return bool(scores.strip())
+
+
+def check_ci(root: Path, repo: str, tag: str) -> str:
+    """What the CI ran green for the commit of `tag`, read from Git here and from GitHub.
+
+    The tag sits on the squashed commit of `release-X.Y.Z` on `main` and holds the tree its pull
+    request was tested with. That pull request ran the long run with every mutant for a release,
+    and the short check for a release candidate; the run on `main` after the merge is green.
+
+    Raises:
+        ValueError: When any of it is missing.
+    """
+    commits = (_git(root, "rev-list", "--parents", "-n", "1", f"{tag}^{{commit}}") or "").split()
+    if len(commits) != 2:  # noqa: PLR2004 - a squash commit has exactly one parent
+        raise ValueError(f"{tag} is not a squash commit of a release pull request")
+    commit = commits[0]
+    branch = f"release-{tag.removeprefix('v')}"
+    head = _release_pr_head(repo, commit, branch)
+    if head is None:
+        raise ValueError(
+            f"{tag} ({commit[:7]}) is not the squashed release pull request of {branch}"
+        )
+    tree = (_git(root, "rev-parse", f"{commit}^{{tree}}") or "").strip()
+    if not tree or tree != _head_tree_sha(repo, head):
+        raise ValueError(f"{tag} does not hold the tree of its release branch ({head[:7]})")
+    runs = _green_runs(repo, "pull_request", head)
+    if "-" in tag:
+        wanted = "the short check"
+    else:
+        wanted = "the whole mutation suite"
+        runs = [run for run in runs if _ran_every_mutant(repo, run)]
+    if not runs:
+        raise ValueError(f"No green CI run with {wanted} for {head}, the head of {branch}")
+    after = _green_runs(repo, "push", commit)
+    if not after:
+        raise ValueError(f"No green CI run on main for {commit} yet, the commit of {tag}")
+    return f"{wanted} in run {runs[0]} on {head[:7]}, everything on main in run {after[0]}"
+
+
+def ci_green(root: Path) -> int:
+    """The step of the workflow: the CI is green for the tag (`TAG`, `GH_REPO`), or it fails."""
+    ran = check_ci(root, os.environ["GH_REPO"], os.environ["TAG"])
+    sys.stdout.write(f"The CI is green: {ran}\n")
+    return 0
+
+
+def _gh(*args: str) -> str:
+    """What `gh` answers; a failed call ends the step, as `set -e` did."""
+    return subprocess.check_output(["gh", *args], text=True)  # noqa: S603, S607 - gh
 
 
 def _gh_api(*args: str) -> str:
-    """What `gh api` answers; a failed call ends the step, as `set -e` did."""
-    return subprocess.check_output(["gh", "api", *args], text=True)  # noqa: S603, S607 - gh
+    return _gh("api", *args)
 
 
-def _workflow_step(command: str) -> int:
-    """A step of `standards-release.yml`; a failed call of git or GitHub fails the step."""
+@dataclass(frozen=True)
+class Draft:
+    """A release on GitHub before it goes online, as `publish` checks it."""
+
+    tag: str
+    # The commit the tag names on GitHub.
+    commit: str
+    online: bool
+    prerelease: bool
+    title: str
+    page: str
+    # The attachments by name with the SHA-256 GitHub states for each.
+    attachments: dict[str, str]
+    # The text of `SHA256SUMS` and of the list of every file (`…-toolchain.json`).
+    sums: str
+    listing: str
+
+
+def _attachment_names(tag: str) -> list[str]:
+    return [*(f"aquarium-{tag}-{name}" for name, _, _ in _ATTACHMENTS), _SUMS]
+
+
+def read_draft(repo: str, tag: str) -> Draft:
+    """The release of `tag` with its attachments, a draft too, which only `gh release` finds."""
+    address = _gh("release", "view", tag, "-R", repo, "--json", "apiUrl", "--jq", ".apiUrl")
+    path = address.strip().removeprefix("https://api.github.com/")
+    release = json.loads(_gh_api(path))
+    assets = json.loads(_gh_api(f"{path}/assets?per_page=100"))
+    attachments = {
+        str(asset["name"]): str(asset["digest"] or "").removeprefix("sha256:") for asset in assets
+    }
+
+    def content(name: str) -> str:
+        if name not in attachments:
+            return ""
+        return _gh("release", "download", tag, "-R", repo, "-p", name, "-O", "-")
+
+    return Draft(
+        tag=tag,
+        commit=_gh_api(f"repos/{repo}/commits/{tag}", "--jq", ".sha").strip(),
+        online=not release["draft"],
+        prerelease=bool(release["prerelease"]),
+        title=str(release["name"] or ""),
+        page=str(release["body"] or ""),
+        attachments=attachments,
+        sums=content(_SUMS),
+        listing=content(f"aquarium-{tag}-toolchain.json"),
+    )
+
+
+def draft_problems(draft: Draft, files: list[dict[str, Any]]) -> list[str]:
+    """What a draft lacks to be a release; nothing when it is complete (maintaining/release.md).
+
+    Args:
+        draft: The release on GitHub.
+        files: The `[[file]]` entries of `config/build/targets.toml` at the tag.
+    """
+    problems = []
+    if draft.online:
+        problems.append("it is online already, and a published release never changes")
+    if draft.prerelease is not ("-" in draft.tag):
+        problems.append("only a release candidate is marked as a pre-release, and always")
+    if draft.title != f"Aquarium {draft.tag}":
+        problems.append(f"the title is {draft.title!r}, not 'Aquarium {draft.tag}'")
+    groups = check_release_notes.groups()
+    problems += [f"page: {found}" for found in check_release_notes.problems(draft.page, groups)]
+    names = _attachment_names(draft.tag)
+    problems += [f"page: names no attachment {name}" for name in names if name not in draft.page]
+    problems += [f"attachment missing: {name}" for name in names if name not in draft.attachments]
+    problems += [f"unknown attachment: {name}" for name in draft.attachments if name not in names]
+    sums = {
+        name: digest for digest, _, name in (s.partition("  ") for s in draft.sums.splitlines())
+    }
+    sums[_SUMS] = hashlib.sha256(draft.sums.encode()).hexdigest()
+    problems += [
+        f"{name} does not match {_SUMS}"
+        for name, digest in draft.attachments.items()
+        if name in names and sums.get(name) != digest
+    ]
+    listed = {(e["file"], e["size"], e["sha256"]) for e in json.loads(draft.listing or "[]")}
+    problems += [
+        f"in no archive: {entry['name']}"
+        for entry in files
+        if entry["from"] in {"release", "sources"}
+        and (entry["name"], entry["size"], entry["sha256"]) not in listed
+    ]
+    return problems
+
+
+def online_releases(repo: str) -> frozenset[str]:
+    """The tags of every release and release candidate that is online on GitHub."""
+    listed = _gh_api(
+        "--paginate", f"repos/{repo}/releases?per_page=100",
+        "--jq", ".[] | select(.draft | not) | .tag_name",
+    )  # fmt: skip
+    return frozenset(listed.split())
+
+
+def page_differences(root: Path, tag: str, page: str, changelog: Path) -> list[str]:
+    """Where the page of a draft differs from the one `notes` writes for its tag."""
     try:
-        return release_version() if command == "version" else release_pr_green()
-    except (OSError, subprocess.CalledProcessError) as error:
-        sys.stderr.write(f"standards_release: {error}\n")
+        wanted = render_release_notes(root, tag, changelog_path=changelog)
+    except ValueError as error:
+        return [f"page: {error}"]
+    lines = (text.replace("\r\n", "\n").strip().split("\n") for text in (page, wanted))
+    different = [pair for pair in itertools.zip_longest(*lines, fillvalue="") if len(set(pair)) > 1]
+    return [
+        f"page: not as `notes` writes it, first {found!r} instead of {expected!r}"
+        for found, expected in different[:1]
+    ]
+
+
+def publish(root: Path, tag: str, *, confirm: bool) -> int:
+    """Puts a complete draft online; the only way a release or a release candidate goes out.
+
+    A published release is locked for good: GitHub takes no further file, and its tag keeps its
+    name and its commit. So everything is checked before, and nothing incomplete goes online.
+    """
+    shown = _git(root, "show", f"{tag}:{std.TARGETS_PATH}") if _TAG.fullmatch(tag) else None
+    if shown is None:
+        raise ValueError(f"Git knows no release tag {tag}: `git fetch origin tag {tag}`")
+    targets = tomllib.loads(shown)
+    repo = std.repo_slug(str(targets["standards"]["repository"]))
+    draft = read_draft(repo, tag)
+    with tempfile.TemporaryDirectory() as folder:
+        # The changelog as the tag holds it, whatever is checked out.
+        changelog = Path(folder) / std.CHANGELOG_PATH
+        entries = _git(root, "show", f"{tag}:{std.CHANGELOG_PATH}") or ""
+        changelog.write_text(entries, encoding="utf-8")
+        problems = [
+            *check_level(root, tag, changelog_path=changelog, online=online_releases(repo)),
+            *draft_problems(draft, targets.get("file", [])),
+            *highlight_problems(root, tag, changelog_path=changelog),
+            *page_differences(root, tag, draft.page, changelog),
+        ]
+    if draft.commit != (_git(root, "rev-parse", f"{tag}^{{commit}}") or "").strip():
+        problems.append(f"the tag {tag} names another commit on GitHub: {draft.commit}")
+    ran = ""
+    try:
+        ran = check_ci(root, repo, tag)
+    except ValueError as error:
+        problems.append(str(error))
+    if _reported(problems):
         return 1
+    sys.stdout.write(
+        f"{draft.title}: complete\n"
+        f"  attachments: {len(draft.attachments)}, each as {_SUMS} says\n"
+        f"  toolchain: every file of {std.TARGETS_PATH}\n"
+        f"  CI: {ran}\n"
+    )
+    if not confirm:
+        sys.stdout.write("Publishing needs the owner's yes and is final; then add --confirm\n")
+        return 0
+    marks = ("--prerelease", "--latest=false") if draft.prerelease else ("--latest",)
+    _gh("release", "edit", tag, "-R", repo, "--draft=false", *marks)
+    if read_draft(repo, tag) != replace(draft, online=True):
+        raise ValueError(f"{tag} is online, but not as its draft was")
+    sys.stdout.write(f"{draft.title} is online: https://github.com/{repo}/releases/tag/{tag}\n")
+    return 0
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -1315,7 +1590,9 @@ def _parser() -> argparse.ArgumentParser:
     ):
         cmd = sub.add_parser(name, help=help_text)
         cmd.add_argument("--version", required=True, help="release SemVer, e.g. 1.0.0 or v2.0.0")
-        cmd.add_argument("--previous", default=None, help="override previous SemVer for kind check")
+        cmd.add_argument(
+            "--previous", default=None, help="compare with this release instead of the last one"
+        )
         cmd.add_argument("--changelog", type=Path, default=None, help="path to CHANGELOG.md")
         if name == "notes":
             cmd.add_argument("--output", type=Path, default=None, help="write notes to file")
@@ -1332,44 +1609,49 @@ def _parser() -> argparse.ArgumentParser:
             )
     sub.add_parser("level", help="propose the level from the changes since the last release")
     sub.add_parser("version", help="the release's version from the tag or the dry run's input")
-    sub.add_parser("pr-green", help="the tag's release pull request ran the whole suite green")
+    sub.add_parser("ci-green", help="the CI ran green for the commit of the tag")
+    online = sub.add_parser("publish", help="put a complete draft online, the only way to do it")
+    online.add_argument("tag", help="the tag of the draft, vX.Y.Z or vX.Y.Z-rc.N")
+    online.add_argument("--confirm", action="store_true", help="with the owner's yes: publish it")
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Entry point for scripts/standards_release.py."""
-    args = _parser().parse_args(argv)
-    if args.command in {"version", "pr-green"}:
-        return _workflow_step(args.command)
-    try:
-        if args.command == "level":
-            return print_level(args.root)
-        if args.command == "check":
-            problems = [
-                problem
-                for check in (check_release, check_level)
-                for problem in check(
-                    args.root,
-                    args.version,
-                    raw_previous=args.previous,
-                    changelog_path=args.changelog,
-                )
-            ]
-            if problems:
-                sys.stderr.writelines(f"standards_release: {item}\n" for item in problems)
-                return 1
-            sys.stdout.write(f"standards_release: {args.version} verified\n")
-            return 0
-        notes = render_release_notes(
-            args.root,
-            args.version,
-            raw_previous=args.previous,
-            changelog_path=args.changelog,
-            without_github=args.without_github,
+def _reported(problems: list[str]) -> bool:
+    """Names every problem; whether there is one."""
+    sys.stderr.writelines(f"standards_release: {problem}\n" for problem in problems)
+    return bool(problems)
+
+
+def _check(args: argparse.Namespace) -> int:
+    problems = [
+        problem
+        for check in (check_release, check_level, check_page)
+        for problem in check(
+            args.root, args.version, raw_previous=args.previous, changelog_path=args.changelog
         )
-    except ValueError as error:
-        sys.stderr.write(f"standards_release: {error}\n")
+    ]
+    if _reported(problems):
         return 1
+    sys.stdout.write(f"standards_release: {args.version} verified\n")
+    return 0
+
+
+def _notes(args: argparse.Namespace) -> int:
+    notes = render_release_notes(
+        args.root,
+        args.version,
+        raw_previous=args.previous,
+        changelog_path=args.changelog,
+        without_github=args.without_github,
+    )
+    if not args.without_github:
+        changelog = args.changelog or args.root / std.CHANGELOG_PATH
+        problems = check_release_notes.problems(notes, check_release_notes.groups())
+        problems += highlight_problems(
+            args.root, args.version, raw_previous=args.previous, changelog_path=changelog
+        )
+        if _reported(problems):
+            return 1
     if args.output is not None:
         args.output.write_text(notes, encoding="utf-8")
     if args.github_output is not None:
@@ -1377,6 +1659,26 @@ def main(argv: list[str] | None = None) -> int:
     elif args.output is None:
         sys.stdout.write(notes)
     return 0
+
+
+_COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
+    "check": _check,
+    "notes": _notes,
+    "level": lambda args: print_level(args.root),
+    "version": lambda _: release_version(),
+    "ci-green": lambda args: ci_green(args.root),
+    "publish": lambda args: publish(args.root, args.tag, confirm=args.confirm),
+}
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Entry point for scripts/standards_release.py; a failed call of git or GitHub fails it."""
+    args = _parser().parse_args(argv)
+    try:
+        return _COMMANDS[args.command](args)
+    except (OSError, subprocess.CalledProcessError, ValueError) as error:
+        sys.stderr.write(f"standards_release: {error}\n")
+        return 1
 
 
 if __name__ == "__main__":

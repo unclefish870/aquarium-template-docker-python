@@ -170,20 +170,24 @@ def _flag(value: bool) -> str:
 
 
 def _is_release_pr(event_name: str, pr_head: str, repo: str) -> bool:
-    """A pull request from a branch `release-X.Y.Z` of the repository itself, never of a fork."""
-    pattern = r"release-\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?"
+    """A pull request from a branch `release-X.Y.Z` of the repository itself, never of a fork.
+
+    A release candidate (`release-X.Y.Z-rc.N`) is none: it runs the short check like every pull
+    request, and the long run belongs to the release alone (maintaining/release.md).
+    """
     return (
         event_name == "pull_request"
         and pr_head == repo
-        and re.fullmatch(pattern, _env("PR_HEAD_REF")) is not None
+        and re.fullmatch(r"release-\d+\.\d+\.\d+", _env("PR_HEAD_REF")) is not None
     )
 
 
 def _mode(is_template: bool, is_release_pr: bool, ref: str) -> str:
     """`check`, `verify` or `full`, as chosen by hand or as the event asks for (QUA-14).
 
-    The template runs `full` for its release pull request and `check` else. A project runs
-    `verify` on main, where a milestone ends, and `full` on its version tags.
+    The template runs `full` for the pull request of a release, never for that of a release
+    candidate, and `check` else. A project runs `verify` on main, where a milestone ends, and
+    `full` on its version tags.
     """
     chosen = _env("INPUT_MODE", "auto") or "auto"
     if chosen in {"check", "verify", "full"}:
@@ -252,8 +256,9 @@ def plan() -> int:
     """Prints the plan's outputs, one `name=value` per line, from the run's variables.
 
     The template's three stages (MAINTAINING.md): every pull request the short check; a push to
-    main, after a merge, `check` over everything but the pruned program; the release pull request
-    of the repository itself `full` and the whole mutation suite. Other pushes run nothing there.
+    main, after a merge, `check` over everything but the pruned program; the pull request of a
+    release `X.Y.Z` of the repository itself, never of a release candidate, `full` and the whole
+    mutation suite. Other pushes run nothing there.
     """
     targets = tomllib.loads(Path("config/build/targets.toml").read_text(encoding="utf-8"))
     arches = list(targets["toolchain"]["architectures"])

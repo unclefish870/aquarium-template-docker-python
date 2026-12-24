@@ -27,8 +27,8 @@ own.
 2. The maintainers assess the report within 7 days and talk it through with you in the private advisory, with
    questions where something is unclear.
 3. The fix is prepared in private, together with a test that shows the bug and fails without the fix.
-4. A patch release brings the fix and its notes, and the advisory is published, with a CVE where it applies. You are
-   credited as the reporter, if you wish.
+4. The next release brings the fix and its notes, without waiting for other changes, and the advisory is published,
+   with a CVE where it applies. You are credited as the reporter, if you wish.
 
 A project built from the template takes fixes to the skills and rules with `scripts/update_standards`; a fix to the code
 of the foundation comes as migration notes in the release, and the project's agent carries it out as a step of its own

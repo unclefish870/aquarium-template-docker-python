@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""The notes of a release of Aquarium, before they go on the release page.
+"""The page of a release of Aquarium, the same for every release and every release candidate.
 
-`scripts/standards_release.py notes` writes them where `gh` is signed in, never in the dev
-container: there it falls back to Git names and short hashes without a word. This check finds that.
+`scripts/standards_release.py notes` writes it and lets no page pass that breaks one of these
+points; `publish` checks the page of the draft once more. Nobody writes or changes a page by hand.
 
-- Under "What's Changed", every line of a group of commits (the groups of cliff.toml, and Other)
-  names its account and its pull request: `- <change> by @<account> in [#<n>](<link>)`. The
-  sections written by hand, such as Code changes and Migration, are free, and so is every section
-  of the first release, which has no commits to group yet.
+- The page has the parts of `_PARTS`, each once and in this order, under these names. Between the
+  banner, the kind and the highlights stands nothing, and no sentence tells what Aquarium is: the
+  README does. Only the subject of a commit is free there: nobody can change it any more.
+- "What's Changed" has first the sections written by hand (`_WRITTEN`), then the groups of commits
+  in the order of cliff.toml. No other heading exists.
+- Every line of a group of commits names its account and its pull request:
+  `- <change> by @<account> in [#<n>](<link>)`. The sections written by hand are free, and so is
+  every section of the first release, which has no commits to group yet.
 - Under "New Contributors", every line names the account and the pull request. An account may be
   a bot of GitHub (`@dependabot[bot]`).
-- The notes have their kind and the section "What's Changed": an empty file is no release.
-- The notes leave no trace (scripts/maintain/traces.py).
+- The page leaves no trace (scripts/maintain/traces.py).
 
     python3 scripts/maintain/check_release_notes.py NOTES_FILE
     python3 scripts/maintain/check_release_notes.py --tag v1.2.1   the notes on GitHub (gh)
@@ -35,29 +38,95 @@ from maintain import traces  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 _GROUP = re.compile(r'group = "<!-- \d+ -->([^"]+)"')
+# The parts of the page in their order: a heading, or how a line of its own starts.
+_PARTS = (
+    "![Aquarium](",
+    "**Release kind:** `",
+    "## Highlights",
+    "## What's Changed",
+    "## New Contributors",
+    "**Full Changelog:** ",
+    "All versions: ",
+    "## Updating an existing project",
+    "## Attachments",
+    "## Verify",
+    "## Release checks",
+)
+# Only a release with a first contribution welcomes someone; the first release updates nothing.
+_SOMETIMES = {"## New Contributors", "## Updating an existing project"}
+_WRITTEN = ("Security", "Migration", "Code changes")
+_FENCE = re.compile(r"^\s*(?:```|~~~)")
+_INTRODUCTION = re.compile(r"\bAquarium is an?\b")
 _FIRST = re.compile(r"^\*\*Release kind:\*\* `first`", re.MULTILINE)
 _ACCOUNT = r"@[\w-]+(?:\[bot\])?"  # an account, or a bot of GitHub such as @dependabot[bot]
 _PULL = r"\[#\d+\]\(https://github\.com/[^)]+/pull/\d+\)"
 _CHANGE = re.compile(rf"^- .+ by {_ACCOUNT} in {_PULL}$")
 _CONTRIBUTOR = re.compile(rf"^- {_ACCOUNT} made their first contribution in {_PULL}$")
-_KIND = re.compile(r"^\*\*Release kind:\*\* `[a-z-]+`", re.MULTILINE)
-_CHANGES = re.compile(r"^## What's Changed$", re.MULTILINE)
 
 
-def groups(cliff: Path = ROOT / "cliff.toml") -> set[str]:
-    """The groups of commits git-cliff writes, and Other for the rest."""
-    return set(_GROUP.findall(cliff.read_text(encoding="utf-8"))) | {"Other"}
+def groups(cliff: Path = ROOT / "cliff.toml") -> list[str]:
+    """The groups of commits git-cliff writes, in its order, and Other for the rest."""
+    return [*_GROUP.findall(cliff.read_text(encoding="utf-8")), "Other"]
 
 
-def problems(notes: str, commit_groups: set[str]) -> list[str]:
-    """Every line that names no account or no pull request, a missing part, and every trace."""
-    found = []
-    if not _KIND.search(notes) or not _CHANGES.search(notes):
-        found.append("the notes have no '**Release kind:**' or no '## What's Changed'")
-    if _FIRST.search(notes):
-        commit_groups = set()
-    section = subsection = ""
+def _lines(notes: str) -> list[tuple[int, str]]:
+    """The lines with their numbers, without the blocks of code and without the empty ones."""
+    kept, code = [], False
     for number, line in enumerate(notes.splitlines(), 1):
+        if _FENCE.match(line):
+            code = not code
+        elif not code and line.strip():
+            kept.append((number, line))
+    return kept
+
+
+def _part(line: str) -> str | None:
+    """The part of the page a line starts, an unknown heading as it stands, or None."""
+    if re.match(r"##? ", line):
+        return line.rstrip()
+    return next((p for p in _PARTS if not p.startswith("## ") and line.startswith(p)), None)
+
+
+def form_problems(notes: str, commit_groups: list[str]) -> list[str]:
+    """Every place where the page differs from the form all releases have."""
+    lines = _lines(notes)
+    parts = [part for _, line in lines if (part := _part(line))]
+    wanted = [part for part in _PARTS if part in parts or part not in _SOMETIMES]
+    found = [f"unknown part: {part}" for part in parts if part not in _PARTS]
+    found += [f"missing part: {part}" for part in wanted if part not in parts]
+    if not found and parts != wanted:
+        found.append(f"the parts of the page are not once and in this order: {', '.join(wanted)}")
+    if [_part(line) for _, line in lines[:3]] != list(_PARTS[:3]):
+        found.append("the page does not start with the banner, the kind and the highlights alone")
+    by_commit = [] if _FIRST.search(notes) else commit_groups  # the first one is written by hand
+    headings, section, heading = [], "", ""
+    for number, line in lines:
+        if line.startswith("## "):
+            section, heading = line, ""
+        elif line.startswith("### "):
+            heading = line[4:].strip()
+            headings.append(heading)
+            if section != "## What's Changed":
+                found.append(f"line {number}: a heading outside What's Changed: {line}")
+        of_commit = heading in by_commit and line.startswith("- ")
+        if _INTRODUCTION.search(line) and not of_commit:
+            found.append(f"line {number}: a release page never tells what Aquarium is: {line}")
+    known = [*_WRITTEN, *commit_groups]
+    if headings != [heading for heading in known if heading in headings]:
+        found.append(
+            f"What's Changed has {', '.join(headings)}, but only these headings exist, each once "
+            f"and in this order: {', '.join(known)}"
+        )
+    return found
+
+
+def problems(notes: str, commit_groups: list[str]) -> list[str]:
+    """What breaks the form, every line without an account or pull request, and every trace."""
+    found = form_problems(notes, commit_groups)
+    if _FIRST.search(notes):
+        commit_groups = []
+    section = subsection = ""
+    for number, line in _lines(notes):
         if line.startswith("## "):
             section, subsection = line[3:].strip(), ""
         elif line.startswith("### "):

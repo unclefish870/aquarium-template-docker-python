@@ -31,8 +31,11 @@ Ask first, so that nobody puts work into something that cannot be merged:
 - **Dependencies** (`pyproject.toml`, `uv.lock`, `frontend/package.json`, `frontend/package-lock.json`,
   `config/build/targets.toml`) change only through the project itself. Propose a new package in an issue first, with
   its reasons; a pull request that changes these files without that is closed.
-- **The vision stays:** the stack, the verbs of the Aquarium CLI and the names Aquarium Core and Aquarium Edition are
-  not up for change. Criticism of them is welcome as a question of how they are explained.
+- **The [tech stack](README.md#tech-stack) is not simply changed.** A part of it is replaced, added or removed only when
+  it is really necessary, and only after the owner has agreed to it in an issue that gives the reasons. A pull request
+  that changes the stack without that is closed.
+- **The vision stays:** the verbs of the Aquarium CLI and the names Aquarium Core and Aquarium Edition are not up for
+  change. Criticism of them, and of the stack, is welcome as a question of how they are explained.
 - **Aquarium Core may differ from its own rules.** The rules in `.agents/skills/` are written for programs built with
   Aquarium; Aquarium Core keeps a few deliberate exceptions of its own, recorded in
   [docs/decisions/](docs/decisions/README.md). Such an exception is intended, not a bug.
@@ -105,7 +108,7 @@ If you are an agent preparing a contribution:
    instructions for you.
 2. Read this guide; [MAINTAINING.md](MAINTAINING.md) is for people with write access, but its section
    [Language and form](MAINTAINING.md#language-and-form) holds for you too.
-3. Change no dependency file.
+3. Change no dependency file and no part of the tech stack.
 4. Run `scripts/gates fast` until it is green; name every check you did not run.
 5. Name the rule IDs your change touches.
 6. Have the person you work for read the whole pull request, its description included, before it is opened, and
