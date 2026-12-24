@@ -2,6 +2,140 @@
 
 All notable changes to Aquarium are documented in this file.
 
+## [1.4.0] - 2026-12-24
+
+### Highlights
+
+A job can stop and wait until a person approves it. Every user can store their own sign-ins for other services, sealed
+for them alone. External programs work on files of WebDAV and SFTP servers as if they were local. One of four test
+packages decides how much the gates of a project test, and the new level `verify` ends a milestone.
+
+### Security
+
+- **Links on SFTP servers:** an area now checks every folder on the way and refuses a path through a linked folder.
+  Before, files behind such a link could be read, copied, moved and deleted.
+- **Packages:** `asyncssh` 2.25.0 and `pyyaml` 6.0.5 close the advisories their makers published, among them
+  CVE-2026-142207 in PyYAML.
+
+### Added
+
+- **Jobs that wait for an approval:** a queued command with `approval=True` in the catalog asks with
+  `ApprovalNeededError`. The job becomes `waiting` and its process ends, so it holds no slot and no lock. `approve job`
+  and `reject job` answer it on the terminal, on the status page and on the page of the job; a question expires after 24
+  hours unless the command says otherwise. Only the job's own user, an administrator or the terminal decides, never an
+  access from outside or an AI agent. The event `job_waiting` can notify, and `archive file` of the example module
+  shows the pattern (DAT-10, ADR 0016).
+- **Sign-ins per user:** the new building block `user-secrets` with the module `vault`, the page "My access data" and
+  the commands `dir`, `export`, `edit` and `del user-secret`. The program names in `vault.needs` what it asks its users
+  for; each secret is sealed for one user and one entry and opened only for the user a function runs for (SEC-05, ADR
+  0017).
+- **Files of remote areas for external programs:** `parts.tool_files` gives a program the file of any area as a local
+  file, a remote one as a private copy that is gone afterward, and takes its result back whole or not at all (SEC-02).
+- **Test packages and the level `verify`:** a project chooses `light`, `standard`, `heavy` or `complete` in
+  `config/build/gates.toml` instead of depth, coverage and mutation testing. `scripts/gates verify` ends a milestone,
+  `full` is for a release and the closing milestone, and `--package` takes another package for one run (QUA-09 to
+  QUA-14).
+- **Changing a package:** when a fix around a package is not enough, the package itself may be changed if its license
+  allows it (STK-08, REL-03, ADR 0018).
+- **Tools for Aquarium's own releases:** `scripts/standards_release.py level` proposes the level of a release from its
+  changes, `publish` puts a complete draft online and refuses every other one, and `scripts/maintain/release_scope.py`
+  shows what a release would hold.
+
+### Changed
+
+- **Releases and release candidates of Aquarium are both complete:** the same page and the same six attachments. No
+  version is skipped, and the level follows from the changes. `scripts/update_toolchain stage` replaces `prerelease`: a
+  new archived file reaches the CI through Git, without a release (REL-01, REL-02).
+- **Schedules with a day of the month and a weekday of a certain week,** such as `0 3 1 * mon#1`: both must fit now, as
+  the notation says. Until now, the day of the month did not count (`croniter` 8).
+- **SFTP servers that sign only with SHA-1,** which means an RSA key and OpenSSH before 7.2, are refused (`asyncssh`
+  2.25).
+- **Packages and toolchain:** updated Python packages (`asyncssh` 2.25.0, `croniter` 8.0.0, `cryptography` 51.0.1,
+  `diskcache` 5.6.4, `mcp` 2.4.0, `pyyaml` 6.0.5, `starlette` 1.11.1; for development `hypothesis` 6.177.1,
+  `import-linter` 2.18, `linkify-it-py` 2.2.3, `mypy` 2.5.0, `ruff` 0.17.8 and `schemathesis` 4.36.3), npm packages
+  (`@codemirror/lang-yaml` 6.1.4, `@lucide/vue` 1.94.0, `@tabler/core` 1.8.4, `@tanstack/vue-virtual` 3.14.4, `pinia`
+  4.1.1, `vue` 3.5.48, `vue-router` 5.7.6; for development `@stryker-mutator` 10.2.0, `@vitejs/plugin-vue` 6.1.2,
+  `fast-check` 5.0.1, `knip` 6.56.2, `msw` 3.0.12, `sass` 2.2.0, `typescript-eslint` 8.76.0, `vite` 8.4.4 and `vue-tsc`
+  3.4.3), Node 26.15.1, `syft` 1.58.0, `oasdiff` 1.46.0, the Debian snapshot (`20261219T000000Z`) and the MariaDB image
+  of the tests.
+- **The check of the API** counts a new field in an answer as growth, as the rule on API versions says
+  (`scripts/api_stability.py`).
+- **Accepted advisories:** CVE-2026-137940 in Pillow until 2027-01-31, since no fixed version exists and no code uses
+  the affected part; the entry for `glob` is gone.
+- **Rules for maintainers:** a release starts with its scope, the package check has its own pull request, and a fixed
+  table says which level a release has. The tech stack is not simply changed: only when it is really necessary, and only
+  after the owner has agreed.
+
+### Fixed
+
+- **"My profile":** the fields for the design and the language stay locked until their choices are loaded; for a moment
+  they could be empty.
+- **IDs of approval requests:** hexadecimal, so that no command reads one as an option.
+- **Tests in projects:** the spelling tests no longer depend on the languages of the program, the ports of the tests
+  start at 10100, above those a browser refuses to open, and the file server tests pass on a server that hides links.
+- **The steady-load test** counts the log segments of the database against their own bound.
+
+### Code changes
+
+Carry these steps out in a project built with 1.3.0 (one built with an older version carries out the steps of each
+version in between first). The files come from the tag `v1.4.0` of the template (`git -C <template checkout> show
+v1.4.0:<path>`, or the release's source archive). The security step comes first, as a commit of its own
+(`fix(core): apply the security fixes of Aquarium 1.4.0`); the others follow as one step (`feat(core): apply the code
+changes of Aquarium 1.4.0`).
+
+1. **Security: links on SFTP servers, asyncssh and PyYAML.** Take `remote.py`, `sftp.py` and `webdav.py` in
+   `src/app/platform/gateways/file_gateway/`, `tests/fakes/folder_store.py` and `tests/support/file_servers.py` from
+   `v1.4.0`. In `config/build/licenses.toml`, take the entries of `cryptography` and `pyyaml` from there; then
+   `scripts/dev --no-build uv add asyncssh==2.25.0 cryptography==51.0.1 pyyaml==6.0.5`, `scripts/update_toolchain
+   update` and `scripts/licenses generate`. Verify with `scripts/gates check`, then commit.
+2. **Ask the user two things:**
+   - which test package the project takes. `package` replaces `depth`, `coverage` and `mutation` in
+     `config/build/gates.toml`, and the gates stop until it stands there; the header of the file in `v1.4.0` says what
+     each package tests (QUA-14);
+   - whether the program should have the new block `user-secrets`, for functions that sign in at another service in the
+     name of a user.
+3. **The files of Aquarium Core.** `git -C <template checkout> diff --name-status v1.3.0 v1.4.0 -- src frontend/src
+   frontend/tests tests scripts docs` lists them: take each changed (`M`) and new (`A`) file whose owner in
+   `config/build/blocks.toml` of `v1.4.0` is Aquarium Core, the new block `user-secrets`, a building block the project
+   has, or a UI language it has; leave template-only files such as `scripts/maintain/` and `docs/decisions/` out. What
+   a file marks for a block the project does not have stays out too (from `aquarium:begin block <name>` to
+   `aquarium:end block <name>`, and each line with `aquarium:block <name>`); `scripts/dev --no-build ruff format src
+   tests scripts` then removes the blank lines left over. A file the project changed itself: merge the change in, never
+   overwrite it. Among them are the new revision
+   `src/app/modules/jobs/adapters/migrations/0003_a_job_that_waits_for_an_approval.py`, which the next start applies,
+   `src/app/kernel/approval.py`, `src/app/platform/gateways/file_gateway/tool_files.py` and `src/app/project_parts.py`
+   with `tool_files`. `src/app/wiring.py` and `src/app/entrypoints/cli/render_project.py` are the project's own: one
+   that kept the block `example` takes over the lines with `MoveFileToArchive`, `parts.tool_files` and `archive_file`.
+4. **The shared files, by hand, keeping the project's own entries:**
+   - `config/build/blocks.toml` with the section `[block.user-secrets]`, `config/build/data_map.toml` (the places
+     `work/` and `.work/`), `config/build/audit_exceptions.toml` and `config/build/gates.toml` with the package from
+     step 2;
+   - `config/backend/app_config.yaml`: `job_waiting` in the list of `notifications.events`, and the section `vault`;
+   - `config/frontend/i18n/en.json` and every other language the project has (`config/frontend/i18n/de.json` when it
+     kept German): the new keys;
+   - `.gitignore`: `.claude/settings.local.json`;
+   - `frontend/.dependency-cruiser.mjs`: `user-secrets` in `BLOCKS`;
+   - `pyproject.toml`: the new names in the vulture list (`tool_files`, `UserSecret` and `vault`), the text of the
+     marker `deep`, and `app.modules.vault` in the list of modules.
+
+   When the user does not want the block `user-secrets`, `scripts/prune user-secrets` now removes it whole.
+5. **GitHub CI, when the project uses it:** take `.github/workflows/ci.yml` and `.github/workflows/release.yml` from
+   `v1.4.0` and run `scripts/dev python scripts/prune.py --template-only`. On `main` the CI runs `verify` now, on a
+   version tag `full`.
+6. **Packages:** update the pinned packages in `pyproject.toml` and `frontend/package.json` to the versions in `v1.4.0`
+   (keeping the project's own packages) and take `config/build/licenses.toml` and the values of `[tools]`,
+   `[debian_packages]` and `[mariadb]` in `config/build/targets.toml` from there, with the block `external-db` also the
+   image of `mariadb` in `compose.database.yaml`. Then run `scripts/dev --no-build uv lock`, `scripts/dev --no-build
+   bash -c 'cd frontend && npm install'` (it writes `frontend/package-lock.json`), `scripts/update_toolchain update` (it
+   writes `config/build/bundled_runtime.toml`), `scripts/licenses generate` and `scripts/dev python
+   scripts/generate_docs.py`. In the project's own tests with `fast-check`: `import * as fc from "fast-check"` and
+   `await fc.assert(…)`.
+7. **The project's own code:** a schedule with a day of the month and a weekday of a certain week (`mon#1`, `l5`) runs
+   only when both fit; whoever meant one of them removes the other. A wrapper of an external program gets its files from
+   `parts.tool_files`, so that it also works on files of WebDAV and SFTP servers.
+8. `scripts/gates full`, then the commit with "Current state" (GIT-12). Documents, backups and settings stay as they
+   are.
+
 ## [1.3.0] - 2026-12-20
 
 ### Highlights
