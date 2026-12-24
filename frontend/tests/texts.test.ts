@@ -1,6 +1,6 @@
 // t() of the app (UI-15): placeholders as the server fills them, numbers and dates through Intl, plural forms; the
 // same text in pieces, with its numbers apart for RollingText.vue.
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { formatted, segments, type Texts, translate } from "../src/texts";
 
@@ -93,8 +93,8 @@ describe("any text", () => {
   const name = fc.stringMatching(/^[a-z]{1,8}$/);
   const params = fc.dictionary(name, fc.oneof(fc.string(), fc.integer()));
 
-  it("without a placeholder stays as it is", () => {
-    fc.assert(
+  it("without a placeholder stays as it is", async () => {
+    await fc.assert(
       fc.property(
         fc.string().filter((text) => !text.includes("{")),
         params,
@@ -105,10 +105,10 @@ describe("any text", () => {
     );
   });
 
-  it("in pieces reads as the filled-in text", () => {
+  it("in pieces reads as the filled-in text", async () => {
     const placeholder = name.map((word) => `{${word}}`);
     const text = fc.array(fc.oneof(fc.string(), placeholder)).map((parts) => parts.join(""));
-    fc.assert(
+    await fc.assert(
       fc.property(text, params, fc.constantFrom("en", "de"), (template, values, language) => {
         const texts: Texts = { language, texts: { key: template } };
         const whole = segments(texts, "key", values)

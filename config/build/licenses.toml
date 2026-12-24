@@ -226,15 +226,15 @@ evidence = "Compiled from its own Python sources by its build hook (_build_hook/
 
 [[native_wheel]]
 name = "cryptography"
-version = "50.0.2"
-evidence = "The Rust crates are in sboms/cryptography-rust.cyclonedx.json; sboms/sbom.json names the statically linked OpenSSL 4.0.3 without a license, and OpenSSL 3.0 and later are Apache-2.0 (LICENSE.txt at openssl-4.0.3)."
+version = "51.0.1"
+evidence = "The Rust crates are in sboms/cryptography-rust.cyclonedx.json; sboms/sbom.json names the statically linked OpenSSL 4.1.1 without a license, and OpenSSL 3.0 and later are Apache-2.0 (LICENSE.txt at openssl-4.1.1)."
 
 [[native_wheel.bundle]]
 name = "openssl"
-version = "4.0.3"
+version = "4.1.1"
 license = "Apache-2.0"
-source = "https://github.com/openssl/openssl/releases/tag/openssl-4.0.3"
-text_url = "https://raw.githubusercontent.com/openssl/openssl/openssl-4.0.3/LICENSE.txt"
+source = "https://github.com/openssl/openssl/releases/tag/openssl-4.1.1"
+text_url = "https://raw.githubusercontent.com/openssl/openssl/openssl-4.1.1/LICENSE.txt"
 text_sha256 = "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
 
 # aquarium:begin block external-db
@@ -251,8 +251,8 @@ evidence = "C extension from its own sources (psutil/arch/, psutil/_psutil_linux
 
 [[native_wheel]]
 name = "pyyaml"
-version = "6.0.4"
-evidence = "The Linux wheels link libyaml 0.2.6 statically: .github/workflows/ci.yaml at 6.0.4 builds LIBYAML_REF 0.2.6 from github.com/yaml/libyaml; yaml._yaml.get_version_string() reports 0.2.6."
+version = "6.0.5"
+evidence = "The Linux wheels link libyaml 0.2.6 statically: .github/workflows/ci.yaml at 6.0.5 builds LIBYAML_REF 0.2.6 from github.com/yaml/libyaml; yaml._yaml.get_version_string() reports 0.2.6."
 
 [[native_wheel.bundle]]
 name = "libyaml"

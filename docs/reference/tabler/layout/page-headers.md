@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/layout/page-headers.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/layout/page-headers.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use `PageHeader` (title, pretitle, actions in its slot `actions`).
 
@@ -262,7 +262,7 @@ The title sets its own size and top margin, so it looks the same on an `h2`, an 
 
 - The page title belongs in an `h1`, and there should be exactly one per page. `page-title` is a style, not a heading.
 - A section title is a real heading. Use an `h2` under the page `h1`, and an `h3` for card titles inside that section.
-- The pretitle is context, not a heading. Keep it a `div` so it does not break the heading order.
-- Buttons in `page-header` come after the title in the markup even when they sit to its right. That is the order they should be read in.
+- The pretitle is context, not a heading. Keep it a `div` so it doesn't break the heading order.
+- Buttons in `page-header` come after the title in the markup even when they sit to its right. That's the order they should be read in.
 - An icon-only action needs an `aria-label`.
 - A search field in the header needs a label. When the design has no room, use `aria-label` and `type="search"`.

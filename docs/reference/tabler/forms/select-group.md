@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/forms/select-group.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/forms/select-group.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Fields come from BootstrapVueNext's form components inside `useForm` (UI-08); these classes style them. A choice from many is `ComboBox`.
 
@@ -6,7 +6,7 @@
 
 > A select group is a set of radios or checkboxes styled as buttons, with a label, an icon or both, in the default or the pill style.
 
-Offer sets of options with select groups - labeled, icon-only, or pill-shaped controls built on checkboxes and radios.
+Offer sets of options with select groups, which are labeled, icon-only, or pill-shaped controls built on checkboxes and radios.
 
 Source: https://docs.tabler.io/ui/forms/select-group
 
@@ -93,7 +93,7 @@ The label can hold an icon instead of text. The markup is the same, with an `.ic
 </label>
 ```
 
-The examples use [Tabler Icons](https://tabler.io/icons), which has 5525 free icons. Copy the SVG code into the label.
+The examples use [Tabler Icons](https://tabler.io/icons), which has 6952 free icons. Copy the SVG code into the label.
 
 ```html
 <div class="mb-3">
@@ -275,7 +275,7 @@ Add `.form-selectgroup-pills` to the group for rounded, pill-shaped options. The
 
 ## Accessibility
 
-- A select group is a set of radios or checkboxes styled as buttons. Keep the real `input` in the markup - it is what makes the arrow keys, the space bar and the state work.
-- Wrap the group in a `fieldset` with a `legend`. The label on each option names the option; only the legend names the group.
-- The input is hidden with CSS, not with `display: none` or `hidden`, which would take it out of the tab order. Do not swap that for a hidden attribute.
+- A select group is a set of radios or checkboxes styled as buttons. Keep the real `input` in the markup. It's what makes the arrow keys, the space bar and the state work.
+- Wrap the group in a `fieldset` with a `legend`. The label on each option names the option. Only the legend names the group.
+- The input is hidden with CSS, not with `display: none` or `hidden`, which would take it out of the tab order. Don't swap that for a hidden attribute.
 - Focus lands on the input, so make sure the focus ring is visible on the label that stands in for it.

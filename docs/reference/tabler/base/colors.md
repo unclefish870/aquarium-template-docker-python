@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/base/colors.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/base/colors.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Only the theme colors exist (`primary`, `secondary`, `success`, `info`, `warning`, `danger`, `light`, `dark`), from the tokens of `ui.json`; the named colors (`blue`, `azure`, …) are not compiled.
 
@@ -137,7 +137,7 @@ The root element sets `accent-color` to `--tblr-primary`, so native controls wit
 
 ## Gray palette
 
-The gray scale is used for backgrounds, borders and muted text. Tabler ships several gray palettes and switches between them with `data-bs-theme-base`; see [theme base colors](/ui/plugins/theme-base-colors).
+The gray scale is used for backgrounds, borders and muted text. Tabler ships several gray palettes and switches between them with `data-bs-theme-base`. See [theme base colors](/ui/plugins/theme-base-colors).
 
 | Color | CSS variable |
 | --- | --- |
@@ -188,8 +188,8 @@ The brand colors of popular services are available too, for social buttons and i
 
 ## Accessibility
 
-- A color name is not a meaning. `text-red` looks like an error to most users, but a screen reader announces nothing, so keep the meaning in the text.
+- A color name isn't a meaning. `text-red` looks like an error to most users, but a screen reader announces nothing, so keep the meaning in the text.
 - Body text needs a contrast ratio of at least 4.5:1, and large text at least 3:1. The lighter `-lt` variants are backgrounds for dark text, not text colors. The [Color contrast](https://preview.tabler.io/colors-contrast.html) page shows the ratio of every pairing.
 - Check both color modes. A pair that passes in light can fail in dark, and Tabler switches many tokens with `light-dark()`.
-- The social colors are brand colors. They are picked to be recognizable, not readable - do not use them for text on a white background without checking.
+- The social colors are brand colors. They are picked to be recognizable, not readable. Don't use them for text on a white background without checking.
 - Never separate two states by hue alone. Add a label, an icon, or a shape.

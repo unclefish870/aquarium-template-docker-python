@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/dropdown.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/components/dropdown.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript.
 
@@ -234,7 +234,7 @@ A menu can hold [card](/ui/components/card) content, such as a short profile or 
 
 ## Multi-column menu
 
-A long menu can be split into columns instead of scrolling. Wrap the items in `dropdown-menu-columns`, then group them into `dropdown-menu-column` elements - one per column.
+A long menu can be split into columns instead of scrolling. Wrap the items in `dropdown-menu-columns`, then group them into `dropdown-menu-column` elements, one per column.
 
 ```html
 <div class="dropdown">
@@ -318,8 +318,8 @@ The Promise never rejects. It also resolves, without doing anything, when the ca
 
 ## Accessibility
 
-- The trigger must be a `button`, or an `a` with an `href`. Bootstrap toggles `aria-expanded` on it for you, so do not set it by hand.
+- The trigger must be a `button`, or an `a` with an `href`. Bootstrap toggles `aria-expanded` on it for you, so don't set it by hand.
 - Focus stays on the trigger when the menu opens. <kbd>ArrowDown</kbd> and <kbd>ArrowUp</kbd> move through the items, and <kbd>Escape</kbd> closes the menu and returns focus to the trigger. That only works while the items are `.dropdown-item` elements inside `.dropdown-menu`.
 - An icon-only trigger needs an `aria-label`. The caret is decorative and carries no name.
-- A dropdown used as a menu of actions should hold `button` items; one used for navigation should hold links. Mixing them makes the keyboard behavior inconsistent.
+- A dropdown used as a menu of actions should hold `button` items, and one used for navigation should hold links. Mixing them makes the keyboard behavior inconsistent.
 - Use `.dropdown-header` for a group title and `.dropdown-divider` for a separator, rather than styling a plain item to look like one.

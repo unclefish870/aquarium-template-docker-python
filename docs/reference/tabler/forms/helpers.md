@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/forms/helpers.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/forms/helpers.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Fields come from BootstrapVueNext's form components inside `useForm` (UI-08); these classes style them.
 
@@ -37,7 +37,7 @@ Use an input helper to display additional information about a form element. The 
 
 ## Required field
 
-Use the `.required` class to indicate that a field is required. It will add a red asterisk to the label. The class only draws the asterisk, so put the `required` attribute on the field as well - that is what a screen reader and the browser's own validation read.
+Use the `.required` class to indicate that a field is required. It will add a red asterisk to the label. The class only draws the asterisk, so put the `required` attribute on the field as well. That's what a screen reader and the browser's own validation read.
 
 ```html
 <div>
@@ -48,7 +48,9 @@ Use the `.required` class to indicate that a field is required. It will add a re
 
 ## Form hint
 
-Use helper text to give the user more information about a form element. The text appears below the field. To add it, use the `.form-text` class. The older `.form-hint` class still works as a deprecated alias. Give the hint an `id` and point the field at it with `aria-describedby`, so the hint is read together with the field.
+Use helper text to give the user more information about a form element. The text appears below the field. To add it, use the `.form-text` class. The older `.form-hint` class still works as a deprecated alias.
+
+Give the hint an `id` and point the field at it with `aria-describedby`, so the hint is read together with the field.
 
 ```html
 <div class="form-text">We'll never share your email with anyone else.</div>
@@ -76,7 +78,7 @@ Use the `.form-label-description` class to add additional information to the lab
 
 ## Accessibility
 
-- Give the hint an `id` and point the field at it with `aria-describedby`. A hint that only sits next to the field is not connected to it.
-- The `required` class draws the asterisk; the `required` attribute is what a screen reader and the browser's validation read. Use both.
-- The `form-help` popover is opened by click, so its content is reachable - but keep it for extra detail, never for something users must read to fill the field in.
+- Give the hint an `id` and point the field at it with `aria-describedby`. A hint that only sits next to the field isn't connected to it.
+- The `required` class draws the asterisk. The `required` attribute is what a screen reader and the browser's validation read. Use both.
+- The `form-help` popover is opened by click, so its content is reachable. But keep it for extra detail, never for something users must read to fill the field in.
 - One `aria-describedby` can point at several ids. Use that to read a hint and an error message together, rather than replacing one with the other.

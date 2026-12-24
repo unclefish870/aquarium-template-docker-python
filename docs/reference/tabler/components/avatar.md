@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/avatar.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/components/avatar.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use `InitialsAvatar` and `AvatarStack`: initials on a color of the palette, no pictures.
 
@@ -38,7 +38,7 @@ Set the picture as a `background-image` on the avatar. It's cropped to the avata
 
 ## Initials
 
-When there is no picture, put the initials as text inside the avatar.
+When there's no picture, put the initials as text inside the avatar.
 
 ```html
 <div class="avatar-list">
@@ -135,7 +135,7 @@ Add a [status indicator](/ui/components/status) to show whether a user is online
 
 ## Avatar shape
 
-An avatar is a circle by default. Add `avatar-square` to give it the same rounded corners as the rest of the interface - the usual choice when the avatar stands for a company, a project or an app rather than a person.
+An avatar is a circle by default. Add `avatar-square` to give it the same rounded corners as the rest of the interface. That's the usual choice when the avatar stands for a company, a project or an app rather than a person.
 
 ```html
 <div class="avatar-list">
@@ -358,4 +358,4 @@ Add `avatar-list-stacked` to overlap the avatars, which fits a long list of part
 - An avatar with a background image has no text of its own. Show the user name next to it, or add an `aria-label` to the avatar.
 - Give the upload avatar a clear name. Use the `avatar-upload-text` label, an `aria-label`, or a `form-label` linked with `for`.
 - Use a `label` with a file input, or a `button`, when the upload avatar does something. A link with `href="#"` is only good for a static demo.
-- Keep the hidden file input in the markup with the `visually-hidden` class. Do not use `display: none`, because then keyboard users cannot reach it.
+- Keep the hidden file input in the markup with the `visually-hidden` class. Don't use `display: none`, because then keyboard users can't reach it.

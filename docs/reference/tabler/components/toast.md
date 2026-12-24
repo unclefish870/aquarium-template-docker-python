@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/toast.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/components/toast.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use `notify()`.
 
@@ -109,13 +109,13 @@ await toast.show();
 console.log('Toast is visible');
 ```
 
-The Promise never rejects. It also resolves, without doing anything, when the call has no effect: `hide()` is called on a toast that is not shown, or a listener called `preventDefault()` on `show.bs.toast` or `hide.bs.toast`. To act only when the toast has changed state, listen for `shown.bs.toast` or `hidden.bs.toast` instead.
+The Promise never rejects. It also resolves, without doing anything, when the call has no effect: `hide()` is called on a toast that isn't shown, or a listener called `preventDefault()` on `show.bs.toast` or `hide.bs.toast`. To act only when the toast has changed state, listen for `shown.bs.toast` or `hidden.bs.toast` instead.
 
 ## Accessibility
 
 - Use `role="status"` with `aria-live="polite"` for most toasts, such as a success message. The reader announces it when it is idle.
 - Use `role="alert"` with `aria-live="assertive"` only for urgent toasts, such as an error. Assertive interrupts the reader, so keep it for things that matter.
 - The live region has to be in the DOM before the message arrives. Render an empty toast container on page load and fill it, rather than inserting the whole toast at the moment of the event.
-- Toasts hide themselves after `data-bs-delay`. That is too fast to read for many people - set `data-bs-autohide="false"` for anything the user has to act on.
-- A toast does not take focus. Never put the only copy of an action inside one.
+- Toasts hide themselves after `data-bs-delay`. That's too fast to read for many people. Set `data-bs-autohide="false"` for anything the user has to act on.
+- A toast doesn't take focus. Never put the only copy of an action inside one.
 - Label the close button with `aria-label="Close"`.

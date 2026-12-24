@@ -301,6 +301,8 @@ Half-written files, migrations that go wrong, a process killed in between.
 - An SFTP server is reached by asyncssh, not the one way: a transfer has the read limit of each step, but not the
   minimum rate of 64 KiB/s, and a name is resolved when the connection to it is built, which then stays open while
   the connection's values stay the same.
+- An SFTP server that has only an RSA key and signs with SHA-1 (OpenSSH before 7.2) is not reached: asyncssh refuses
+  these signatures since version 2.25.
 <!-- aquarium:begin block external-db -->
 - The connection to the server of the external database is encrypted when the server offers it, but its certificate is
   not checked, and a server without encryption is accepted: whoever can change the traffic between the two can read it.

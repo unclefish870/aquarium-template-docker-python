@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/status.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/components/status.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use `StatusDot` and `StatusBadge`; the text says the state, the color only repeats it.
 
@@ -271,7 +271,7 @@ A status indicator is a larger marker that you use on its own. Add the `.status-
 
 ## Accessibility
 
-- A status dot is decoration. The state has to be in text next to it - a screen reader ignores a colored circle, and so does anyone who cannot tell the colors apart.
-- Do not use red and green alone to separate "down" from "up". Pair the color with a word, an icon, or a shape.
+- A status dot is decoration. The state has to be in text next to it. A screen reader ignores a colored circle, and so does anyone who can't tell the colors apart.
+- Don't use red and green alone to separate "down" from "up". Pair the color with a word, an icon, or a shape.
 - An animated dot repeats forever. Keep it for a state that is live, and respect `prefers-reduced-motion` in your own CSS if you add more motion.
 - When a status changes while the page is open, announce it from a live region elsewhere rather than making the dot itself one.

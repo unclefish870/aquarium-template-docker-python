@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/modal.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/components/modal.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript. A question before a command is `confirm()`.
 
@@ -262,7 +262,7 @@ The Bootstrap size classes cover the smaller steps: `modal-sm`, `modal-lg` and `
 
 ## Stacked modals
 
-By default, a button that opens a modal from inside another modal replaces the first one. Add `data-bs-stacked="true"` to a modal to open it on top instead: the modal below stays open, steps back a little and comes back into use when the top one is closed.
+By default, a button that opens a modal from inside another modal replaces the first one. Add `data-bs-stacked="true"` to a modal to open it on top instead. The modal below stays open, steps back a little and comes back into use when the top one is closed.
 
 Use it for a short step inside a longer task, such as a confirmation or a quick form, where the user has to return to what they were doing.
 
@@ -294,7 +294,7 @@ Use it for a short step inside a longer task, such as a confirmation or a quick 
 </div>
 ```
 
-- Keep the modals next to each other in the markup. Do not put one modal inside another.
+- Keep the modals next to each other in the markup. Don't put one modal inside another.
 - A stacked modal opened when no other modal is open works like a regular modal.
 - Hiding a modal also hides the modals stacked on top of it.
 - With JavaScript, pass the option instead of the attribute: `new tabler.Modal(element, { stacked: true })`.
@@ -318,4 +318,4 @@ The Promise never rejects. It also resolves, without doing anything, when the ca
 - Give every modal a visible title. A dialog with no accessible name is announced as just "dialog".
 - Keep the close button labelled. `btn-close` has no text of its own, so it needs `aria-label="Close"`.
 - Open a modal from inside another modal only as a [stacked modal](#stacked-modals), so that the focus trap moves to the top dialog and returns to the one below when it closes. Keep the stack short.
-- A modal that must not be dismissed by accident takes `data-bs-backdrop="static"`, but never remove the close control entirely - <kbd>Escape</kbd> is the only way out for many keyboard users.
+- A modal that must not be dismissed by accident takes `data-bs-backdrop="static"`, but never remove the close control entirely. <kbd>Escape</kbd> is the only way out for many keyboard users.

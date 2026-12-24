@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/divider.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/components/divider.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** `hr-text` is open to views, for example "or" between two ways.
 
@@ -52,7 +52,7 @@ A `text-*` class from the [color palette](/ui/base/colors) colors the divider.
 
 ## Accessibility
 
-- A divider that separates sections is decoration, so `hr` with no extra markup is enough - browsers already expose it as a separator.
-- When the divider carries a label, keep the label as text. Do not fake it with a `::before`, since generated content is not reliably read.
+- A divider that separates sections is decoration, so `hr` with no extra markup is enough. Browsers already expose it as a separator.
+- When the divider carries a label, keep the label as text. Don't fake it with a `::before`, since generated content isn't reliably read.
 - A vertical divider between inline items is decoration too. Use `aria-hidden="true"` if you build it from a `span` rather than an `hr`.
-- Do not use a divider to group form fields. Use a `fieldset` with a `legend`, which is what actually creates the group.
+- Don't use a divider to group form fields. Use a `fieldset` with a `legend`, which is what actually creates the group.

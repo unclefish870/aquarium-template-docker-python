@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/timeline.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/components/timeline.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use `TimelineList`.
 
@@ -408,4 +408,4 @@ A timeline is a list of events, so keep the list markup and let the content say 
 - Use `ul` and `li` elements. A screen reader then announces how many events there are and where the reader is in the list.
 - Put the event time in a `time` element with a `datetime` attribute, so "2 hrs ago" also has an exact value.
 - The icon is decoration on top of the text. Keep the meaning in the heading or the body of the card, never in the icon color alone.
-- Keep heading levels in order. `h4` inside a card only sets the look - pick the level that fits the page outline.
+- Keep heading levels in order. `h4` inside a card only sets the look. Pick the level that fits the page outline.

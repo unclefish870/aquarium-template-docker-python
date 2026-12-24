@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/badge.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/components/badge.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use `StatusBadge` for a state, role or tag; `bg-*-lt` only inside components, and only the theme colors.
 
@@ -36,7 +36,7 @@ The default badges are square and come in the basic set of colors.
 
 ## Badge list
 
-Use the `.badge-list` container whenever you show more than one badge next to each other. It keeps consistent spacing between items and wraps them when there is not enough space.
+Use the `.badge-list` container whenever you show more than one badge next to each other. It keeps consistent spacing between items and wraps them when there isn't enough space.
 
 ```html
 <div class="badge-list">
@@ -291,7 +291,7 @@ Use `.badge-sm` or `.badge-lg` to change the size. The examples above use the de
 
 ## Outline badges
 
-Use `.badge-outline` for a badge with a border and no fill. Add a `text-*` class to set its color - the border follows the text.
+Use `.badge-outline` for a badge with a border and no fill. Add a `text-*` class to set its color. The border follows the text.
 
 ```html
 <div class="badge-list">

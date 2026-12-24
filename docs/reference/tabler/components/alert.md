@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/alert.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/components/alert.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript. Feedback after an action is `notify()`, not an alert.
 
@@ -18,7 +18,7 @@ An alert comes in four types: success, info, warning and danger. Pick the one th
 
 Add one of `alert-success`, `alert-info`, `alert-warning` or `alert-danger` next to the `alert` class.
 
-Alert classes affect the color of all the text inside an alert. Use another class, e.g. `text-secondary` to change the color of the alert's content.
+Alert classes affect the color of all the text inside an alert. Use another class, for example `text-secondary`, to change the color of the alert's content.
 
 ```html
 <div class="alert alert-success" role="alert">
@@ -94,7 +94,7 @@ Add a link to point users to details or further reading. Use the `alert-link` cl
 </div>
 ```
 
-Use `alert-action` instead when the link is the thing to do next rather than a word inside a sentence. It is underlined on its own line and drops the underline on hover.
+Use `alert-action` instead when the link is the thing to do next rather than a word inside a sentence. It's underlined on its own line and drops the underline on hover.
 
 ```html
 <div class="alert alert-danger" role="alert">
@@ -407,9 +407,9 @@ The Promise never rejects. It also resolves, without removing anything, when a l
 
 ## Accessibility
 
-- Give an alert a role that matches how urgent it is. `role="alert"` interrupts the screen reader and suits an error; `role="status"` waits for a pause and suits a confirmation.
+- Give an alert a role that matches how urgent it is. `role="alert"` interrupts the screen reader and suits an error. `role="status"` waits for a pause and suits a confirmation.
 - The live region has to exist before the message arrives. Render the container on page load and put the text into it, rather than inserting the whole alert at the moment of the event.
 - Label the dismiss button with `aria-label="Close"`. `btn-close` has no text of its own.
 - The icon is decoration, so the alert must still read correctly with the icon ignored. Keep the meaning in the heading and the text.
-- Color alone does not say "error". A red alert and a green one must differ in their words too.
+- Color alone doesn't say "error". A red alert and a green one must differ in their words too.
 - After dismissing an alert, move focus somewhere sensible. Focus left on a removed element falls back to the top of the page.

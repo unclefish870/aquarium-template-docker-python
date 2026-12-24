@@ -802,9 +802,9 @@ aarch64 = "charset_normalizer-3.5.3-cp315-cp315-manylinux2014_aarch64.manylinux_
 sboms = []
 
 [wheel."cryptography"]
-version = "50.0.2"
-x86_64 = "cryptography-50.0.2-cp315-abi3.abi3t-manylinux_2_34_x86_64.whl"
-aarch64 = "cryptography-50.0.2-cp315-abi3.abi3t-manylinux_2_34_aarch64.whl"
+version = "51.0.1"
+x86_64 = "cryptography-51.0.1-cp315-abi3.abi3t-manylinux_2_34_x86_64.whl"
+aarch64 = "cryptography-51.0.1-cp315-abi3.abi3t-manylinux_2_34_aarch64.whl"
 sboms = ["cryptography-rust.cyclonedx.json", "sbom.json"]
 
 [wheel."granian"]
@@ -832,9 +832,9 @@ aarch64 = "pydantic_core-2.50.5-cp315-cp315-manylinux2014_aarch64.manylinux_2_17
 sboms = ["pydantic-core.cyclonedx.json"]
 
 [wheel."pyyaml"]
-version = "6.0.4"
-x86_64 = "pyyaml-6.0.4-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl"
-aarch64 = "pyyaml-6.0.4-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+version = "6.0.5"
+x86_64 = "pyyaml-6.0.5-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl"
+aarch64 = "pyyaml-6.0.5-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
 sboms = []
 
 [wheel."rpds-py"]
@@ -947,20 +947,20 @@ texts = ["954f335b8baf5e1a", "92c666480f818e05"]
 
 [[component]]
 name = "asn1"
-version = "0.24.1"
+version = "0.25.1"
 ecosystem = "cargo"
 license = "BSD-3-Clause"
-source = "https://crates.io/crates/asn1/0.24.1"
+source = "https://crates.io/crates/asn1/0.25.1"
 part_of = ["cryptography"]
 architectures = ["aarch64", "x86_64"]
 texts = ["ff467b2a4422cd1f"]
 
 [[component]]
 name = "asn1_derive"
-version = "0.24.1"
+version = "0.25.1"
 ecosystem = "cargo"
 license = "BSD-3-Clause"
-source = "https://crates.io/crates/asn1_derive/0.24.1"
+source = "https://crates.io/crates/asn1_derive/0.25.1"
 part_of = ["cryptography"]
 architectures = ["aarch64", "x86_64"]
 texts = ["ff467b2a4422cd1f"]
@@ -987,21 +987,11 @@ texts = ["954f335b8baf5e1a", "6a8da4c78c729176"]
 
 [[component]]
 name = "base64"
-version = "0.23.0"
-ecosystem = "cargo"
-license = "MIT OR Apache-2.0"
-source = "https://crates.io/crates/base64/0.23.0"
-part_of = ["cryptography"]
-architectures = ["aarch64", "x86_64"]
-texts = ["954f335b8baf5e1a", "2ff8d973431258f8"]
-
-[[component]]
-name = "base64"
 version = "0.23.1"
 ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
 source = "https://crates.io/crates/base64/0.23.1"
-part_of = ["pydantic-core"]
+part_of = ["cryptography", "pydantic-core"]
 architectures = ["aarch64", "x86_64"]
 texts = ["954f335b8baf5e1a", "2ff8d973431258f8"]
 
@@ -1017,10 +1007,10 @@ texts = ["e8541ea93f027a6c", "79697635de7275c5"]
 
 [[component]]
 name = "bitflags"
-version = "2.13.1"
+version = "2.13.2"
 ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
-source = "https://crates.io/crates/bitflags/2.13.1"
+source = "https://crates.io/crates/bitflags/2.13.2"
 part_of = ["cryptography"]
 architectures = ["aarch64", "x86_64"]
 texts = ["954f335b8baf5e1a", "14435fbcd271e278"]
@@ -1107,21 +1097,11 @@ texts = ["954f335b8baf5e1a", "84e1bbfebd74e419"]
 
 [[component]]
 name = "cfg-if"
-version = "1.0.4"
-ecosystem = "cargo"
-license = "MIT OR Apache-2.0"
-source = "https://crates.io/crates/cfg-if/1.0.4"
-part_of = ["cryptography"]
-architectures = ["aarch64", "x86_64"]
-texts = ["954f335b8baf5e1a", "84e1bbfebd74e419"]
-
-[[component]]
-name = "cfg-if"
 version = "1.0.5"
 ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
 source = "https://crates.io/crates/cfg-if/1.0.5"
-part_of = ["granian"]
+part_of = ["cryptography", "granian"]
 architectures = ["aarch64", "x86_64"]
 texts = ["954f335b8baf5e1a", "84e1bbfebd74e419"]
 
@@ -1257,70 +1237,70 @@ texts = ["e8541ea93f027a6c", "dec912e37f888cf7"]
 
 [[component]]
 name = "cryptography-cffi"
-version = "0.50.2"
+version = "0.51.1"
 ecosystem = "cargo"
 license = "Apache-2.0 OR BSD-3-Clause"
-source = "https://pypi.org/project/cryptography/50.0.2/ (source distribution)"
+source = "https://pypi.org/project/cryptography/51.0.1/ (source distribution)"
 part_of = ["cryptography"]
 architectures = ["aarch64", "x86_64"]
 texts = ["d25f2af9b444c7da", "771e6c9f11721b09", "0131a9b49fad291f"]
 
 [[component]]
 name = "cryptography-crypto"
-version = "0.50.2"
+version = "0.51.1"
 ecosystem = "cargo"
 license = "Apache-2.0 OR BSD-3-Clause"
-source = "https://pypi.org/project/cryptography/50.0.2/ (source distribution)"
+source = "https://pypi.org/project/cryptography/51.0.1/ (source distribution)"
 part_of = ["cryptography"]
 architectures = ["aarch64", "x86_64"]
 texts = ["d25f2af9b444c7da", "771e6c9f11721b09", "0131a9b49fad291f"]
 
 [[component]]
 name = "cryptography-keepalive"
-version = "0.50.2"
+version = "0.51.1"
 ecosystem = "cargo"
 license = "Apache-2.0 OR BSD-3-Clause"
-source = "https://pypi.org/project/cryptography/50.0.2/ (source distribution)"
+source = "https://pypi.org/project/cryptography/51.0.1/ (source distribution)"
 part_of = ["cryptography"]
 architectures = ["aarch64", "x86_64"]
 texts = ["d25f2af9b444c7da", "771e6c9f11721b09", "0131a9b49fad291f"]
 
 [[component]]
 name = "cryptography-key-parsing"
-version = "0.50.2"
+version = "0.51.1"
 ecosystem = "cargo"
 license = "Apache-2.0 OR BSD-3-Clause"
-source = "https://pypi.org/project/cryptography/50.0.2/ (source distribution)"
+source = "https://pypi.org/project/cryptography/51.0.1/ (source distribution)"
 part_of = ["cryptography"]
 architectures = ["aarch64", "x86_64"]
 texts = ["d25f2af9b444c7da", "771e6c9f11721b09", "0131a9b49fad291f"]
 
 [[component]]
 name = "cryptography-openssl"
-version = "0.50.2"
+version = "0.51.1"
 ecosystem = "cargo"
 license = "Apache-2.0 OR BSD-3-Clause"
-source = "https://pypi.org/project/cryptography/50.0.2/ (source distribution)"
+source = "https://pypi.org/project/cryptography/51.0.1/ (source distribution)"
 part_of = ["cryptography"]
 architectures = ["aarch64", "x86_64"]
 texts = ["d25f2af9b444c7da", "771e6c9f11721b09", "0131a9b49fad291f"]
 
 [[component]]
 name = "cryptography-x509"
-version = "0.50.2"
+version = "0.51.1"
 ecosystem = "cargo"
 license = "Apache-2.0 OR BSD-3-Clause"
-source = "https://pypi.org/project/cryptography/50.0.2/ (source distribution)"
+source = "https://pypi.org/project/cryptography/51.0.1/ (source distribution)"
 part_of = ["cryptography"]
 architectures = ["aarch64", "x86_64"]
 texts = ["d25f2af9b444c7da", "771e6c9f11721b09", "0131a9b49fad291f"]
 
 [[component]]
 name = "cryptography-x509-verification"
-version = "0.50.2"
+version = "0.51.1"
 ecosystem = "cargo"
 license = "Apache-2.0 OR BSD-3-Clause"
-source = "https://pypi.org/project/cryptography/50.0.2/ (source distribution)"
+source = "https://pypi.org/project/cryptography/51.0.1/ (source distribution)"
 part_of = ["cryptography"]
 architectures = ["aarch64", "x86_64"]
 texts = ["d25f2af9b444c7da", "771e6c9f11721b09", "0131a9b49fad291f"]
@@ -1967,21 +1947,11 @@ texts = ["85ad950cce8752f7", "30fefc3a7d6a0041"]
 
 [[component]]
 name = "itoa"
-version = "1.0.18"
-ecosystem = "cargo"
-license = "MIT OR Apache-2.0"
-source = "https://crates.io/crates/itoa/1.0.18"
-part_of = ["cryptography"]
-architectures = ["aarch64", "x86_64"]
-texts = ["85ad950cce8752f7", "30fefc3a7d6a0041"]
-
-[[component]]
-name = "itoa"
 version = "1.0.19"
 ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
 source = "https://crates.io/crates/itoa/1.0.19"
-part_of = ["granian"]
+part_of = ["cryptography", "granian"]
 architectures = ["aarch64", "x86_64"]
 texts = ["85ad950cce8752f7", "30fefc3a7d6a0041"]
 
@@ -2057,21 +2027,11 @@ texts = ["85ad950cce8752f7", "c96302294382bf16"]
 
 [[component]]
 name = "libc"
-version = "0.2.189"
-ecosystem = "cargo"
-license = "MIT OR Apache-2.0"
-source = "https://crates.io/crates/libc/0.2.189"
-part_of = ["cryptography"]
-architectures = ["aarch64", "x86_64"]
-texts = ["85ad950cce8752f7", "c96302294382bf16"]
-
-[[component]]
-name = "libc"
 version = "0.2.191"
 ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
 source = "https://crates.io/crates/libc/0.2.191"
-part_of = ["granian"]
+part_of = ["cryptography", "granian"]
 architectures = ["aarch64", "x86_64"]
 texts = ["85ad950cce8752f7", "c96302294382bf16"]
 
@@ -2237,10 +2197,10 @@ texts = ["954f335b8baf5e1a", "30fefc3a7d6a0041"]
 
 [[component]]
 name = "openssl"
-version = "0.10.81"
+version = "0.10.82"
 ecosystem = "cargo"
 license = "Apache-2.0"
-source = "https://crates.io/crates/openssl/0.10.81"
+source = "https://crates.io/crates/openssl/0.10.82"
 part_of = ["cryptography"]
 architectures = ["aarch64", "x86_64"]
 texts = ["ea7995081a3b9c02", "6dc0e068dcf3a5bc"]
@@ -2257,10 +2217,10 @@ texts = ["6dc0e068dcf3a5bc", "f73e51eb49941a3d"]
 
 [[component]]
 name = "openssl-sys"
-version = "0.9.117"
+version = "0.9.118"
 ecosystem = "cargo"
 license = "MIT"
-source = "https://crates.io/crates/openssl-sys/0.9.117"
+source = "https://crates.io/crates/openssl-sys/0.9.118"
 part_of = ["cryptography"]
 architectures = ["aarch64", "x86_64"]
 texts = ["84e1bbfebd74e419"]
@@ -2367,10 +2327,10 @@ texts = ["e8541ea93f027a6c", "1038b7737a0a04bd"]
 
 [[component]]
 name = "portable-atomic"
-version = "1.14.0"
+version = "1.15.0"
 ecosystem = "cargo"
 license = "Apache-2.0 OR MIT"
-source = "https://crates.io/crates/portable-atomic/1.14.0"
+source = "https://crates.io/crates/portable-atomic/1.15.0"
 part_of = ["cryptography"]
 architectures = ["aarch64", "x86_64"]
 texts = ["4bf96504d6e83ce5", "30fefc3a7d6a0041"]
@@ -2407,16 +2367,6 @@ texts = ["85ad950cce8752f7", "30fefc3a7d6a0041"]
 
 [[component]]
 name = "pyo3"
-version = "0.29.2"
-ecosystem = "cargo"
-license = "MIT OR Apache-2.0"
-source = "https://crates.io/crates/pyo3/0.29.2"
-part_of = ["cryptography"]
-architectures = ["aarch64", "x86_64"]
-texts = ["f46077639918cbc5", "cff53bcf0a6c4dc1"]
-
-[[component]]
-name = "pyo3"
 version = "0.29.3"
 ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
@@ -2431,17 +2381,7 @@ version = "0.30.1"
 ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
 source = "https://crates.io/crates/pyo3/0.30.1"
-part_of = ["granian", "pydantic-core"]
-architectures = ["aarch64", "x86_64"]
-texts = ["f46077639918cbc5", "cff53bcf0a6c4dc1"]
-
-[[component]]
-name = "pyo3-ffi"
-version = "0.29.2"
-ecosystem = "cargo"
-license = "MIT OR Apache-2.0"
-source = "https://crates.io/crates/pyo3-ffi/0.29.2"
-part_of = ["cryptography"]
+part_of = ["cryptography", "granian", "pydantic-core"]
 architectures = ["aarch64", "x86_64"]
 texts = ["f46077639918cbc5", "cff53bcf0a6c4dc1"]
 
@@ -2461,7 +2401,7 @@ version = "0.30.1"
 ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
 source = "https://crates.io/crates/pyo3-ffi/0.30.1"
-part_of = ["granian", "pydantic-core"]
+part_of = ["cryptography", "granian", "pydantic-core"]
 architectures = ["aarch64", "x86_64"]
 texts = ["f46077639918cbc5", "cff53bcf0a6c4dc1"]
 
@@ -2474,16 +2414,6 @@ source = "https://github.com/gi0baro/pyo3-log.git@398e91fde35980054b420d405c865e
 part_of = ["granian"]
 architectures = ["aarch64", "x86_64"]
 texts = ["954f335b8baf5e1a", "0f1d575cfca3c627"]
-
-[[component]]
-name = "pyo3-macros"
-version = "0.29.2"
-ecosystem = "cargo"
-license = "MIT OR Apache-2.0"
-source = "https://crates.io/crates/pyo3-macros/0.29.2"
-part_of = ["cryptography"]
-architectures = ["aarch64", "x86_64"]
-texts = ["f46077639918cbc5", "cff53bcf0a6c4dc1"]
 
 [[component]]
 name = "pyo3-macros"
@@ -2501,17 +2431,7 @@ version = "0.30.1"
 ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
 source = "https://crates.io/crates/pyo3-macros/0.30.1"
-part_of = ["granian", "pydantic-core"]
-architectures = ["aarch64", "x86_64"]
-texts = ["f46077639918cbc5", "cff53bcf0a6c4dc1"]
-
-[[component]]
-name = "pyo3-macros-backend"
-version = "0.29.2"
-ecosystem = "cargo"
-license = "MIT OR Apache-2.0"
-source = "https://crates.io/crates/pyo3-macros-backend/0.29.2"
-part_of = ["cryptography"]
+part_of = ["cryptography", "granian", "pydantic-core"]
 architectures = ["aarch64", "x86_64"]
 texts = ["f46077639918cbc5", "cff53bcf0a6c4dc1"]
 
@@ -2531,7 +2451,7 @@ version = "0.30.1"
 ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
 source = "https://crates.io/crates/pyo3-macros-backend/0.30.1"
-part_of = ["granian", "pydantic-core"]
+part_of = ["cryptography", "granian", "pydantic-core"]
 architectures = ["aarch64", "x86_64"]
 texts = ["f46077639918cbc5", "cff53bcf0a6c4dc1"]
 
@@ -2971,7 +2891,7 @@ version = "3.0.10"
 ecosystem = "cargo"
 license = "MIT OR Apache-2.0"
 source = "https://crates.io/crates/syn/3.0.10"
-part_of = ["granian"]
+part_of = ["cryptography", "granian"]
 architectures = ["aarch64", "x86_64"]
 texts = ["85ad950cce8752f7", "30fefc3a7d6a0041"]
 
@@ -3217,21 +3137,11 @@ texts = ["85ad950cce8752f7", "30fefc3a7d6a0041", "361d7912957842f2"]
 
 [[component]]
 name = "unicode-ident"
-version = "1.0.24"
-ecosystem = "cargo"
-license = "(MIT OR Apache-2.0) AND Unicode-3.0"
-source = "https://crates.io/crates/unicode-ident/1.0.24"
-part_of = ["cryptography"]
-architectures = ["aarch64", "x86_64"]
-texts = ["85ad950cce8752f7", "30fefc3a7d6a0041", "361d7912957842f2"]
-
-[[component]]
-name = "unicode-ident"
 version = "1.0.27"
 ecosystem = "cargo"
 license = "(MIT OR Apache-2.0) AND Unicode-3.0"
 source = "https://crates.io/crates/unicode-ident/1.0.27"
-part_of = ["granian"]
+part_of = ["cryptography", "granian"]
 architectures = ["aarch64", "x86_64"]
 texts = ["85ad950cce8752f7", "30fefc3a7d6a0041", "361d7912957842f2"]
 
@@ -3614,10 +3524,10 @@ texts = ["be6b16de6a2fd56c"]
 
 [[component]]
 name = "openssl"
-version = "4.0.3"
+version = "4.1.1"
 ecosystem = "native"
 license = "Apache-2.0"
-source = "https://github.com/openssl/openssl/releases/tag/openssl-4.0.3"
+source = "https://github.com/openssl/openssl/releases/tag/openssl-4.1.1"
 part_of = ["cryptography"]
 architectures = ["aarch64", "x86_64"]
 texts = ["be6b16de6a2fd56c"]

@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/forms/validation.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/forms/validation.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Fields come from BootstrapVueNext's form components inside `useForm` (UI-08); these classes style them. Messages come from Zod and the server.
 
@@ -51,6 +51,21 @@ Use `.valid-feedback` to confirm that a value is correct.
 </div>
 ```
 
+### Feedback in an input group
+
+When the feedback message sits inside an `.input-group`, add `.has-validation` to the group. Without it, the message counts as the last item of the group, and the field before it loses its rounded corners on the end side.
+
+```html
+<div>
+  <label class="form-label required" for="username-invalid">Username</label>
+  <div class="input-group has-validation">
+    <span class="input-group-text">@</span>
+    <input type="text" class="form-control is-invalid" id="username-invalid" required aria-invalid="true" aria-describedby="username-invalid-feedback" />
+    <div class="invalid-feedback" id="username-invalid-feedback">Please choose a username.</div>
+  </div>
+</div>
+```
+
 ## Validate after interaction
 
 To show states without any JavaScript, add `data-bs-validate` to a `<form>`. Fields are styled with the `:user-invalid` pseudo-class, so an error shows only after the user has interacted with the field and left it.
@@ -81,7 +96,7 @@ For a quieter version, show a tick or a cross icon without the colored frame.
 
 To do this, add `.is-valid-lite` or `.is-invalid-lite` next to `.is-valid` or `.is-invalid`.
 
-The lite class removes the colored border and keeps the icon, so the state is left to a small symbol. Leave out the feedback element if you do not want a message under the field. Keep `aria-invalid` on the field, and keep the reason in text somewhere the field points to - otherwise the error exists only as a symbol.
+The lite class removes the colored border and keeps the icon, so the state is left to a small symbol. Leave out the feedback element if you don't want a message under the field. Keep `aria-invalid` on the field, and keep the reason in text somewhere the field points to. Otherwise the error exists only as a symbol.
 
 ```html
 <div>

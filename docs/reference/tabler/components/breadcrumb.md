@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.2 (commit b040224aced2), https://docs.tabler.io/ui/components/breadcrumb.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/components/breadcrumb.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Use BootstrapVueNext's component, which writes these classes; never `data-bs-*` or Tabler's JavaScript.
 
@@ -170,6 +170,6 @@ A breadcrumb usually sits in the [page header](/ui/layout/page-headers), above t
 ## Accessibility
 
 - Wrap the list in `<nav aria-label="Breadcrumb">`. That label is what tells this navigation apart from the others on the page.
-- Mark the last item with `aria-current="page"`. It is the current page, so it should not be a link.
+- Mark the last item with `aria-current="page"`. It's the current page, so it shouldn't be a link.
 - Keep the separator in CSS, as Tabler does. A separator typed into the markup is read out between every item.
 - Breadcrumbs show where a page sits, not where the user has been. Keep them the same for everyone who lands on that page.
