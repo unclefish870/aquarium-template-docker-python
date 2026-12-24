@@ -1303,6 +1303,8 @@ def _english_lines(name: str, lines: list[str]) -> list[str] | None:
         return None
     if name.startswith(_IN_WORKING_LANGUAGE):
         return lines if WORKING_LANGUAGE == "en" else None
+    if name.endswith(".patch"):
+        return _own_lines_of_a_patch(lines)
     if not _IN_DOC_LANGUAGES.match(name) or PurePosixPath(name).name in GENERATED:
         return lines
     if "en" not in LANGUAGES:
@@ -1314,6 +1316,12 @@ def _english_lines(name: str, lines: list[str]) -> list[str] | None:
         english = parts.get(line.rstrip(), "en" if english else "") == "en"
         kept.append(line if english else "")
     return _english_column(kept) if name == _GLOSSARY else kept
+
+
+def _own_lines_of_a_patch(lines: list[str]) -> list[str]:
+    """The head of a patch and the lines it adds; the others are the text of the package."""
+    first = next((i for i, line in enumerate(lines) if line.startswith("--- ")), len(lines))
+    return [line if i < first or line.startswith("+") else "" for i, line in enumerate(lines)]
 
 
 def _english_column(lines: list[str]) -> list[str]:
@@ -1362,6 +1370,13 @@ def test_every_english_text_is_american() -> None:
         if content is not None and (lines := _english_lines(name, content.splitlines())):
             found += [f"{name}:{place}" for place in (*_british(lines), *_german_habits(lines))]
     assert found == []
+
+
+def test_the_check_for_american_english_reads_the_own_lines_of_a_patch() -> None:
+    word = "col" + "our"
+    lines = [f"the {word}", "--- a/x.c", "+++ b/x.c", f" a {word}", f"-a {word}", f"+a {word}"]
+    kept = _english_lines("config/build/patches/some-package-1.2.0.patch", lines) or []
+    assert [i for i, line in enumerate(kept) if word in line] == [0, 5]
 
 
 def test_the_check_for_american_english_reads_only_english(
@@ -1639,6 +1654,7 @@ def test_no_two_paths_differ_only_in_case() -> None:
 _SNAKE = re.compile(r"_{0,2}[a-z0-9]+(?:_[a-z0-9]+)*_{0,2}")
 _KEBAB = re.compile(r"_?[a-z0-9]+(?:-[a-z0-9]+)*")
 _PASCAL = re.compile(r"[A-Z][A-Za-z0-9]*")
+_PATCH = re.compile(r"[a-z0-9]+(?:[._-][a-z0-9]+)*-[0-9][0-9a-z.-]*\.patch")
 _FRONTEND = ("frontend/src/", "frontend/tests/", "frontend/build/")
 
 
@@ -1650,10 +1666,19 @@ def _stem(path: PurePosixPath) -> str:
 _DEPENDABOT_TEMPLATE = ".agents/skills/aquarium-main/assets/templates/dependabot.yml"
 
 
+def _is_config_name(name: str) -> bool:
+    path = PurePosixPath(name)
+    if name.startswith("config/build/patches/"):
+        return bool(_PATCH.fullmatch(path.name))
+    pattern = _KEBAB if name.startswith("config/frontend/") else _SNAKE
+    return bool(pattern.fullmatch(_stem(path)))
+
+
 def _name_findings(names: list[str]) -> list[str]:
     """Names that break the spelling of their place: Python `snake_case`; in the frontend components
     `PascalCase`, their tests by the component, everything else `kebab-case` (a Sass partial with
-    `_`); `config/` `snake_case`, its frontend part `kebab-case`; YAML `.yaml`, `.yml` only where
+    `_`); `config/` `snake_case`, its frontend part `kebab-case`, a patch like the archive it
+    changes; YAML `.yaml`, `.yml` only where
     GitHub and Aider expect it and in the template setup copies to GitHub's place."""
     found = []
     for name in names:
@@ -1670,10 +1695,8 @@ def _name_findings(names: list[str]) -> list[str]:
         elif name.startswith(_FRONTEND):
             test_of_component = path.name.endswith(".test.ts") and bool(_PASCAL.fullmatch(stem))
             ok = test_of_component or bool(_KEBAB.fullmatch(stem))
-        elif name.startswith("config/frontend/"):
-            ok = bool(_KEBAB.fullmatch(stem))
         elif name.startswith("config/"):
-            ok = bool(_SNAKE.fullmatch(stem))
+            ok = _is_config_name(name)
         else:
             continue
         if not ok:
@@ -1693,6 +1716,7 @@ def test_the_spelling_check_finds_each_kind() -> None:
         "frontend/tests/app/combo_box.test.ts",
         "config/build/audit-exceptions.toml",
         "config/frontend/ui_texts.json",
+        "config/build/patches/some-package.patch",
         "compose.dev.yml",
         # right
         "src/app/__main__.py",
@@ -1702,10 +1726,13 @@ def test_the_spelling_check_finds_each_kind() -> None:
         "frontend/tests/app/ComboBox.test.ts",
         "config/build/audit_exceptions.toml",
         "config/frontend/ui.json",
+        "config/build/patches/some-package-1.2.0.patch",
+        "config/build/patches/some.package-2.0.0-beta.2.patch",
+        "config/build/patches/some_package-5.patch",
         ".github/workflows/ci.yml",
         ".aider.conf.yml",
     ]
-    assert _name_findings(names) == names[:7]
+    assert _name_findings(names) == names[:8]
 
 
 def _unmirrored(folders: list[str], sources: set[str]) -> list[str]:
@@ -2392,6 +2419,28 @@ def _check_self_provided_entry(
     return problems
 
 
+def _check_patched_extension(
+    version: str, upstream: str, entries: list[dict[str, Any]], rows: dict[str, list[str]]
+) -> list[str]:
+    """STK-08: the one package built from its archive and a patch, and its row in build.md."""
+    name = "sqlite-multiwriter"
+    patch = f"config/build/patches/{name}-{upstream}.patch"
+    row = rows.get(name, [])
+    archive = next((e for e in entries if e["name"] == f"{name}-{upstream}.tar.gz"), None)
+    problems = [] if (ROOT / patch).is_file() else [f"{name}: {patch} is missing"]
+    if archive is None or archive.get("from") != "release":
+        problems.append(f"{name}: no archive of {upstream} from the release")
+    elif patch not in archive.get("reason", ""):
+        problems.append(f"{name}: the archive's reason in targets.toml does not name {patch}")
+    if len(row) != _SELF_PROVIDED_FIELDS or not all(row):
+        return [*problems, f"{name}: incomplete row in docs/build.md"]
+    if version not in row[0] or patch not in row[2]:
+        problems.append(f"{name}: the row names another version or patch")
+    if archive is not None and archive["sha256"] not in row[1]:
+        problems.append(f"{name}: SHA-256 mismatch in docs/build.md")
+    return problems
+
+
 def _self_provided_problems(
     targets: dict[str, Any], pyproject: dict[str, Any], doc_text: str
 ) -> list[str]:
@@ -2403,9 +2452,12 @@ def _self_provided_problems(
     }
     sources: dict[str, Any] = pyproject.get("tool", {}).get("uv", {}).get("sources", {})
     rows = _self_provided_rows(doc_text)
-    problems = [
-        f"undocumented or extra row: {name}" for name in sorted(rows.keys() - wheels.keys())
-    ]
+    patched = str(targets.get("sqlite_multiwriter", {}).get("version", ""))
+    upstream, _, label = patched.partition("+patched.")
+    known = {*wheels, "sqlite-multiwriter"} if label else set(wheels)
+    problems = [f"undocumented or extra row: {name}" for name in sorted(rows.keys() - known)]
+    if label:
+        problems += _check_patched_extension(patched, upstream, entries, rows)
     for pkg, entry in sorted(wheels.items()):
         problems += _check_self_provided_entry(pkg, entry, licenses, sources, rows.get(pkg))
     return problems
@@ -2447,6 +2499,31 @@ def test_the_self_provided_check_finds_missing_reasons_and_entries() -> None:
     assert _self_provided_problems({"file": [wheel]}, pyproject, doc)
     assert _self_provided_problems({"file": [wheel, lic]}, {"tool": {"uv": {}}}, doc)
     assert _self_provided_problems({"file": [wheel, lic]}, pyproject, "")
+
+
+def test_the_self_provided_check_finds_a_patched_package_that_does_not_fit() -> None:
+    """STK-08: the version, the patch, the archive and the row belong together."""
+    targets = tomllib.loads((ROOT / "config/build/targets.toml").read_text(encoding="utf-8"))
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    doc_text = (ROOT / "docs/build.md").read_text(encoding="utf-8")
+    extension = targets["sqlite_multiwriter"]
+    upstream, _, label = extension["version"].partition("+patched.")
+    if not label:
+        pytest.skip("the extension is built as its archive has it")
+    without = {**targets, "sqlite_multiwriter": {**extension, "version": upstream}}
+    assert _self_provided_problems(without, pyproject, doc_text) == [
+        "undocumented or extra row: sqlite-multiwriter"
+    ]
+    for version in ("0.0.1+patched.1", f"{upstream}+patched.99"):
+        other = {**targets, "sqlite_multiwriter": {**extension, "version": version}}
+        assert _self_provided_problems(other, pyproject, doc_text)
+    silent = [{k: v for k, v in entry.items() if k != "reason"} for entry in targets["file"]]
+    found = _check_patched_extension(
+        extension["version"], upstream, silent, _self_provided_rows(doc_text)
+    )
+    assert [problem for problem in found if "reason" in problem] == found != []
+    row = next(line for line in doc_text.splitlines() if line.startswith("| `sqlite-multiwriter`"))
+    assert _self_provided_problems(targets, pyproject, doc_text.replace(row, ""))
 
 
 # A time limit chosen by a condition between two fixed numbers of minutes:

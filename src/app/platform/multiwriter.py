@@ -1,12 +1,13 @@
 """sqlite-multiwriter: several processes and threads write one SQLite database (DAT-11).
 
-The image builds the loadable extension from its source archive (Dockerfile stage `native`) and
-installs it as `/opt/aquarium/lib/multiwriter.so`. A process loads it once, through a connection of
-its own: SQLite keeps it loaded for good, and its VFS `multiwriter` serves every later connection
-that names it. The extension was tested with exactly one SQLite version, so every start checks the
-pair against [sqlite_multiwriter] in config/build/targets.toml and refuses to start on any
-difference, or when the extension is missing or does not load. There is no fallback to plain
-SQLite and no setting to skip the check.
+The image builds the loadable extension from its source archive with Aquarium's patch
+(docs/build.md, "Self-provided packages"; Dockerfile stage `native`) and installs it as
+`/opt/aquarium/lib/multiwriter.so`. A process loads it once, through a connection of its own:
+SQLite keeps it loaded for good, and its VFS `multiwriter` serves every later connection that names
+it. The extension was tested with exactly one SQLite version, so every start checks the pair
+against [sqlite_multiwriter] in config/build/targets.toml and refuses to start on any difference,
+or when the extension is missing or does not load. There is no fallback to plain SQLite and no
+setting to skip the check.
 
 The processes of a database share files of multiwriter in memory (its sidecars). Without a
 setting it puts them straight into `/dev/shm`, whose sticky bit lets no process open a file of
@@ -79,7 +80,7 @@ def load(extension: Path = EXTENSION) -> str:
     """Loads the extension into this process, once; later calls only return its version.
 
     Returns:
-        The version the extension reports, for example `0.6.5`.
+        The version the extension reports, for example `0.7.0+patched.1`.
 
     Raises:
         ConfigError: The file is missing, or SQLite cannot load it, or the folder of its sidecars

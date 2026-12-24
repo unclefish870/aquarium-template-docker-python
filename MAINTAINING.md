@@ -167,8 +167,11 @@ Claude Code also lists the skills of the repository to the agent. A maintainer t
    skips none and follows from its changes by a [fixed table](maintaining/release.md#the-version), without an exception.
    Before the work starts, its full scope is written in the issue, every part listed; the maintainer approves, strikes
    or postpones parts there, and every decision stays in the issue or pull request that led to it, with who made it.
-   An issue keeps its full scope: a part goes only with a note in the issue. Before asking, search the issues, the
-   pull requests, the documents and the rules.
+   An issue keeps its full scope: a part goes only with a note in the issue. **Read an issue whole before planning it,
+   starting it or saying anything about it: its text and every comment** (`gh issue view <n> --json
+   title,body,comments`), since comments add to the scope. Every point found there belongs to the work and is checked
+   off one by one before the pull request. Before asking, search the issues, the pull requests, the documents and the
+   rules.
 3. **Branch.** One branch per piece of work, from `main`, named in lowercase English words with hyphens that say what
    is done (`issue-forms`, `fix-test-ports`); never a milestone or a step of a plan. A run that turns red on `main`,
    with no branch open, gets a labeled `bug` issue and a branch `fix-…` at once, automatically; the fix comes as its

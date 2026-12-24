@@ -19,7 +19,7 @@ from app.platform.multiwriter import SIDECARS
 
 KERNEL = (5, 3)
 SHM = Path("/dev/shm")  # noqa: S108 - the shared memory of the container
-# multiwriter 0.6.5 makes one index per database (`-mwidx`) of this size, for databases up to
+# multiwriter 0.7.0 makes one index per database (`-mwidx`) of this size, for databases up to
 # 32 GiB (2^24 pages and 4 Mi versions), and a header with its locks (`-mwlock`).
 INDEX_BYTES = 218_656_768
 LOCK_BYTES = 303_104

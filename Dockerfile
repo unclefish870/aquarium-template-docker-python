@@ -132,15 +132,17 @@ EOF
 
 # --- native: the SQLite extensions, compiled ------------------------------------------------------------------------
 # The C compiler (the group `native` of [debian_packages]) builds, for the target architecture and without network,
-# the loadable SQLite extension of [sqlite_multiwriter] in targets.toml from its source archive, and Aquarium's own
-# extension scratchvfs from src/native/ against the SQLite header of that archive (DAT-08). Only the results go on:
-# the extensions, the license and NOTICE of sqlite-multiwriter, and an SPDX SBOM of each, what was built from what.
+# the loadable SQLite extension of [sqlite_multiwriter] in targets.toml from its source archive with Aquarium's patch
+# (STK-08), and Aquarium's own extension scratchvfs from src/native/ against the SQLite header of that archive (DAT-08).
+# Only the results go on: the extensions, the license and NOTICE of sqlite-multiwriter with a note of the change, and an
+# SPDX SBOM of each, what was built from what.
 # The compiler never reaches the image or the dev stage. An extension may need nothing but the C library; anything
 # else stops the build.
 FROM system AS native
 RUN --network=none \
     --mount=type=bind,from=fetch,source=/fetch,target=/fetch \
     --mount=type=bind,source=config/build/targets.toml,target=/build/targets.toml \
+    --mount=type=bind,source=config/build/patches,target=/build/patches \
     --mount=type=bind,source=src/native,target=/build/native <<'EOF'
 set -eu
 value() {  # $1 = section, $2 = key: a string value of targets.toml
@@ -162,14 +164,27 @@ only_libc() {  # $1 = an extension: stops the build when it needs any library bu
 dpkg --install --skip-same-version /fetch/debs/native/*.deb >/dev/null
 version=$(value sqlite_multiwriter version)
 license=$(value sqlite_multiwriter license)
-archive="sqlite-multiwriter-$version.tar.gz"
+upstream=${version%%+*}  # without the label of the patch: the version of the archive
+archive="sqlite-multiwriter-$upstream.tar.gz"
 mkdir /tmp/src
 tar -xzf "/fetch/tools/$archive" -C /tmp/src --strip-components=1
 cd /tmp/src
 # The time of the SBOM below: the newest file of the archive (the commit), so that the same sources give the same SBOM.
 created=$(date -u -d "@$(find . -type f -printf '%T@\n' | sort -n | tail -n 1 | cut -d. -f1)" +%Y-%m-%dT%H:%M:%SZ)
 built=$(make --no-print-directory version)
-[ "$built" = "$version" ] || { echo "native: the archive holds sqlite-multiwriter $built, not $version" >&2; exit 1; }
+[ "$built" = "$upstream" ] || { echo "native: the archive holds sqlite-multiwriter $built, not $upstream" >&2; exit 1; }
+changed="the archive, unchanged"
+if [ "$version" != "$upstream" ]; then
+    # Aquarium's patch sets the version label too. One whose lines do not match the archive's stops the build.
+    patch="sqlite-multiwriter-$upstream.patch"
+    patch --strip=1 --fuzz=0 --forward --batch --input="/build/patches/$patch" >&2
+    built=$(make --no-print-directory version)
+    [ "$built" = "$version" ] || { echo "native: patched, it is sqlite-multiwriter $built, not $version" >&2; exit 1; }
+    # The note of the change beside the license: what the patch says before its first file.
+    install -d /out/licenses/sqlite-multiwriter
+    sed '/^--- /,$d' "/build/patches/$patch" >/out/licenses/sqlite-multiwriter/CHANGES
+    changed="the archive with config/build/patches/$patch, SHA-256 $(sha256sum "/build/patches/$patch" | cut -d' ' -f1)"
+fi
 make extension PLATFORM=linux >/tmp/build.log 2>&1 || { tail -n 40 /tmp/build.log >&2; exit 1; }
 only_libc dist/multiwriter.so
 install -D -m 0644 dist/multiwriter.so /out/lib/multiwriter.so
@@ -203,13 +218,14 @@ cat >/out/sbom/sqlite-multiwriter.spdx.json <<SBOM
     "versionInfo": "$version",
     "supplier": "Organization: SQLite Cloud, Inc.",
     "downloadLocation": "$source_url",
+    "sourceInfo": "Built from $changed",
     "filesAnalyzed": false,
     "checksums": [{"algorithm": "SHA256", "checksumValue": "$source_sha"}],
     "licenseConcluded": "$license",
     "licenseDeclared": "$license",
     "copyrightText": "$copyright",
     "externalRefs": [{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl",
-      "referenceLocator": "pkg:github/sqliteai/sqlite-multiwriter@$version"}]
+      "referenceLocator": "pkg:github/sqliteai/sqlite-multiwriter@$upstream"}]
   }],
   "files": [{
     "fileName": "/opt/aquarium/lib/multiwriter.so",

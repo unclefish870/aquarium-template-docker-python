@@ -125,12 +125,15 @@ chromium-headless-shell = "160.0.8195.19"
 
 [sqlite_multiwriter]
 # sqlite-multiwriter (sqliteai, Apache-2.0 with a NOTICE): the loadable SQLite extension through which several
-# processes and threads write the program's databases at the same time. The stage `native` builds it from its source
-# archive below for each architecture and installs it as /opt/aquarium/lib/multiwriter.so with its license, NOTICE and
-# an SPDX SBOM. `sqlite` is the SQLite of the bundled Python that this version was tested with: every start checks
-# both and refuses to start on any difference, or when the extension is missing or does not load; there is no
-# fallback to plain SQLite. A new Python or extension version changes the value here together with its tests.
-version = "0.6.5"
+# processes and threads write the program's databases at the same time. The stage `native` builds it from its unchanged
+# source archive below, with Aquarium's patch config/build/patches/sqlite-multiwriter-<version of the archive>.patch
+# (docs/build.md), for each architecture and installs it as /opt/aquarium/lib/multiwriter.so with its license, NOTICE, a
+# note of the change and an SPDX SBOM. `version` is the archive's with the label of the patch, which the extension
+# reports; without the label the archive is built as it is.
+# `sqlite` is the SQLite of the bundled Python that this version was tested with: every start checks both and refuses to
+# start on any difference, or when the extension is missing or does not load; there is no fallback to plain SQLite. A
+# new Python or extension version changes the value here together with its tests.
+version = "0.7.0+patched.1"
 sqlite = "3.54.1"
 license = "Apache-2.0"
 
@@ -149,10 +152,10 @@ runtime = ["ca-certificates", "libpq5"]
 git = ["git"]
 node = ["libatomic1"]
 procps = ["procps"]
-# The C compiler of the stage `native`, which builds sqlite-multiwriter from its source archive and Aquarium's own
-# SQLite extension scratchvfs from src/native/. Resolved on top of `runtime` alone and installed only there: neither
-# the dev stage nor the image gets it (scripts/fetch_toolchain.py).
-native = ["gcc", "make", "libc6-dev"]
+# The C compiler of the stage `native`, which patches and builds sqlite-multiwriter and builds Aquarium's own SQLite
+# extension scratchvfs from src/native/. Resolved on top of `runtime` alone and installed only there: neither the dev
+# stage nor the image gets it (scripts/fetch_toolchain.py).
+native = ["gcc", "make", "libc6-dev", "patch"]
 chromium-headless-shell = [
     "libasound2t64", "libatk-bridge2.0-0t64", "libatk1.0-0t64", "libatspi2.0-0t64", "libcairo2", "libcups2t64",
     "libdbus-1-3", "libdrm2", "libgbm1", "libglib2.0-0t64", "libnspr4", "libnss3", "libpango-1.0-0", "libx11-6",
@@ -394,14 +397,15 @@ source = "https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-
 from = "source"
 
 [[file]]
-name = "sqlite-multiwriter-0.6.5.tar.gz"
+name = "sqlite-multiwriter-0.7.0.tar.gz"
 kind = "tool"
 tool = "sqlite-multiwriter"
 arch = "any"
-sha256 = "f033a574656ccfb57efc7c782b291ca5299d78f1bbb81d2aa11ba46013133979"
-size = 3037924
-source = "https://github.com/sqliteai/sqlite-multiwriter/archive/refs/tags/0.6.5.tar.gz"
+sha256 = "e98d8c1afd4511053b02ce8d89a22525cca0b6d5660d7447413f3404d3ccbc65"
+size = 3053693
+source = "https://github.com/sqliteai/sqlite-multiwriter/archive/refs/tags/0.7.0.tar.gz"
 from = "release"
+reason = "Changed inside (STK-08) by config/build/patches/sqlite-multiwriter-0.7.0.patch (docs/build.md)"
 
 [[file]]
 name = "acl_2.3.2-2.debian.tar.xz"

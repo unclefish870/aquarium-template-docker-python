@@ -148,7 +148,9 @@ of the bundled Python: `[sqlite_multiwriter] sqlite` in `targets.toml`. Every st
 `sqlite3.sqlite_version` and refuses to start on a difference (`platform/multiwriter.py`). A new Python build that
 brings another SQLite therefore stops the program; there is no fallback to plain SQLite. Stay on the build whose
 SQLite matches, or take the pair from a standards update that tested it. Changing `sqlite` or the extension's
-`version` in a project is a change of the data's core: only with the user's yes and a green `scripts/gates full`.
+`version` in a project is a change of the data's core: only with the user's yes and a green `scripts/gates full`. A
+version with a label such as `+patched.1` is built with the patch of its name in `config/build/patches/`: for a newer
+one, check first whether it still needs the patch (the exit condition in `docs/build.md`, STK-08).
 
 **Node.js, actionlint, gitleaks, syft, zizmor, oasdiff, the browser.** The version in `[tools]` (the browser follows the Playwright pin in
 `uv.lock`), then `scripts/update_toolchain update`. A Node.js major also raises what the npm packages may require;

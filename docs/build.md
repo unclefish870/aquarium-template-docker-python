@@ -34,7 +34,7 @@ You never install anything for the program: no `pip install`, no system package,
 | Python (python-build-standalone), Node.js, actionlint, gitleaks, syft, zizmor | the vendor's release | version and address in `targets.toml` | the SHA-256 in `targets.toml`, compared with the vendor's own checksums when it was entered |
 | Biome | the npm registry, as the npm package `@biomejs/biome` | `package-lock.json` | as every npm package |
 | The Playwright browser (dev stage only) | the attachments of the release | `targets.toml` | the SHA-256 in `targets.toml` |
-| sqlite-multiwriter, built in the stage `native` | its source archive (GitHub's archive of the tag), kept in the attachments of the release because the vendor publishes no checksum for it | version and address in `targets.toml` | the SHA-256 in `targets.toml`; at every start, the version of the extension and of SQLite against `[sqlite_multiwriter]` |
+| sqlite-multiwriter, built in the stage `native` | its source archive (GitHub's archive of the tag) with [Aquarium's patch](#self-provided-packages), kept in the attachments of the release because the vendor publishes no checksum for it | version and address in `targets.toml` | the SHA-256 in `targets.toml`; at every start, the version of the extension and of SQLite against `[sqlite_multiwriter]` |
 | scratchvfs, Aquarium's own SQLite extension, built in the stage `native` | `src/native/scratchvfs.c` of this repository, compiled against the SQLite header of the sqlite-multiwriter archive | the repository | every compiler warning stops the build; every start loads it |
 | oasdiff (dev stage only) | the vendor's release | version and address in `targets.toml` | as gitleaks and syft | <!-- aquarium:block external-access -->
 | Base image and uv | `debian:13-slim` and `ghcr.io/astral-sh/uv`, mirrored | the digest in `targets.toml` and the Dockerfile | the digest |
@@ -87,15 +87,17 @@ meet in that form, then built from the unchanged source archive against the shar
 package that had to be changed inside (STK-08: a fix around it does not work, costs far more, or is impossible, and the
 license allows the change) needs none of these grounds: it is built from the unchanged source plus one patch file in
 `config/build/patches/<package>-<version>.patch`, with a version label of its own (`1.4.2+patched.1`), and listed here
-with the change as its reason. The build takes each entry only from the local toolchain (`[tool.uv.sources]`, no
-fallback to the registry), while `pip-audit` still checks every package by name and version. Every package update
-reviews whether an exception can return to its registry; a structural test keeps `config/build/targets.toml`,
-`pyproject.toml` and this table in agreement.
+with the change as its reason. The build takes each entry only from the local toolchain, a Python package through
+`[tool.uv.sources]` with no fallback to the registry. `pip-audit` still checks every Python package by name and version.
+Nothing checks the SQLite extension this way, so every update of it starts with the changelog of its authors. Every
+package update reviews whether an exception can return to its registry or to its unchanged archive; a structural test
+keeps `config/build/targets.toml`, `pyproject.toml`, the patches and this table in agreement.
 
 | Package | Origin & SHA-256 | Reason | License | Glue / wrapper | Date | Exit condition |
 | --- | --- | --- | --- | --- | --- | --- |
 | `adaptive-concurrency` 0.1.1 | `https://files.pythonhosted.org/packages/7b/09/01e9e52f299563317fc4cdf5d78e70eced9f15811365636ce3a6ed4a9262/adaptive_concurrency-0.1.1-py3-none-any.whl` · `05e598ddb3ebbe443b04d5fc1834b407ef040a382385f0c30e9e9f424507bc3c` | Ground 2: alpha release (`Development Status :: 3 - Alpha`) with single author and minimal adoption | Apache-2.0 (`LICENSE` and `NOTICE` in wheel metadata and beside the wheel in the attachments of the release) | `src/app/platform/parallel.py` (`WorkerTuner`) | 2026-11-28 | Return to PyPI once the package reaches a stable release (>= 1.0) with established adoption, or replace it behind `WorkerTuner`. |
 | `tinydb-smartcache` 2.0.0 | `https://files.pythonhosted.org/packages/08/c4/2190b0c9a5ed5f9791df94ccc4596982bad46842356af67144597d65db06/tinydb_smartcache-2.0.0-py3-none-any.whl` · `c162fe6c558bb73ff1e6b33b168807ea87063e47e2b85cb9e84c12d4354aa7c8` | Ground 3: unmaintained since 2020-08-25, no maintained replacement chosen, works with TinyDB 4.9 only through our glue code | MIT (`LICENSE` in wheel metadata and beside the wheel in the attachments of the release) | `src/app/platform/documents.py` (`DocumentTable`) | 2026-11-28 | Return to PyPI if active maintenance compatible with current TinyDB resumes, or adopt a maintained query-caching alternative. |
+| `sqlite-multiwriter` 0.7.0+patched.1 | `https://github.com/sqliteai/sqlite-multiwriter/archive/refs/tags/0.7.0.tar.gz` · `e98d8c1afd4511053b02ce8d89a22525cca0b6d5660d7447413f3404d3ccbc65` | Changed inside (STK-08): with several processes, only the one that folds the log into the database let go of the folded, deleted log files. Every other process kept up to 128 of 16 MB for each database, and their disk space with them. No way around the extension solves this reliably: a process can be made to fold next, but it lets go of the files only when there is something new to fold, which a quiet database or a long read prevents, and a smaller segment only makes the held space smaller. `config/build/patches/sqlite-multiwriter-0.7.0.patch` lets the background thread of every process do it once a second. It also corrects the order of two checks: with more than 2 GB of log, a reader that paused between them could get the bytes of another log file. | Apache-2.0 (`LICENSE`, `NOTICE` and the note of the change `CHANGES` in `/opt/aquarium/licenses/sqlite-multiwriter/`) | `src/app/platform/multiwriter.py`; the stage `native` applies the patch and builds it; `test_no_process_keeps_the_segments_that_another_one_folded` fails without it | 2026-12-23 | Build the archive as it is (a version without the label) once a release of the extension lets go of them itself and has the corrected order. |
 
 ### What it costs
 
@@ -183,13 +185,13 @@ base image of the target architecture. uv installs `uv.lock` into two copies of 
 group, and `npm ci` installs `package-lock.json`. All later stages build without network.
 
 The `native` stage installs the group `native` (the C compiler) on top of the runtime packages and builds two SQLite
-extensions: sqlite-multiwriter from its source archive, and scratchvfs, which keeps the temporary databases of large
-intermediate data and their sort files in their place (DAT-08), from `src/native/scratchvfs.c` against the SQLite
-header of that archive, hardened and with every warning as an error. Only the extensions, the license and NOTICE of
-sqlite-multiwriter and an SPDX SBOM of each go on to `/opt/aquarium/` in the image and the dev stage; the compiler and
-the C source go nowhere else. The build stops when an extension needs any library but the C library, when
-sqlite-multiwriter and the SQLite of the bundled Python are not the pair `[sqlite_multiwriter]` names, and when
-scratchvfs does not load.
+extensions: sqlite-multiwriter from its source archive with the patch in `config/build/patches/`, and scratchvfs, which
+keeps the temporary databases of large intermediate data and their sort files in their place (DAT-08), from
+`src/native/scratchvfs.c` against the SQLite header of that archive, hardened and with every warning as an error. Only
+the extensions, the license, NOTICE and note of the change of sqlite-multiwriter and an SPDX SBOM of each go on to
+`/opt/aquarium/` in the image and the dev stage; the compiler and the C source go nowhere else. The build stops when the
+lines of the patch do not match, when an extension needs any library but the C library, when sqlite-multiwriter and the
+SQLite of the bundled Python are not the pair `[sqlite_multiwriter]` names, and when scratchvfs does not load.
 
 The Dockerfile reads `toolchain/` as the named build context `toolchain`; only the dev stage takes something from it
 (the browser), and its `.dockerignore` keeps the source packages out. A missing or damaged file stops the build,
@@ -215,7 +217,7 @@ Written by `scripts/update_toolchain`, read by the Dockerfile, the scripts and t
 | `[uv]` | the uv image, its version and digest, the mirror |
 | `[toolchain]` | the repository whose releases hold the toolchain; the architectures the project builds, the only ones whose files are loaded and for which `uv.lock` resolves; `images`, where the images of the build live: `"registry"` (the mirrors) or `"local"` (files in `toolchain/images/`, SET-08) |
 | `[tools]` | versions of the bundled programs; the browser follows the Playwright pin of `uv.lock` |
-| `[sqlite_multiwriter]` | the version of the SQLite extension, its license, and the SQLite version it was tested with; the start refuses any other pair |
+| `[sqlite_multiwriter]` | the version of the SQLite extension (with a label such as `+patched.1` the build applies the patch of that version), its license, and the SQLite version it was tested with; the start refuses any other pair |
 | `[debian_packages]` | the snapshot time and the package groups: `runtime` for the final image, `native` for the compiler of the stage `native`, the others for the dev stage |
 | `[vendored.htmx]` | the file committed under `static/vendor/` with its checksum (UI-03) |
 | `[npm_sources]` | source archives of npm packages under a weak copyleft license, for the sources attachment of the release (REL-04) |

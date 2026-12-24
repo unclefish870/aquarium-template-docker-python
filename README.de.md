@@ -529,7 +529,8 @@ einigen von Aquarium selbst. Wo ein Paket eine Grenze oder ein Problem hatte, ha
 Paket herum gelöst und getestet, statt das Paket zu ändern. Ein Paket mit dem Zusatz Aquarium Edition ist genau das:
 das Paket, wie seine Autoren es veröffentlichen, mit Aquariums Code darum herum, zusammen getestet. Nur wo Code
 darum herum nicht reicht, ändere ich das Paket selbst, wenn seine Lizenz es erlaubt, und dann kommt das geänderte
-Paket mit Aquariums eigenem Release.
+Paket mit Aquariums eigenem Release. Bisher ist das ein einziges Paket, sqlite-multiwriter, mit
+[einem kleinen Patch](docs/build.md#self-provided-packages).
 
 Der Stack ist der Punkt, an dem ein Programm beginnt, nicht der, an dem es endet. Für einen Zweck, den er nicht
 abdeckt, ergänzt dein Agent ein Werkzeug oder baut, was fehlt, nach festen Regeln: zuerst ein fertiges Paket, eigener

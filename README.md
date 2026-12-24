@@ -510,7 +510,8 @@ That leads to a mix of well-known parts, a few less common ones and some of Aqua
 limit or a problem, I solved it with code of my own around the package and tested it, instead of changing the
 package. A package marked Aquarium Edition is exactly that: the package as its authors publish it, with Aquarium's
 code around it, tested together. Only where code around it is not enough do I change the package itself, if its
-license allows it, and then the changed package comes with Aquarium's own release.
+license allows it, and then the changed package comes with Aquarium's own release. So far that is one package,
+sqlite-multiwriter, with [one small patch](docs/build.md#self-provided-packages).
 
 The stack is where a program starts, not where it ends. For a purpose it does not cover, your agent adds a tool or
 builds what is missing, by fixed rules: a finished package first, custom code where none fits, and a short record of the

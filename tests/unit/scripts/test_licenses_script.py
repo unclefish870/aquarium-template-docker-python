@@ -208,6 +208,18 @@ def test_cpython_names_the_archive_of_each_image_architecture() -> None:
     )
 
 
+def test_a_patched_extension_names_its_patch_and_an_unchanged_one_does_not() -> None:
+    """STK-08, LIC-02: the notices say what Aquarium changed in a component."""
+    targets = tomllib.loads((ROOT / "config/build/targets.toml").read_text(encoding="utf-8"))
+    for version, changes in (
+        ("9.9.9", "unchanged"),
+        ("9.9.9+patched.1", "changed: config/build/patches/sqlite-multiwriter-9.9.9.patch"),
+    ):
+        targets["sqlite_multiwriter"]["version"] = version
+        found = license_tool.collect_targets(ROOT, targets)
+        assert [c.changes for c in found if c.name == "sqlite-multiwriter"] == [changes]
+
+
 def test_a_vendor_program_of_the_image_is_in_the_inventory_with_its_license() -> None:
     """LIC-01, LIC-03, LIC-04: a program from its vendor (`add --license`) is listed once.
 

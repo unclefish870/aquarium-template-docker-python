@@ -29,6 +29,9 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
   120 s, on ARM64). Such a container runs with `--no-healthcheck`, and `health` is a check of its own. Prove such a
   red with samples of the container's cgroup taken from the host (`memory.stat`, 20 a second): they cost the
   container nothing, unlike `docker exec`.
+- **The first open of a database.** Several processes that open a new database at the same moment get "database is
+  locked" at once, whatever their timeout, while the first one switches it to WAL. A test creates it with
+  `PRAGMA journal_mode = WAL` before it starts its processes, as the program does by migrating in one process.
 - **Git in tests.** `tests/conftest.py` removes Git's repository variables (`git rev-parse --local-env-vars`): a hook
   or the gates pass `GIT_INDEX_FILE` to the tests, and a test's `git add` would otherwise write into their index. Never
   pass `os.environ` to `git` in a test unless that holds; the hook's variables (`PRE_COMMIT_HOME`) count too. Only a

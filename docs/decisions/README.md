@@ -24,3 +24,4 @@ A program built with Aquarium keeps its own records in `docs/adr/`; these belong
 | [0016](0016-a-job-that-waits-has-no-process.md) | a job that needs a person's approval waits without a process and runs again from its start |
 | [0017](0017-access-data-of-users-in-a-vault.md) | what a user signs in with at another service is sealed and theirs alone, in a building block |
 | [0018](0018-change-a-package-when-a-fix-around-it-is-not-enough.md) | a package is changed itself, if its license allows it, where a fix around it does not work, costs far more or is impossible |
+| [0019](0019-let-every-process-release-folded-log-files.md) | sqlite-multiwriter is patched so that every process gives back the disk space of folded log files |

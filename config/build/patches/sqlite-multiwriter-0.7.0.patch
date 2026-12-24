@@ -1,0 +1,120 @@
+A change of Aquarium to sqlite-multiwriter 0.7.0 (Apache-2.0), applied by the stage `native` of the Dockerfile.
+
+Several processes (mw_mp=1): a process folds the log into the database and deletes the folded segments, but only that
+process unmapped and closed them (mw_seglog_trim). Every other one kept them until it folded itself or needed their
+slot, up to 128 segments of 16 MB for each database, and deleted files that are mapped keep their disk space. Now the
+background thread that every process has for each database lets go of them at each of its rounds, once a second.
+
+Two segments whose numbers are 128 apart share a slot of a process (map_acquire_why). A reader counted itself in there,
+then checked the number of the segment and after it the mark that the slot is being cleared. Between these two, another
+thread could clear the slot and fill it, and the reader read the other segment. Now it checks the mark first. This needs
+a log of more than 128 segments, as during a long read, and a pause of the reader right there.
+
+--- a/src/multiwriter_compact.c
++++ b/src/multiwriter_compact.c
+@@ -1,6 +1,7 @@
+ //
+ //  multiwriter_compact.c
+ //  sqlite-multiwriter
++//  Changed by the Aquarium project, 2026-12-23: mw_seglog_release.
+ //
+ //  Compaction (checkpoint): materialises committed page versions into the real database file so it
+ //  becomes an ordinary stock SQLite database again. It never takes part in transaction publication:
+@@ -202,6 +203,7 @@
+         }
+         pthread_mutex_unlock(&db->compactor_mu);
+         if (atomic_load(&db->compactor_stop)) break;
++        if (db->mp_req) mw_seglog_release(db);                                       // (what another process folded and deleted: this one may never fold itself)
+         bool by_size = db->log_max_bytes && mw_log_end_locked(db) > mw_log_limit(db);
+         if (db->compact_interval_ms > 0 || by_size) {
+             if (db->mp_req && !mw_shared_compact_claim(db, by_size)) continue;       // another process has the next one
+--- a/src/multiwriter.h
++++ b/src/multiwriter.h
+@@ -1,6 +1,7 @@
+ //
+ //  multiwriter.h
+ //  sqlite-multiwriter
++//  Changed by the Aquarium project, 2026-12-23: the version label.
+ //
+ //  Multi-Writer SQLite as a wrapper VFS.
+ //  See docs/design.md. Not part of the normal SQLite/PostgreSQL builds.
+@@ -23,7 +24,7 @@
+ #endif
+ 
+ // The version of the extension: the single place it is written (the Makefile, the packages and the release read it from here).
+-#define MW_VERSION "0.7.0"
++#define MW_VERSION "0.7.0+patched.1"
+ #define MW_VERSION_MAJOR 0
+ #define MW_VERSION_MINOR 7
+ #define MW_VERSION_PATCH 0
+--- a/src/multiwriter_internal.h
++++ b/src/multiwriter_internal.h
+@@ -1,6 +1,7 @@
+ //
+ //  multiwriter_internal.h
+ //  sqlite-multiwriter
++//  Changed by the Aquarium project, 2026-12-23: mw_seglog_release.
+ //
+ //  Internal structures shared by the Multi-Writer translation units.
+ //  Locking rules (also documented at each field):
+@@ -589,6 +590,7 @@
+ 
+ // The log's size, read under seq_mu (it is written there): for the threads that only look at it (compactor, statistics).
+ uint64_t mw_seglog_bytes (mw_db *db);
++void     mw_seglog_release (mw_db *db);                             // unmaps the segments of the log that any process folded and deleted
+ static inline uint64_t mw_log_end_locked (mw_db *db) {
+     if (!db->store) return 0;                                       // (no private lanes, no log)
+     if (db->mp_req) return mw_seglog_bytes(db);                     // (the shared mode keeps its log in segments: log_off is not used there)
+--- a/src/multiwriter_seglog.c
++++ b/src/multiwriter_seglog.c
+@@ -1,6 +1,7 @@
+ //
+ //  multiwriter_seglog.c
+ //  sqlite-multiwriter
++//  Changed by the Aquarium project, 2026-12-23: mw_seglog_release, map_acquire_why.
+ //
+ //  Segmented commit log of the shared mode: see multiwriter_seglog.h.
+ //
+@@ -124,7 +125,7 @@
+     for (int attempt = 0; attempt < 2; attempt++) {
+         if (atomic_load_explicit(&m->seg, memory_order_acquire) == seg && !atomic_load(&m->dying)) {
+             atomic_fetch_add(&m->users, 1);                                           // seq_cst: before dying is read
+-            if (atomic_load_explicit(&m->seg, memory_order_acquire) == seg && !atomic_load(&m->dying)) return m;
++            if (!atomic_load(&m->dying) && atomic_load_explicit(&m->seg, memory_order_acquire) == seg) return m;      // dying first: else the slot can be cleared and taken by another segment between the two
+             atomic_fetch_sub(&m->users, 1);
+         }
+         pthread_mutex_lock(&sl->map_mu);
+@@ -665,6 +666,20 @@
+     return e;
+ }
+ 
++// Unmaps and closes the segments that were folded and deleted, by whichever process: a mapping keeps the disk space of a deleted file in use.
++void mw_seglog_release (mw_db *db) {
++    mw_seglog *sl = db->sl;
++    if (!sl) return;
++    const uint32_t mn = atomic_load(&db->shm->seg_min);
++    pthread_mutex_lock(&sl->map_mu);
++    for (int i = 0; i < MW_SEG_MAPS; i++) {                                   // unmap what is gone: a use in flight blocks it until the next round
++        segmap *m = &sl->maps[i];
++        uint32_t s = atomic_load(&m->seg);
++        if (s && s < mn) { atomic_store(&m->dying, 1); if (atomic_load(&m->users) == 0) map_drop(m); }
++    }
++    pthread_mutex_unlock(&sl->map_mu);
++}
++
+ void mw_seglog_trim (mw_db *db, uint64_t base) {
+     mw_seglog *sl = db->sl;
+     mw_shm *sh = db->shm;
+@@ -686,11 +701,5 @@
+         mn++;
+         atomic_store(&sh->seg_min, mn);
+     }
+-    pthread_mutex_lock(&sl->map_mu);
+-    for (int i = 0; i < MW_SEG_MAPS; i++) {                                   // unmap what is gone: a use in flight blocks it until the next round
+-        segmap *m = &sl->maps[i];
+-        uint32_t s = atomic_load(&m->seg);
+-        if (s && s < mn) { atomic_store(&m->dying, 1); if (atomic_load(&m->users) == 0) map_drop(m); }
+-    }
+-    pthread_mutex_unlock(&sl->map_mu);
++    mw_seglog_release(db);
+ }

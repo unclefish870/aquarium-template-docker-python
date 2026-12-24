@@ -720,3 +720,17 @@ def test_the_digest_of_an_architecture_is_kept_and_never_empty(
     assert workflow.main(["digest"]) == 0
     kept = tmp_path / "release-assets/digests/aarch64.digest"
     assert kept.read_text(encoding="utf-8") == "sha256:abc\n"
+
+
+def test_a_changed_patch_builds_the_dev_image_anew(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cached image with the old patch would hide the new one from every test."""
+    monkeypatch.chdir(tmp_path)
+    keys = [workflow._lock_hash()]
+    patches = tmp_path / "config/build/patches"
+    patches.mkdir(parents=True)
+    for name, text in (("a-1.patch", "one"), ("a-1.patch", "two"), ("b-1.patch", "one")):
+        (patches / name).write_text(text, encoding="utf-8")
+        keys.append(workflow._lock_hash())
+    assert len(set(keys)) == len(keys)

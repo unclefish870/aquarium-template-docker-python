@@ -1,11 +1,14 @@
 """The SQLite extension and SQLite are the tested pair, or the program does not start (DAT-11)."""
 
+import contextlib
 import os
+import re
 import sqlite3
 import stat
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
 
@@ -197,3 +200,104 @@ def test_exclusive_creates_a_missing_sidecar_folder(tmp_path: Path) -> None:
         assert stat.S_IMODE(missing.stat().st_mode) == 0o770
         assert multiwriter.sidecar(path, "mwlock", missing).exists()
     assert not multiwriter.sidecar(path, "mwlock", missing).exists()
+
+
+# A process that has the database open in one of four ways, until its standard input ends. Only
+# `folds` folds the log: the others have no timer for it, and their log may grow without a limit.
+_HOLDER = """
+import sqlite3, sys, threading, time
+from pathlib import Path
+sys.path.insert(0, "src")
+from app.platform import multiwriter
+from app.platform.database import uri
+
+role, path = sys.argv[1], Path(sys.argv[2])
+multiwriter.load()
+often = "&mw_compact_ms=100" if role == "folds" else "&mw_compact_ms=0&mw_log_max_mb=4000"
+db = sqlite3.connect(uri(path, created=True) + often, uri=True, timeout=30, isolation_level=None)
+db.execute("SELECT count(*) FROM t").fetchone()
+over = threading.Event()
+threading.Thread(target=lambda: (sys.stdin.read(), over.set()), daemon=True).start()
+print("open", flush=True)
+idle_after = time.monotonic() + (1.5 if role == "reads, then rests" else 3600)
+while not over.wait(0.01):
+    if role == "writes":  # about five segments of 1 MB a second
+        db.execute("UPDATE t SET x = randomblob(50000) WHERE rowid = 1")
+    elif role.startswith("reads") and time.monotonic() < idle_after:
+        db.execute("SELECT length(x), hex(substr(x, 40000, 9)) FROM t").fetchall()
+db.close()
+"""
+_ROLES = ("folds", "writes", "reads", "reads, then rests")
+_FOLDED = re.compile(r"-mw\.(\d+) \(deleted\)$")
+
+
+def _kept(pid: int) -> dict[int, int]:
+    """The deleted segments of the log a process still has open or mapped: number and bytes."""
+    kept: dict[int, int] = {}
+    for entry in Path(f"/proc/{pid}/fd").iterdir():
+        with contextlib.suppress(FileNotFoundError):  # closed meanwhile
+            if found := _FOLDED.search(str(entry.readlink())):
+                kept[int(found[1])] = entry.stat().st_blocks * 512
+    for line in Path(f"/proc/{pid}/maps").read_text(encoding="utf-8").splitlines():
+        if found := _FOLDED.search(line):
+            kept.setdefault(int(found[1]), 0)
+    return kept
+
+
+def _wait_until(true: Callable[[], bool], seconds: float) -> bool:
+    deadline = time.monotonic() + seconds
+    while not true():
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.05)
+    return True
+
+
+def test_no_process_keeps_the_segments_that_another_one_folded(tmp_path: Path) -> None:
+    """STK-08: a folded segment is deleted, and its disk space is free once no process has it.
+
+    One process folds every time. The original extension let go of the segments only there; every
+    other process kept up to 128 of 16 MB for each database (docs/build.md, "Self-provided
+    packages").
+    """
+    multiwriter.load()
+    path = _database(tmp_path)
+    with closing(sqlite3.connect(path)) as connection:  # as the program's databases are
+        connection.execute("PRAGMA journal_mode = WAL")
+    environ = {**os.environ, "MW_SEG_MB": "1"}
+    holders: dict[str, subprocess.Popen[bytes]] = {}
+    try:
+        for role in _ROLES:
+            holders[role] = subprocess.Popen(  # noqa: S603 - the test's own code
+                [sys.executable, "-c", _HOLDER, role, str(path)],
+                cwd=ROOT,
+                env=environ,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+            )
+        for holder in holders.values():
+            assert holder.stdout is not None
+            assert holder.stdout.readline() == b"open\n"
+
+        def oldest() -> int:
+            return min(int(p.suffix[1:]) for p in tmp_path.glob("*-mw.*") if p.suffix != ".new")
+
+        def early() -> dict[str, dict[int, int]]:
+            found = {role: _kept(holder.pid) for role, holder in holders.items()}
+            return {
+                role: early
+                for role, kept in found.items()
+                if (early := {n: size for n, size in kept.items() if n <= folded})
+            }
+
+        # Under load: what was folded so far is let go of, while the log goes on.
+        assert _wait_until(lambda: oldest() > 12, 60)
+        folded = oldest() - 1
+        assert _wait_until(lambda: not early(), 10), early()
+        assert holders["writes"].poll() is None
+    finally:
+        for holder in holders.values():
+            holder.communicate(timeout=30)
+    assert [holder.returncode for holder in holders.values()] == [0] * len(_ROLES)
+    with closing(_open(path)) as connection:
+        assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
