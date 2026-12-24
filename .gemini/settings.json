@@ -1,5 +1,18 @@
 {
   "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": "run_shell_command",
+        "hooks": [
+          {
+            "name": "aquarium-lock",
+            "type": "command",
+            "command": "[ -f \"${GEMINI_PROJECT_DIR:-.}/scripts/maintain/guard_command.py\" ] || exit 0; python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null || { echo '{\"decision\": \"ask\", \"reason\": \"Aquarium'\\''s lock needs python3, 3.9 or newer, on this computer.\"}'; exit 0; }; exec python3 \"${GEMINI_PROJECT_DIR:-.}/scripts/maintain/guard_command.py\" gemini",
+            "timeout": 120000
+          }
+        ]
+      }
+    ],
     "AfterTool": [
       {
         "matcher": "write_file|replace",

@@ -84,7 +84,7 @@ deals with them sparingly:
   the push: the gates, the tests of what changed, and before a release the test projects and the rehearsal of the
   attachments too. A check that is still running is not green. Haste is no reason, and a confirmation for the whole way
   is no exception. Only what these rules leave to the CI waits for GitHub: ARM64, and on the pull request of a release
-  `scripts/gates full` with the whole mutation suite.
+  `scripts/gates full` with the whole mutation suite. [Locks](#locks) refuse a push that does not keep this.
 - **Bundle before every push:** what else is ready or known to be missing goes along, so that one run checks it all.
   Several commits are pushed at once, never one by one. When a run is red, everything it found is fixed and green
   locally before the one push that follows.
@@ -100,6 +100,23 @@ deals with them sparingly:
   maintainer's consent.
 - **Further agents** (a reviewer in a fresh context, a helper): before starting any, the agent asks the maintainer and
   names their kind, number and reason; as few as possible.
+
+### Locks
+
+These rules hold in a hurry too, so tools on the computer enforce them. They work in a clone whose Git hooks
+`scripts/dev` has activated, and in the AI tools whose hooks the repository brings (Claude Code, Antigravity, Gemini
+CLI):
+
+| Lock | What it does |
+| --- | --- |
+| before a push, `scripts/maintain/check_push.py` | refuses a branch whose exact state `scripts/gates check`, `verify` or `full` did not end green here, a release branch without its proof, `main`, a tag that is no release or stands on a commit of `main` without a green run, and a push that starts tests while a run is going. When GitHub does not answer, it refuses too |
+| the proof of a release branch, `scripts/maintain/release_proof.py` | written only when the test projects, the attachments and the checks of the branch are green ([maintaining/release.md](maintaining/release.md#3-the-release-branch)) |
+| before a command, `scripts/maintain/guard_command.py` | refuses what goes past the checks: `--no-verify`, `git commit -n`, another `core.hooksPath`, `git push --tags`, `--all`, `--mirror` or `--follow-tags`, `gh release create`, `edit` or `upload`, and the same through `gh api`. Asks the maintainer before a run is canceled, deleted or repeated, a release is deleted, a workflow is switched on or off, or `gh api` deletes something. Lets `gh pr create` and `gh workflow run` through only when the check before a push does |
+
+A refusal says what is missing and which command brings it. **A lock is never bypassed;** one that is wrong is fixed by
+a pull request. Only [unfinished work](#handing-over-unfinished-work) goes out without green gates. A maintainer who
+opens a folder above this repository has the settings of that folder, not those of the repository: the hook there calls
+`guard_command.py` of this repository by its path. The check before a push works from everywhere.
 
 The agent decides small things of content itself and names them in the pull request, with its name ("decided by the
 agent"). It asks before anything that cannot be undone, touches security, a license or a publication, changes the scope,
@@ -165,15 +182,16 @@ Claude Code also lists the skills of the repository to the agent. A maintainer t
    characters that starts in lowercase and does not end with a period), then a blank line and a body of lines of at most
    72 characters: what and why, then the main parts as a list; one or two sentences for a small commit. Never a line
    that credits an AI tool. The `commit-msg` hook runs `python3 scripts/maintain/check_commit.py`; run it on the message
-   before the commit. After any change to `config/build/targets.toml`, run `scripts/update_toolchain check-released`
-   before pushing: it names every archived file the CI cannot load yet, which is staged first
-   ([maintaining/packages.md](maintaining/packages.md)).
+   before the commit; the hooks are never switched off ([Locks](#locks)). After any change to
+   `config/build/targets.toml`, run `scripts/update_toolchain check-released` before pushing: it names every archived
+   file the CI cannot load yet, which is staged first ([maintaining/packages.md](maintaining/packages.md)).
 6. **Pull request.** The title has the form of a commit subject (GIT-08) — under squash and merge, GitHub uses the
    pull request title plus `(#<n>)` as the commit subject on `main` and places the branch's commit details in the
    commit body. The description has the sections `## What and why` (with `Closes #<n>`), `## Changes` and `## Checks`
    ([the template](.github/pull_request_template.md)). The checks are those that matter: the gates with their level
    and architecture, mutation testing, the tests that prove the change; never checks that only read texts.
-   `python3 scripts/maintain/check_pr.py` checks title, branch and description.
+   `python3 scripts/maintain/check_pr.py` checks title, branch and description. The push, the new pull request and a run
+   started by hand go through only when the state is green here and no other run is going ([Locks](#locks)).
    **The CI's time is a fixed rule, in three stages.** A pull request runs the short check, aiming at 5 minutes, at
    most 10: on x86-64 and ARM64, the fast gates and the unit, contract and structural tests, no integration tests and
    no mutation testing. A push to `main`, after a merge, runs `check` over everything but the pruned program, with the
@@ -218,15 +236,25 @@ the release branch comes last, with its own commit, pull request and merge
 A session may end in the middle of a piece of work, and the next one may run on another machine or with another AI
 tool. Nothing of it stays on one machine or in an agent's context.
 
+**A session ends in one of two ways,** and there is no third; a file that is not committed is never left behind:
+
+- **The piece of work is closed:** merged, cleaned up, the run on `main` green. Whatever is still open or was noticed
+  on the way becomes an issue of its own, with its full scope.
+- **The branch stays open:** everything is committed on it as unfinished work, and its issue says what is missing. The
+  next session goes on with the same branch, a day later or more. On a long branch, such as that of a new variant, this
+  is the normal case.
+
 **At the end of a session** with unfinished work, the agent:
 
 1. commits it on its branch, in the form of every commit: the subject says what is there so far, the body what is still
-   missing (`feat(jobs): add the approval state to the job table`, then "Unfinished: the page and its tests are
-   missing."). `check_commit.py` accepts that form; a hook that turns red is fixed, never skipped. The squash merge
-   leaves one commit on `main`;
-2. pushes the branch. Without a pull request the push runs no gates; with an open one it starts the run of the pull
-   request (the short check, on a release branch the whole suite), so the agent says so first, as for every push;
-3. writes a short comment in the issue: the branch, what is done, what comes next, which questions are open.
+   missing (`feat(jobs): add the approval state to the job table`, then a line that begins with `Unfinished:`, such as
+   "Unfinished: the page and its tests are missing."). `check_commit.py` accepts that form; a hook that turns red is
+   fixed, never skipped. The squash merge leaves one commit on `main`;
+2. pushes the branch when it has no open pull request and is no release branch. Such a push starts no tests, so the
+   [lock](#locks) lets the line `Unfinished:` through without green gates and without waiting for a run. With an open
+   pull request the commit stays on this computer until it is green, and the comment in the issue says so;
+3. writes a short comment in the issue: the branch, what is done, what comes next, which questions are open, and
+   whether the last commit is on GitHub.
 
 **At the start of a session**, the agent reads the issue and its last comment, fetches the branch, names the state to
 the maintainer and waits for the go. Never two agents work on the same branch at the same time: the one that hands over

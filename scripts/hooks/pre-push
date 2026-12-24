@@ -1,9 +1,20 @@
 #!/usr/bin/env bash
-# Before a push: only a hook of one's own in .git/hooks, with the lines Git passes on standard input. The gates ran
-# with every commit (QUA-14); core.hooksPath points here, so Git leaves .git/hooks alone and this hook hands over.
-# Activated by scripts/dev (git config core.hooksPath scripts/hooks).
+# Before a push: in the template's own repository the lock of scripts/maintain/ (nothing goes out that was not green
+# here); then a hook of one's own in .git/hooks, with the lines Git passes on standard input. A project has no lock: the
+# setup step removes that folder, and its gates ran with every commit (QUA-14). core.hooksPath points here, so Git
+# leaves .git/hooks alone and this hook hands over. Activated by scripts/dev (git config core.hooksPath scripts/hooks).
 set -euo pipefail
+root=$(cd "$(git rev-parse --show-toplevel)" && pwd -P)
 personal=$(git rev-parse --path-format=absolute --git-common-dir)/hooks/pre-push
+refs=$(cat; printf x)  # the x keeps the last line break
+refs=${refs%x}
+if [[ -f $root/scripts/maintain/check_push.py ]]; then
+  if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
+    echo "pre-push: the check before a push needs python3, 3.9 or newer (scripts/maintain/check_push.py)" >&2
+    exit 1
+  fi
+  python3 "$root/scripts/maintain/check_push.py" push "${2:-}" < <(printf '%s' "$refs")
+fi
 if [[ -x $personal ]]; then
-  exec "$personal" "$@"
+  "$personal" "$@" < <(printf '%s' "$refs")
 fi

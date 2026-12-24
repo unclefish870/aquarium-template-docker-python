@@ -80,31 +80,24 @@ def mutated_files(root: Path = ROOT) -> list[Path]:
     return sorted(included - excluded)
 
 
-# Kernel modules are exercised by tests from every module, so each mutant runs many more tests.
-# `app/kernel/background.py` and `app/kernel/paths.py` are split across exhaustive, disjoint mutmut
-# mangled-name globs so their slow thread/timer and path mutants run in parallel across separate
-# shards instead of timing out a single job; backup use-case files are weighted higher so heavy
-# snapshot/restore tests do not stack in one shard.
-_KERNEL_WEIGHT = 8
-_HEAVY_USE_CASE_WEIGHT = 4
-_SLOW_KERNEL_WEIGHTS: dict[str, int] = {
-    "app/kernel/background.py": 56,
-    "app/kernel/paths.py": 20,
+# Minutes of one process for the mutants of a module, measured for 1.5.0 with `mutmut run
+# '<module>.*'`: 1.5 seconds for each mutant, plus the time of its tests (`durations_by_key` in
+# `mutants/**/*.py.meta`) times 1.3 for a CI runner, which runs four processes. Every other module
+# counts by its size. One mutant that hangs or survives in a module every test uses takes longer
+# than thousands of others, and no split shortens it: it needs a fast test, because mutmut starts
+# with the fastest one (tests/unit/kernel/test_background_rounds.py). So look there first when a
+# part takes much longer than the others in a long run, then measure anew.
+_MINUTES = {
+    "app/modules/backup/application/use_cases/restore_backup.py": 62,
+    "app/modules/backup/application/use_cases/create_backup.py": 47,
+    "app/modules/system/application/use_cases/transfer_settings.py": 35,
+    "app/kernel/background.py": 33,
+    "app/modules/schedules/application/use_cases/manage_schedules.py": 33,
+    "app/modules/backup/application/use_cases/show_backups.py": 25,
+    "app/modules/system/application/use_cases/show_status.py": 22,
+    "app/modules/system/domain/settings_document.py": 21,
 }
-_FILE_PARTITIONS: dict[str, tuple[tuple[str, float], ...]] = {
-    "app/kernel/background.py": (
-        ("x_*", 0.02),
-        ("xǁ[A-M]*ǁ__*", 0.24),
-        ("xǁ[!A-M]*ǁ__*", 0.14),
-        ("xǁ*ǁ_[!_]*", 0.26),
-        ("xǁ*ǁ[a-m]*", 0.18),
-        ("xǁ*ǁ[!_a-m]*", 0.16),
-    ),
-    "app/kernel/paths.py": (
-        ("x_*", 0.60),
-        ("xǁ*", 0.40),
-    ),
-}
+_MINUTES_PER_KIB = 0.6
 
 
 def module_globs(module: str) -> list[str]:
@@ -119,41 +112,26 @@ def module_globs(module: str) -> list[str]:
     return [f"{module}.*"]
 
 
-def _file_units(root: Path, path: Path) -> list[tuple[str, int]]:
-    """Mutmut filter glob(s) and estimated relative mutation cost(s) for `path`."""
-    size = path.stat().st_size
+def _file_units(root: Path, path: Path) -> list[tuple[str, float]]:
+    """The mutmut filter globs of `path`, each with its estimated minutes."""
     rel = path.relative_to(root / "src").as_posix()
-    module = rel.removesuffix(".py").replace("/", ".")
-    if module.endswith(".__init__"):
-        globs = module_globs(module)
-        return [(glob, max(1, size // len(globs))) for glob in globs]
-    if rel in _FILE_PARTITIONS:
-        total = size * _SLOW_KERNEL_WEIGHTS[rel]
-        return [
-            (f"{module}.{suffix}", max(1, int(total * share)))
-            for suffix, share in _FILE_PARTITIONS[rel]
-        ]
-    if rel in _SLOW_KERNEL_WEIGHTS:
-        return [(f"{module}.*", size * _SLOW_KERNEL_WEIGHTS[rel])]
-    if rel.startswith("app/kernel/"):
-        return [(f"{module}.*", size * _KERNEL_WEIGHT)]
-    if rel.startswith("app/modules/backup/application/use_cases/"):
-        return [(f"{module}.*", size * _HEAVY_USE_CASE_WEIGHT)]
-    return [(f"{module}.*", size)]
+    minutes = _MINUTES.get(rel, path.stat().st_size / 1024 * _MINUTES_PER_KIB)
+    globs = module_globs(rel.removesuffix(".py").replace("/", "."))
+    return [(glob, minutes / len(globs)) for glob in globs]
 
 
 def shard_globs(root: Path, index: int, total: int) -> list[str]:
-    """Deterministic cost-balanced slice `index` (1-based) of `total` mutmut filter globs."""
-    sized = sorted(
+    """Deterministic slice `index` (1-based) of `total` mutmut filter globs, balanced by time."""
+    costs = sorted(
         (unit for path in mutated_files(root) for unit in _file_units(root, path)),
         key=lambda item: (-item[1], item[0]),
     )
     buckets: list[list[str]] = [[] for _ in range(total)]
-    loads = [0] * total
-    for glob, weight in sized:
+    loads = [0.0] * total
+    for glob, minutes in costs:
         lightest = min(range(total), key=lambda i: (loads[i], i))
         buckets[lightest].append(glob)
-        loads[lightest] += weight
+        loads[lightest] += minutes
     return sorted(buckets[index - 1])
 
 

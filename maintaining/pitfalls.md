@@ -75,6 +75,11 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
   at its first failure is not started from scratch: check the red part, then run each stage that never ran.
 - **A run in the background** reported as failed may still be running: check with `ps` before starting the same run
   by hand (same container names). A script with `exec > >(tee …)` lives on.
+- **One thing at a time in a clone.** While a commit or the gates run, nothing else starts in the same clone, no check
+  either: `scripts/vue.py audit` installs `node_modules` again, and a test that reads them at that moment turns red.
+- **A slow part of the mutation suite** is mostly a few mutants, not many: one that hangs, or that only slow tests
+  notice, in code nearly every test runs through (`app/kernel/`). More parts do not shorten it. mutmut starts with the
+  fastest test, so a test without threads, waits or processes that kills it does (`test_background_rounds.py`).
 - **Filters on output** never look only for "failed", which matches test names; look for `^FAILED` and `FAIL `, and
   never show only the last line of a collected run.
 - **An empty list.** `pytest $FILES` with an empty `$FILES` runs the whole suite one by one: check the list first

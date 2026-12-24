@@ -226,7 +226,14 @@ test and the stages that never ran are repeated, nothing from the start.
      table of its own in the external database (model, revision, entry in the data map) and backup encryption on,
      and `scripts/gates full` in it on the host (x86-64 is enough). It shows what only a real project shows: values
      of the template left in tests, parts the setup step should have removed;
-   - the attachments: `scripts/update_toolchain release vX.Y.Z` without `--confirm` bundles all six and uploads nothing.
+   - a second probe project that began with the last release and was updated to this version by the steps of the
+     changelog, with `scripts/gates full` in it too;
+   - the attachments: `scripts/update_toolchain release vX.Y.Z` without `--confirm` bundles all six and uploads nothing;
+   - **the proof:** `python3 scripts/maintain/release_proof.py X.Y.Z PROJECT PROJECT` with the folders of both probe
+     projects. It checks that each is committed and was green with a whole `scripts/gates full` after the last change of
+     the branch that is not only text, checks the attachments, and runs `standards_release.py check`, `scripts/gates
+     check` and `scripts/gates full --part checks` itself. Without it the [lock](../MAINTAINING.md#locks) lets no release
+     branch out. A new commit on the branch needs a new proof.
 
 ## 4. Publishing
 

@@ -14,6 +14,18 @@
     ]
   },
   "aquarium-development": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -f ../scripts/maintain/guard_command.py ]; then lock=../scripts/maintain/guard_command.py; elif [ -f ./scripts/maintain/guard_command.py ]; then lock=./scripts/maintain/guard_command.py; else echo '{}'; exit 0; fi; python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null || { echo '{\"decision\": \"force_ask\", \"reason\": \"Aquarium'\\''s lock needs python3, 3.9 or newer, on this computer.\"}'; exit 0; }; exec python3 \"$lock\" antigravity",
+            "timeout": 120
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "type": "command",

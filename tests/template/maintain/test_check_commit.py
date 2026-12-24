@@ -30,7 +30,9 @@ def test_unfinished_work_is_handed_over_in_the_form_of_every_commit() -> None:
     subject = "feat(jobs): add the approval state to the job table"
     missing = "Unfinished: the page and its tests are missing."
     rules = " ".join((ROOT / "MAINTAINING.md").read_text(encoding="utf-8").split())
-    assert f'(`{subject}`, then "{missing}")' in rules
+    assert (
+        f'(`{subject}`, then a line that begins with `Unfinished:`, such as "{missing}")' in rules
+    )
     assert check_commit.problems(f"{subject}\n\n{missing}\n") == []
 
 

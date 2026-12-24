@@ -38,17 +38,18 @@
 # The code gates run in the dev container (scripts/dev). The image gates need Docker and run on the host, because
 # the dev container has no Docker socket; inside it, `check`, `verify` and `full` run the code gates and then name the
 # host command when the image gates are due. A green `check`, `verify` or `full` records the state it checked, a green
-# `verify` or `full` that ran Aquarium Core's tests also as Core's last green state, a green `mutation` its own: a Git
-# tree of every file Git would commit, in .git/aquarium/, never in the index or a commit. Without a recorded state,
-# `check` takes everything; Aquarium Core's tests and `mutation` then compare with the setup commit of the project
-# (`chore(setup): set up …`), whose state a tested template release had checked, and take everything only when there is
-# none (the template).
+# `verify` or `full` that ran Aquarium Core's tests also as Core's last green state, a green `full` and a green
+# `mutation` each their own: a Git tree of every file Git would commit, in .git/aquarium/, never in the index or a
+# commit. Without a recorded state, `check` takes everything; Aquarium Core's tests and `mutation` then compare with
+# the setup commit of the project (`chore(setup): set up …`), whose state a tested template release had checked, and
+# take everything only when there is none (the template).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 GREEN=$(git rev-parse --git-path aquarium/green)
 CORE_GREEN=$(git rev-parse --git-path aquarium/core-green)
 VERIFY_GREEN=$(git rev-parse --git-path aquarium/verify-green)
+FULL_GREEN=$(git rev-parse --git-path aquarium/full-green)
 # The project's test package (QUA-14): from config/build/gates.toml, or --package for one run.
 PACKAGE=$(sed -n 's/^package *= *"\([^"]*\)".*/\1/p' config/build/gates.toml 2>/dev/null | head -n 1)
 PART=""
@@ -802,6 +803,7 @@ whole_run() {  # $1 = level, $2 = tree
   record "$VERIFY_GREEN" "$tree"
   record "$GREEN.package" "$PACKAGE"
   record "$VERIFY_GREEN.package" "$PACKAGE"
+  if [[ $level == full ]]; then record "$FULL_GREEN" "$tree"; fi
   commit_core_green
 }
 
