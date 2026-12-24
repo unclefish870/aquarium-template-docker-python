@@ -118,14 +118,14 @@ _SHORT = ("static", "unit-1/3", "unit-2/3", "unit-3/3")
             ("true", "full", "true", "true"),
         ),
         (
-            "template pre-release pull request",
+            "template pull request of a release candidate: never the long run",
             {
                 "event": "pull_request",
                 "ref": "refs/pull/8/merge",
                 "head_ref": "release-1.3.0-rc.1",
                 "head_repo": REPO,
             },
-            ("true", "full", "true", "true"),
+            ("true", "check", "false", "false"),
         ),
         (
             "release branch of a fork",

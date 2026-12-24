@@ -24,9 +24,10 @@ the release receives its own labeled issue at once.
 - The toolchain follows with `scripts/update_toolchain update`, followed immediately by
   `scripts/update_toolchain check-released`. If `check-released` exits 1 (a `from = "release"` file changed or was
   added, such as a new Playwright browser, a new `sqlite-multiwriter`, or a self-provided wheel), never fall back to
-  an upstream source in CI: show `scripts/update_toolchain prerelease v<next>-rc.1`, get the owner's confirmation,
-  and run `scripts/update_toolchain prerelease v<next>-rc.1 --confirm` before pushing the pull request
-  ([release.md](release.md#2-the-package-check), [pitfalls.md](pitfalls.md#build-and-toolchain)).
+  an upstream source in CI: show `scripts/update_toolchain stage`, get the owner's confirmation, and run
+  `scripts/update_toolchain stage --confirm` before pushing the pull request
+  ([release.md](release.md#2-the-package-check), [pitfalls.md](pitfalls.md#build-and-toolchain)). Such a change also
+  needs a release candidate before the next release ([release.md](release.md#the-two-kinds-of-releases)).
 
 ## Routine and larger updates
 
@@ -50,8 +51,8 @@ An update that looked routine and turns out larger leaves the branch and gets it
 
 When `npm audit`, `pip-audit` or Dependabot reports a vulnerability in a package of a lock file, the smallest version
 that fixes it comes at once: without the 5 days, at every severity, only that package and no other update with it
-(the one-time switch above). Checksums, the audit, the license check and the tests apply as always. The fix is a
-patch release ([release.md](release.md#rhythm)).
+(the one-time switch above). Checksums, the audit, the license check and the tests apply as always. The fix comes with
+the next release ([release.md](release.md#rhythm)).
 
 ## Packages Aquarium provides itself
 

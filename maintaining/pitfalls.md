@@ -94,8 +94,7 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
 - **`typos`** with an explicit file path ignores the exceptions of its configuration: never pass files written in
   German one by one.
 - **`standards_release.py check`** checks against `HEAD`: before the commit, only in a throwaway clone with a trial
-  commit (the working tree as `git diff --binary` plus the new files) that carries the message of the release commit,
-  where the check looks for an exception from the release level.
+  commit (the working tree as `git diff --binary` plus the new files).
 - **Versions and tags.** Whoever changes versions or tags checks what reads the tags (`scripts/api_stability.py`
   compares with the last stable tag).
 
@@ -144,10 +143,13 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
 
 - **New toolchain files before a release.** Never download `from = "release"` files directly from their upstream
   `source` URL in CI or on another machine: every archived file is fetched once during development and then comes
-  exclusively from our own releases. Run `scripts/update_toolchain check-released` after `update` or `add`; if any
-  `from = "release"` file is not yet in a published release, publish a SemVer pre-release with the owner's confirmation
-  (`scripts/update_toolchain prerelease v<next>-rc.1 --confirm`), and `scripts/update_toolchain fetch` picks it up
-  automatically everywhere (CI, release pull requests, and other machines).
+  exclusively from our own repository. Run `scripts/update_toolchain check-released` after `update` or `add`; if any
+  `from = "release"` file is in no published release yet, stage it with the owner's confirmation
+  (`scripts/update_toolchain stage --confirm`), and `scripts/update_toolchain fetch` picks it up automatically
+  everywhere (CI, release pull requests, and other machines).
+- **A published release cannot be repaired.** GitHub locks it for good: no further attachment, no moved tag, and the
+  name of the tag is lost even when the release is deleted. Never publish something incomplete to add the rest later,
+  and never test on a real tag name: a try stays a draft or goes to a throwaway repository.
 - **An honest build time** comes only from `docker compose build --no-cache --pull` in a fresh clone; then count the
   `CACHED` lines in the log. The build cache is limited; a full disk shows as strange errors first.
 - **BuildKit** loads the base image into its own cache, not into `docker images`: a script that needs it locally pulls

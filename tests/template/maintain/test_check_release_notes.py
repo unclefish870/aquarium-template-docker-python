@@ -1,4 +1,4 @@
-"""The notes of a release: each change names its account and pull request (check_release_notes)."""
+"""The page of a release: its fixed form, and who made each change (check_release_notes)."""
 
 import subprocess
 from pathlib import Path
@@ -9,13 +9,28 @@ from maintain import check_release_notes
 
 PULL = "https://github.com/owner/aquarium/pull"
 NOTES = f"""\
+![Aquarium](https://github.com/owner/aquarium/raw/v1.2.2/.github/readme/aquarium-banner.png)
+
 **Release kind:** `patch` — fixes
 
+## Highlights
+
+Projects can add languages.
+
 ## What's Changed
+
+### Security
+
+- **A hole:** closed.
 
 ### Code changes
 
 - Copy `scripts/hooks/` by running the update; no account here.
+
+```bash
+# a comment in a block of code
+## is no heading
+```
 
 ### Added
 
@@ -29,24 +44,84 @@ NOTES = f"""\
 
 - @someone made their first contribution in [#27]({PULL}/27)
 
+**Full Changelog:** https://github.com/owner/aquarium/compare/v1.2.1...v1.2.2
+
+All versions: [CHANGELOG.md](https://github.com/owner/aquarium/blob/v1.2.2/CHANGELOG.md)
+
 ## Updating an existing project
 
 - a step by step list, free
+
+## Attachments
+
+## Verify
+
+## Release checks
 """
 
 
 @pytest.fixture
-def groups() -> set[str]:
+def groups() -> list[str]:
     return check_release_notes.groups()
 
 
-def test_the_groups_are_those_of_cliff_and_other(groups: set[str]) -> None:
-    assert {"Added", "Fixed", "Maintenance", "Other"} <= groups
-    assert "Code changes" not in groups
+def test_the_groups_are_those_of_cliff_in_its_order_and_other(groups: list[str]) -> None:
+    assert groups == [
+        "Added", "Fixed", "Performance", "Changed", "Documentation", "Build and CI", "Tests",
+        "Maintenance", "Other",
+    ]  # fmt: skip
 
 
-def test_notes_by_the_rules_pass(groups: set[str]) -> None:
+def test_notes_by_the_rules_pass(groups: list[str]) -> None:
     assert check_release_notes.problems(NOTES, groups) == []
+    nobody_new = NOTES.replace("## New Contributors\n", "").replace(
+        f"- @someone made their first contribution in [#27]({PULL}/27)\n", ""
+    )
+    assert check_release_notes.problems(nobody_new, groups) == []
+
+
+ORDER = "are not once and in this order"
+START = "does not start with the banner, the kind and the highlights alone"
+HEADINGS = "but only these headings exist, each once and in this order: Security, Migration, Code"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "problem"),
+    [
+        ("## Attachments\n", "", "missing part: ## Attachments"),
+        ("## Release checks\n", "## Checks\n", "unknown part: ## Checks"),
+        ("## Verify\n", "## Verify\n\n# Title\n", "unknown part: # Title"),
+        ("## Attachments\n\n## Verify\n", "## Verify\n\n## Attachments\n", ORDER),
+        ("## Verify\n", "## Verify\n\n## Verify\n", ORDER),
+        ("**Full Changelog:** ", "Changes: ", "missing part: **Full Changelog:** "),
+        ("![Aquarium](", "<!-- a mark -->\n\n![Aquarium](", START),
+        ("**Release kind:**", "This release carries everything.\n\n**Release kind:**", START),
+        ("## Highlights", "Read this first.\n\n## Highlights", START),
+        ("Projects can", "Aquarium is a template. Projects can", "never tells what Aquarium is"),
+        ("### Added", "### New features", HEADINGS),
+        ("### Added", "### Maintenance", HEADINGS),
+        ("### Fixed", "### Added", HEADINGS),
+        ("### Security", "### Added", HEADINGS),
+        ("Projects can", "### News\n\nProjects can", "a heading outside What's Changed: ### News"),
+    ],
+)
+def test_a_page_of_another_form_is_refused(
+    groups: list[str], old: str, new: str, problem: str
+) -> None:
+    assert old in NOTES
+    found = check_release_notes.problems(NOTES.replace(old, new, 1), groups)
+    assert any(problem in line for line in found), found
+
+
+def test_the_subject_of_a_commit_stands_as_it_is(groups: list[str]) -> None:
+    """Nobody can change it any more; what is written for the page never tells what Aquarium is."""
+    subject, written = "Let projects add languages", "**A hole:** closed."
+    notes = NOTES.replace(subject, "Say that Aquarium is a template")
+    assert check_release_notes.problems(notes, groups) == []
+    first = notes.replace("`patch`", "`first`")
+    for page in (first, NOTES.replace(written, "Aquarium is an open template.")):
+        found = check_release_notes.problems(page, groups)
+        assert len(found) == 1 and "never tells what Aquarium is" in found[0], found
 
 
 @pytest.mark.parametrize(
@@ -58,18 +133,18 @@ def test_notes_by_the_rules_pass(groups: set[str]) -> None:
     ],
 )
 def test_a_line_without_account_or_pull_request_is_refused(
-    groups: set[str], old: str, new: str
+    groups: list[str], old: str, new: str
 ) -> None:
     found = check_release_notes.problems(NOTES.replace(old, new), groups)
     assert len(found) == 1 and "names no account or no pull request" in found[0]
 
 
-def test_the_first_release_writes_its_sections_by_hand(groups: set[str]) -> None:
-    notes = "**Release kind:** `first` — the first\n\n## What's Changed\n\n### Added\n\n- All.\n"
+def test_the_first_release_writes_its_sections_by_hand(groups: list[str]) -> None:
+    notes = NOTES.replace("`patch`", "`first`").replace(f" by @owner in [#28]({PULL}/28)", ".")
     assert check_release_notes.problems(notes, groups) == []
 
 
-def test_a_trace_in_the_notes_is_refused(groups: set[str]) -> None:
+def test_a_trace_in_the_notes_is_refused(groups: list[str]) -> None:
     found = check_release_notes.problems(NOTES + "\nAs in " + "E" + "952.\n", groups)
     assert found and "decision number" in found[0]
 
@@ -92,7 +167,7 @@ def test_the_command_line_reads_a_file_or_a_release(
         check_release_notes.main([])
 
 
-def test_a_bot_of_github_is_an_account(groups: set[str]) -> None:
+def test_a_bot_of_github_is_an_account(groups: list[str]) -> None:
     """Dependabot's pull requests name `@dependabot[bot]`, as standards_release.py writes it."""
     notes = NOTES.replace("by @owner in [#26]", "by @dependabot[bot] in [#26]").replace(
         "@someone made", "@dependabot[bot] made"
@@ -100,10 +175,10 @@ def test_a_bot_of_github_is_an_account(groups: set[str]) -> None:
     assert check_release_notes.problems(notes, groups) == []
 
 
-@pytest.mark.parametrize("notes", ["", "## Highlights\n\n- something\n"])
-def test_notes_without_their_kind_or_changes_are_refused(groups: set[str], notes: str) -> None:
-    found = check_release_notes.problems(notes, groups)
-    assert found == ["the notes have no '**Release kind:**' or no '## What's Changed'"]
+def test_an_empty_page_is_no_release(groups: list[str]) -> None:
+    found = check_release_notes.problems("", groups)
+    assert "missing part: **Release kind:** `" in found
+    assert "missing part: ## What's Changed" in found
 
 
 def test_a_missing_gh_or_file_ends_with_a_message(

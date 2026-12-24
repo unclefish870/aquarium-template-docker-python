@@ -12,25 +12,25 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 ## REL-01 The toolchain in every release: only what has no dependable source, as delivered, never changed
 
 **Rule.** The build takes packages from their registries and Python and the tools from their vendors (CTR-05). Every
-release `vX.Y.Z` (REL-07) carries the complete toolchain of its state as attachments, a patch without a toolchain change
-too: `<name>-vX.Y.Z-toolchain-x86-64.tar` and `…-arm64.tar` with the files the build takes from the release,
-`…-sources.tar` with the source packages and `…-sbom.tar.zst` with the SBOMs the licenses require (REL-04),
-`…-toolchain.json` listing every file (tool, version, architecture, kind, SHA-256, source, archives) and `SHA256SUMS` of
-the attachments. `scripts/update_toolchain release vX.Y.Z` bundles them from the local toolchain, the unchanged files
-taken from the newest published release; `fetch` loads only the archive of its architecture and checks it against
+release `vX.Y.Z` (REL-07) carries the complete toolchain of its state as attachments, a pre-release and a patch without
+a toolchain change too: `<name>-vX.Y.Z-toolchain-x86-64.tar` and `…-arm64.tar` with the files the build takes from the
+release, `…-sources.tar` with the source packages and `…-sbom.tar.zst` with the SBOMs the licenses require (REL-04),
+`…-toolchain.json` listing every file (tool, version, architecture, kind, SHA-256, source, archives) and `SHA256SUMS`
+of the attachments. `scripts/update_toolchain release vX.Y.Z` bundles them from the local toolchain, the unchanged
+files taken from the newest published release; `fetch` loads only the archive of its architecture and checks it against
 `SHA256SUMS` and every file against its entry — always from `vX.Y.Z` first (exclusively on a published release tag or
 with `--release-only`), falling back to the newest published regular release for unchanged files when `vX.Y.Z` is not
-published yet, and to published SemVer pre-releases (`vX.Y.Z-rc.N`, never latest) for newly updated archived files
-ahead of the next release, never to an upstream source URL. A project on GitHub that does not publish (REL-07) keeps the files
-outside the small zone in a release `toolchain-<date>` of its own and its source packages and SBOMs in
+published yet, and for newly updated archived files ahead of the next release to the staged files (REL-02) and to
+published pre-releases, never to an upstream source URL. A project on GitHub that does not publish (REL-07) keeps the
+files outside the small zone in a release `toolchain-<date>` of its own and its source packages and SBOMs in
 `toolchain-<date>-sources`, both marked as not latest (`scripts/update_toolchain upload`, SET-07). The archives hold
 only the files that have no dependable source. A source is dependable when it keeps every published version at a fixed
 address: PyPI, the npm registry, snapshot.debian.org, nodejs.org, or a vendor's release page that publishes checksums.
 An archive GitHub makes of a tag is not one: the vendor publishes no checksum for it, and GitHub does not promise the
 same bytes for ever. From the start two things are archived: Playwright's browser, because its download server makes no
 promise to keep old builds, and the source archive of sqlite-multiwriter, from which the image builds the extension
-(DAT-11), as GitHub's archive of its tag with the SHA-256 recorded at the first download; in a project also a program or
-file whose source may change or vanish (REL-03).
+(DAT-11), as GitHub's archive of its tag with the SHA-256 recorded at the first download; in a project also a program
+or file whose source may change or vanish (REL-03).
 
 The build never reads the source packages and SBOMs.
 
@@ -54,7 +54,8 @@ vendor's checksums. Immutable releases keep every past build reproducible. The f
 update needs a new release before it builds, and projects would therefore update less often. "Git LFS": not available
 for template repositories, and its quotas limit downloads. "Repack the archives": the vendor's checksums would no
 longer apply. "Replace files in a release": every older build breaks. "A toolchain release of its own beside the
-versions": two releases per version, and a toolchain whose state nobody can tell from the version.
+versions": two releases per version, and a toolchain whose state nobody can tell from the version. "A pre-release that
+holds only the new files": it looks like a release and is none, and once published it can never be completed.
 
 ---
 
@@ -85,16 +86,17 @@ machine on its branch, and for major updates after reviewing breaking changes.
 
 Python, the tools, the browser and the Debian snapshot are versions in `config/build/targets.toml`. After one of them
 changes (a new Playwright in `uv.lock` brings a new browser), `scripts/update_toolchain update` loads the new files,
-checks them against the vendor's checksums and rewrites their entries and the source packages that go into the release's
-`…-sources.tar` (REL-04). Running `scripts/update_toolchain check-released` afterward verifies whether every
-`from = "release"` file is already present in a published release or SemVer pre-release; if an archived file changed
-ahead of the next release, `scripts/update_toolchain prerelease vX.Y.Z-rc.N --confirm` (with the owner's permission,
-GIT-10) publishes only the new archived files with `SHA256SUMS` in a SemVer pre-release (never latest) so CI and other
-machines can fetch them without touching upstream sources. The full bundle goes with the next release
-(`scripts/update_toolchain release vX.Y.Z`, REL-01); a project on GitHub that does not publish uploads them into a
-`toolchain-<date>` of its own (`scripts/update_toolchain upload`, W4, only with permission, SET-07). Every run also
-checks whether the newest Python version has become possible (QUA-01). After decoupling (SET-07), the agent offers on
-updates to take over newer Aquarium versions of these entries.
+checks them against the vendor's checksums and rewrites their entries and the source packages that go into the
+release's `…-sources.tar` (REL-04). Running `scripts/update_toolchain check-released` afterward verifies whether the CI
+and other machines can load every `from = "release"` file, from a published release or pre-release or from the staged
+files; if an archived file changed ahead of the next release, `scripts/update_toolchain stage --confirm` (with the
+owner's permission, GIT-10) stages it: into Git of the project's repository as a commit of its own under
+`refs/toolchain/<SHA-256>`, where no branch and no tag leads and no clone loads it, so CI and other machines can fetch
+it without touching upstream sources. The full bundle goes with the next release (`scripts/update_toolchain release
+vX.Y.Z`, REL-01), and `stage` then removes what a release holds; a project on GitHub that does not publish uploads them
+into a `toolchain-<date>` of its own (`scripts/update_toolchain upload`, W4, only with permission, SET-07). Every run
+also checks whether the newest Python version has become possible (QUA-01). After decoupling (SET-07), the agent offers
+on updates to take over newer Aquarium versions of these entries.
 
 A file the project brings itself, such as a program behind a tool adapter (PRI-12, SEC-02) or a model file, is added
 with `scripts/update_toolchain add`, one call per architecture: it loads the file from its https source, checks it

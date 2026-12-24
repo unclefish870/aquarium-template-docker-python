@@ -292,10 +292,10 @@ scripts/dev bash -c 'cd frontend && npm update <name> --package-lock-only --min-
 
 | Command | What it does |
 | --- | --- |
-| `scripts/update_toolchain fetch [--arch x86_64\|aarch64\|all] [--release-only]` | loads missing and damaged archived files into `toolchain/` (never from upstream sources): first from the published release of the version (`vX.Y.Z`), falling back to the newest published regular release for unchanged files when `vX.Y.Z` is not published yet, and to published SemVer pre-releases (`vX.Y.Z-rc.N`) for newly updated files ahead of the next release; `--release-only` (and a checkout on a published release tag) disables fallbacks |
+| `scripts/update_toolchain fetch [--arch x86_64\|aarch64\|all] [--release-only]` | loads missing and damaged archived files into `toolchain/` (never from upstream sources): first from the published release of the version (`vX.Y.Z`), falling back to the newest published regular release for unchanged files when `vX.Y.Z` is not published yet, and for newly updated files ahead of the next release to the staged files (`stage`) and published pre-releases (`vX.Y.Z-rc.N`); `--release-only` (and a checkout on a published release tag) disables fallbacks |
 | `scripts/update_toolchain verify [--arch …]` | checks the SHA-256 of every file the build takes from `toolchain/` |
-| `scripts/update_toolchain check-released [--arch …]` | checks (read-only) that every `from = "release"` file in `targets.toml` across all architectures is already covered by a published release or SemVer pre-release; exits 1 naming every file that needs `prerelease` first |
-| `scripts/update_toolchain prerelease vX.Y.Z-rc.N [--confirm]` | publishes a SemVer pre-release (never latest, never offered as a standards update) carrying only the `from = "release"` files not yet in a published release, together with `SHA256SUMS`; without `--confirm` shows a preview only (GIT-10) |
+| `scripts/update_toolchain check-released [--arch …]` | checks (read-only) that the CI and every other computer can load each `from = "release"` file in `targets.toml`, for all architectures: from a published release or pre-release, or from the staged files; exits 1 naming every file that has to be staged first |
+| `scripts/update_toolchain stage [--confirm]` | stages the `from = "release"` files that no release holds yet, so that the CI and other computers can load them before the release that will carry them: each goes into Git of `[toolchain] repository` as a commit of its own under `refs/toolchain/<SHA-256>`, in parts of 45 MB, where no branch and no tag leads and no clone loads it; removes the staged files a release holds by now; without `--confirm` it only shows both (GIT-10) |
 | `scripts/update_toolchain update` | after a new version in `[python]` or `[tools]`, a new Playwright in `uv.lock` or a new snapshot: loads and checks the new files, rewrites their entries in `targets.toml` and the source packages and SBOMs of the handed-out images, and writes the two license inventories per architecture (LIC-05): `config/build/debian_runtime.toml`, the Debian packages of the image with their licenses, and `config/build/bundled_runtime.toml`, what the runtime wheels and CPython compile in (the Rust crates from each wheel's SBOM, the libraries of a wheel without one from its `[[native_wheel]]` entry in `config/build/licenses.toml`, the libraries in CPython from python-build-standalone's full archive), each with the license files it ships with, equal texts kept once (a crate's from its archive on crates.io, checked against the index's checksum, or from its repository at the fixed commit; a crate of a wheel's own source distribution under the wheel's license files); stops at a compiled wheel without an SBOM or an entry for its version and at a component without a license text; reports a newer Python (QUA-01) |
 | `scripts/update_toolchain add --tool <name> --arch <arch> [--kind tool\|model] [--license <SPDX> --version <v>] [--sha256 <hex>] [--from source\|release] <url>` | adds a file the project brings itself, one call per architecture: loads it, checks it against the vendor's SHA-256 (recorded on first download without one) and writes its entry, from its source unless `--from release` archives it (REL-03); a program needs `--license` and `--version`, from which the license inventory lists it; the stage that needs the file then copies it from `/fetch` |
 | `scripts/update_toolchain add --kind source --tool <name> --arch any --version <v> [--sha256 <hex>] <url>` | adds the complete source archive of a program the project added, for exactly the version it ships (LIC-04): it goes into the sources attachment of every release, never into the image; the source of another version of the same program goes |
@@ -311,8 +311,8 @@ After a new version in `targets.toml`:
 scripts/update_toolchain update
 scripts/update_toolchain check-released
 # Only if check-released exits 1 (a `from = "release"` file changed ahead of the next release):
-scripts/update_toolchain prerelease v1.4.0-rc.1            # preview only
-scripts/update_toolchain prerelease v1.4.0-rc.1 --confirm  # only with the owner's permission (GIT-10)
+scripts/update_toolchain stage            # preview only
+scripts/update_toolchain stage --confirm  # only with the owner's permission (GIT-10)
 scripts/gates verify
 scripts/update_toolchain release v1.4.0            # at the next release: shows its attachments
 scripts/update_toolchain release v1.4.0 --confirm  # only with the owner's permission (GIT-10)
@@ -320,8 +320,9 @@ scripts/update_toolchain release v1.4.0 --confirm  # only with the owner's permi
 
 `update` and the `fetch` stage repeat server errors and lost connections up to eight times; Debian source files fall
 back to the security archive and then to Debian's main archives under the same path. `scripts/update_toolchain fetch`
-never falls back to an upstream source for `from = "release"` files; before a release is published, `prerelease`
-provides newly updated archived files to CI and other computers in a SemVer pre-release.
+never falls back to an upstream source for `from = "release"` files; before a release is published, `stage` provides
+newly updated archived files to CI and other computers through Git. No release is made for them: one always carries
+every attachment (REL-01), and a published one can never be completed later.
 
 ## Scripts for setup, building blocks, licenses and closing
 

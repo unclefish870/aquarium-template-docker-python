@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -17,6 +18,7 @@ import prune
 import standards_release as rel
 import update_standards as std
 from blocks import BLOCKS, ROOT
+from maintain import check_release_notes
 
 _MARK = "aquarium"
 
@@ -77,8 +79,8 @@ def _make_template_tree(
 def test_real_template_passes_standards_release_check() -> None:
     targets = tomllib.loads((ROOT / "config/build/targets.toml").read_text(encoding="utf-8"))
     current = targets["standards"]["version"]
-    major, minor, _ = (int(part) for part in current.split("."))
-    following = f"{major}.{minor + 1}.0"
+    version = std.parse_version(current)
+    following = f"{version.major}.{version.minor + 1}.0"
     assert rel.check_release(ROOT, current) == []
     future = "\n".join(rel.check_release(ROOT, following, raw_previous=current))
     assert f"chat/core.md names Aquarium v{current}, expected v{following}" in future
@@ -274,28 +276,37 @@ def test_every_file_of_aquarium_core_since_the_last_tag_is_in_a_step(tmp_path: P
     ]
 
 
-def test_a_file_that_changed_only_its_version_needs_no_step(tmp_path: Path) -> None:
-    """REL-12: the update sets the standards version, the project version is the project's own."""
+@pytest.mark.parametrize(("version", "own"), [("1.1.1", "1.1.1"), ("1.2.0-rc.1", "1.2.0rc1")])
+def test_a_file_that_changed_only_its_version_needs_no_step(
+    tmp_path: Path, version: str, own: str
+) -> None:
+    """REL-12: the update sets the standards version, the project version is the project's own.
+
+    A release candidate has a spelling of its own there, by PEP 440.
+    """
     tree = tmp_path / "tpl"
     (tree / prune.MANIFEST_PATH).parent.mkdir(parents=True)
     (tree / prune.MANIFEST_PATH).write_text(
-        '[core]\nfiles = ["pyproject.toml", "uv.lock"]\n', encoding="utf-8"
+        '[core]\nfiles = ["pyproject.toml", "uv.lock", "AGENTS.md"]\n', encoding="utf-8"
     )
+    (tree / "AGENTS.md").write_text("Built with: Aquarium v1.1.0\n", encoding="utf-8")
     (tree / "pyproject.toml").write_text('name = "a"\nversion = "1.1.0"\n', encoding="utf-8")
     (tree / "uv.lock").write_text('version = "1.1.0"\nrequires = "x"\n', encoding="utf-8")
     _git(tree, "init", "-q", "-b", "main")
     _git(tree, "add", "-A")
     _git(tree, "commit", "-q", "-m", "feat: first version")
     _git(tree, "tag", "v1.1.0")
-    (tree / "pyproject.toml").write_text('name = "a"\nversion = "1.1.1"\n', encoding="utf-8")
-    (tree / "uv.lock").write_text('version = "1.1.1"\nrequires = "y"\n', encoding="utf-8")
-    _git(tree, "commit", "-q", "-am", "chore(release): prepare v1.1.1")
-    section = "## [1.1.1]\n\n### Fixed\n\n- A.\n\n### Code changes\n\n1. Nothing else.\n"
+    (tree / "AGENTS.md").write_text(f"Built with: Aquarium v{version}\n", encoding="utf-8")
+    (tree / "pyproject.toml").write_text(f'name = "a"\nversion = "{own}"\n', encoding="utf-8")
+    (tree / "uv.lock").write_text(f'version = "{own}"\nrequires = "y"\n', encoding="utf-8")
+    _git(tree, "commit", "-q", "-am", f"chore(release): prepare v{version}")
+    section = f"## [{version}]\n\n### Fixed\n\n- A.\n\n### Code changes\n\n1. Nothing else.\n"
 
-    problems = rel._check_code_changes(tree, std.parse_version("1.1.1"), None, section)
+    problems = rel._check_code_changes(tree, std.parse_version(version), None, section)
 
     assert problems == [
-        "uv.lock changed since v1.1.0, but no step of Code changes for 1.1.1 brings it (REL-12)"
+        f"uv.lock changed since v1.1.0, but no step of Code changes for {version} brings it "
+        "(REL-12)"
     ]
 
 
@@ -447,7 +458,9 @@ def test_the_check_refuses_a_version_below_its_changes(tmp_path: Path) -> None:
     (problem,) = rel.check_level(tree, "1.0.1")
     assert "1.0.1 is lower than its changes ask for: minor since v1.0.0, at least 1.1.0" in problem
     assert "feat: add a pause" in problem
-    assert rel.check_level(tree, "1.0.1-rc.1") != []
+    (candidate,) = rel.check_level(tree, "1.0.1-rc.1")
+    assert "1.0.1-rc.1 is lower than its changes ask for: minor" in candidate
+    assert "at least 1.1.0" in candidate
     assert rel.check_level(tree, "1.1.0") == rel.check_level(tree, "1.1.0-rc.1") == []
     assert rel.check_level(tree, "2.0.0") == []  # a higher one is the owner's choice
     migration = "# Changelog\n\n## [1.1.0]\n\n### Migration\n\n- Rename `a`.\n"
@@ -462,7 +475,10 @@ def test_the_check_compares_with_the_last_stable_release_only(tmp_path: Path) ->
     _git(tree, "tag", "v1.1.0-rc.1")
     _git(tree, "commit", "-q", "--allow-empty", "-m", "fix: a")
     for version in ("1.1.0-rc.2", "1.1.0"):
-        assert rel.check_level(tree, version, raw_previous="1.1.0-rc.1") == []
+        assert rel.check_level(tree, version) == []
+        for check in (rel.check_level, rel.check_release, rel.render_release_notes):
+            with pytest.raises(ValueError, match=r"1\.1\.0-rc\.1 is a release candidate"):
+                check(tree, version, raw_previous="1.1.0-rc.1")
     assert rel.check_level(tree, "1.0.0", raw_previous="1.0.0") == []  # check_release names it
     missing = rel.check_level(tree, "1.3.1", raw_previous="1.3.0")
     assert missing == ["Git does not know the tag v1.3.0: `git fetch --tags`"]
@@ -472,51 +488,137 @@ def test_the_check_compares_with_the_last_stable_release_only(tmp_path: Path) ->
     assert rel.check_level(tree, "1.1.0") == []
 
 
-def test_only_the_release_commit_carries_the_owners_exception(tmp_path: Path) -> None:
-    tree = _changed_tree(
-        tmp_path, {}, "feat: add a pause\n\nRelease-Level-Exception: not the release commit"
-    )
-    release = "chore(release): prepare v1.0.1"
-    for message in (release, f"{release}\n\nRelease-Level-Exception: ", "chore(release): x"):
-        _git(tree, "commit", "-q", "--allow-empty", "-m", message)
-    assert rel.check_level(tree, "1.0.1") != []
-    # As the squash merge writes it: the number of the pull request, then the commit's text.
-    text = f"{release} (#9)\n\nVersions.\n\nRelease-Level-Exception: tools of the template only"
-    _git(tree, "commit", "-q", "--allow-empty", "-m", text)
-    assert rel.check_level(tree, "1.0.1") == []
-    assert rel.check_level(tree, "1.0.2") != []  # bound to its own version
-    # Several commits in the pull request: GitHub lists each with its text.
-    text = (
-        "chore(release): prepare v1.0.2 (#10)\n\n* chore(release): prepare v1.0.2\n\n"
-        "Release-Level-Exception: tools of the template only\n\n* fix: a\n\nB."
-    )
-    _git(tree, "commit", "-q", "--allow-empty", "-m", text)
-    assert rel.check_level(tree, "1.0.2") == []
+def test_no_version_is_ever_skipped(tmp_path: Path) -> None:
+    tree = _changed_tree(tmp_path, {}, "fix: a")
+    for version in ("1.0.1", "1.1.0", "2.0.0", "1.0.1-rc.1", "1.1.0-rc.1", "2.0.0-rc.1"):
+        assert rel.check_level(tree, version) == [], version
+    for version in ("1.0.2", "1.1.1", "1.2.0", "2.0.1", "2.1.0", "3.0.0", "1.2.0-rc.1"):
+        assert rel.check_level(tree, version) == [
+            f"{version} skips a version: after 1.0.0 comes one of 1.0.1, 1.1.0, 2.0.0"
+        ]
+    second = "1.1.0-rc.2 skips a candidate: there is no 1.1.0-rc.1"
+    assert rel.check_level(tree, "1.1.0-rc.2") == [second]
+    _git(tree, "tag", "v1.1.0-rc.1")
+    assert rel.check_level(tree, "1.1.0-rc.2") == []
+    assert rel.check_level(tree, "1.1.0-rc.4") == [
+        "1.1.0-rc.4 skips a candidate: there is no 1.1.0-rc.3"
+    ]
+    # A candidate is no release: the next version still follows the last release.
+    assert "skips a version" in rel.check_level(tree, "1.2.0")[0]
 
 
-def test_the_check_command_passes_with_the_owners_exception(
+def test_nothing_comes_after_a_newer_release(tmp_path: Path) -> None:
+    tree = _changed_tree(tmp_path, {}, "feat: a")
+    _git(tree, "tag", "v1.1.0-rc.1")
+    _git(tree, "tag", "v1.1.0")
+    _git(tree, "commit", "-q", "--allow-empty", "-m", "fix: b")
+    for version in ("1.0.1", "1.0.1-rc.1", "1.1.0-rc.2"):
+        assert rel.check_level(tree, version) == [
+            f"{version} comes too late: 1.1.0 is released already"
+        ]
+    assert rel.check_level(tree, "1.1.0") == []  # the workflow checks the tag it was started by
+    assert rel.check_level(tree, "1.1.1") == rel.check_level(tree, "1.2.0-rc.1") == []
+
+
+@pytest.mark.parametrize(
+    "version", ["1.1.0-beta.1", "1.1.0-alpha.1", "1.1.0-rc1", "1.1.0-rc.0", "1.1.0-rc.1.2"]
+)
+def test_there_is_no_other_kind_of_version(tmp_path: Path, version: str) -> None:
+    tree = _changed_tree(tmp_path, {}, "fix: a")
+    (problem,) = rel.check_level(tree, version)
+    assert "is neither a release X.Y.Z nor a release candidate X.Y.Z-rc.N" in problem
+
+
+def _archive(tree: Path, name: str, sha256: str) -> None:
+    """Commits a target list whose only archived file is `name`."""
+    entry = '[[file]]\nname = "{}"\nfrom = "{}"\nsha256 = "{}"\n'
+    vendors = entry.format("node.tar.xz", "source", sha256)  # its vendor keeps it
+    _write(tree, "config/build/targets.toml", entry.format(name, "release", sha256) + vendors)
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", f"fix: archive {name}")
+
+
+def test_a_changed_archived_file_needs_a_release_candidate_first(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    log = "# Changelog\n\n## [1.0.1]\n\n### Fixed\n\n- A.\n"
+    tree = _changed_tree(tmp_path, {}, "fix: a")
+    _archive(tree, "ext-1.tar.gz", "aa")
+    _git(tree, "tag", "v1.0.1")
+    _git(tree, "commit", "-q", "--allow-empty", "-m", "fix: b")
+    assert rel.check_level(tree, "1.0.2") == []  # as the last release held it
+    assert rel.main(["--root", str(tree), "level"]) == 0
+    assert "No release candidate has to come first" in capsys.readouterr().out
+
+    _archive(tree, "ext-2.tar.gz", "bb")
+    first = ["1.0.2 needs a release candidate first, no release held: ext-2.tar.gz"]
+    assert rel.check_level(tree, "1.0.2") == first
+    assert rel.main(["--root", str(tree), "level"]) == 0
+    assert "candidate has to come first, no release held: ext-2.tar.gz" in capsys.readouterr().out
+    assert rel.check_level(tree, "1.0.2-rc.1") == []
+    _git(tree, "tag", "v1.0.2-rc.1")
+    _git(tree, "commit", "-q", "--allow-empty", "-m", "feat: c")
+    assert rel.check_level(tree, "1.1.0") == []  # tried, also when the level rose meanwhile
+    assert rel.main(["--root", str(tree), "level"]) == 0
+    assert "come first: a candidate held every changed one" in capsys.readouterr().out
+    # Where GitHub is asked, a tag alone is no candidate.
+    online = frozenset({"v1.0.0", "v1.0.1"})
+    assert "needs a release candidate first" in rel.check_level(tree, "1.1.0", online=online)[0]
+    assert rel.check_level(tree, "1.1.0", online=online | {"v1.0.2-rc.1"}) == []
+
+    _archive(tree, "ext-2.tar.gz", "cc")  # the same name with other bytes is another file
+    assert "needs a release candidate first" in rel.check_level(tree, "1.1.0")[0]
+    _git(tree, "checkout", "-q", "-b", "elsewhere", "v1.0.1")
+    _git(tree, "commit", "-q", "--allow-empty", "-m", "feat: d")
+    _git(tree, "tag", "v1.1.0-rc.1")
+    _git(tree, "checkout", "-q", "-")
+    assert "needs a release candidate first" in rel.check_level(tree, "1.1.0")[0]
+
+
+def test_no_line_of_a_commit_lowers_the_level(tmp_path: Path) -> None:
+    tree = _changed_tree(tmp_path, {}, "feat: add a pause")
+    text = "chore(release): prepare v1.0.1\n\nRelease-Level-Exception: tools of the template only"
+    _git(tree, "commit", "-q", "--allow-empty", "-m", text)
+    assert rel.check_level(tree, "1.0.1") != []
+
+
+def test_the_check_command_wants_the_form_of_every_release(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    log = "# Changelog\n\n## [1.0.1]\n\n### Highlights\n\nA.\n\n### Fixed\n\n- A.\n"
     tree = _make_template_tree(tmp_path / "tpl", "1.0.1", changelog=log)
     _git(tree, "init", "-q", "-b", "main")
     _git(tree, "add", "-A")
     _git(tree, "commit", "-q", "-m", "feat: first version")
     _git(tree, "tag", "v1.0.0")
+    _git(tree, "commit", "-q", "--allow-empty", "-m", "fix: b")
     check = ["--root", str(tree), "check", "--version", "1.0.1"]
     assert rel.main(check) == 0
-    _git(tree, "commit", "-q", "--allow-empty", "-m", "feat: b")
+    _write(tree, "CHANGELOG.md", log.replace("### Highlights\n\nA.\n\n", "### News\n\nA.\n\n"))
     assert rel.main(check) == 1
-    assert "Release-Level-Exception" in capsys.readouterr().err
-    text = "chore(release): prepare v1.0.1\n\nRelease-Level-Exception: tools only"
-    _git(tree, "commit", "-q", "--allow-empty", "-m", text)
-    assert rel.main(check) == 0
+    problems = capsys.readouterr().err
+    assert "missing part: ## Highlights" in problems
+    assert "What's Changed has News, Fixed, but only these headings exist" in problems
 
 
 def test_without_an_earlier_release_the_level_is_free(tmp_path: Path) -> None:
     tree = _make_template_tree(tmp_path, "1.0.0")
     assert rel.check_level(tree, "1.0.0") == rel.check_level(tree, "1.0.1") == []
     assert rel.check_level(tree, "1.0.1", raw_previous="1.0.0") == []  # no tag to compare with
+
+
+def test_a_clone_without_tags_is_no_first_release(tmp_path: Path) -> None:
+    """The changelog names an older release, so its tag is only missing here."""
+    log = "# Changelog\n\n## [1.0.1]\n\n- A.\n\n## [1.0.0]\n\n- B.\n\n## [1.0.0-rc.1]\n\n- C.\n"
+    tree = _make_template_tree(tmp_path / "tpl", "1.0.1", changelog=log)
+    _git(tree, "init", "-q", "-b", "main")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "feat: first version")
+    unknown = "Git knows no release before {}: `git fetch --tags`"
+    assert rel.check_level(tree, "1.0.1") == [unknown.format("1.0.1")]
+    assert rel.check_level(tree, "1.1.0-rc.1") == [unknown.format("1.1.0")]
+    assert rel.check_level(tree, "1.0.0") == []  # only candidates came before it
+    _git(tree, "tag", "v1.0.0")
+    assert rel.check_level(tree, "1.1.0") == []
 
 
 def test_the_commands_name_the_level_and_its_reasons(
@@ -530,6 +632,7 @@ def test_the_commands_name_the_level_and_its_reasons(
         "Since v1.0.0: major, at least 2.0.0\n"
         "  major\n    removed or renamed building block: panes\n"
         "  minor\n    new building block: tiles\n"
+        "No release candidate has to come first: no archived file changed\n"
     )
     assert rel.main(["--root", str(tree), "check", "--version", "1.0.1"]) == 1
     assert "1.0.1 is lower than its changes ask for" in capsys.readouterr().err
@@ -594,18 +697,40 @@ def test_a_later_release_lists_its_commits_with_authors_and_pull_requests(tmp_pa
     )
     assert "@ada made their first" not in notes
     assert f"**Full Changelog:** {repo}/compare/v1.0.0...v1.1.0" in notes
-    assert "scripts/update_standards apply --version 1.1.0" in notes
+    assert "scripts/update_standards check\nscripts/update_standards apply --version 1.1.0" in notes
     assert not re.search(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", notes)  # no emojis
+    # The banner and the kind, then the highlights at once: nothing tells what Aquarium is.
+    banner, kind, highlights = notes.split("\n\n")[:3]
+    assert banner == f"![Aquarium]({repo}/raw/v1.1.0/.github/readme/aquarium-banner.png)"
+    assert (
+        kind == "**Release kind:** `minor` — Minor release — new rules, options or building blocks."
+    )
+    assert highlights == "## Highlights"
+    assert _page_problems(notes) == []
 
 
-class _Offline:
-    """GitHub that does not answer."""
+def _page_problems(notes: str) -> list[str]:
+    return check_release_notes.problems(notes, check_release_notes.groups())
 
-    def commit(self, sha: str) -> tuple[str | None, int | None]:  # noqa: ARG002 - GitHub's
-        return None, None
 
-    def contributed_before(self, login: str, ref: str) -> bool:  # noqa: ARG002 - GitHub's
-        return True
+def test_the_page_of_a_release_candidate_is_that_of_a_release(tmp_path: Path) -> None:
+    """It lists everything since the last release, also what an earlier candidate held."""
+    tree = _released_tree(tmp_path)
+    _git(tree, "tag", "v1.1.0-rc.1", "HEAD~2")
+    github = _GitHub(tree, _PULLS, earlier={"ada"})
+    release = rel.render_release_notes(tree, "1.1.0", github=github)
+    log = tree / "CHANGELOG.md"
+    _write(tree, "CHANGELOG.md", log.read_text(encoding="utf-8").replace("[1.1.0]", "[1.1.0-rc.2]"))
+    candidate = rel.render_release_notes(tree, "1.1.0-rc.2", github=github)
+    assert _page_problems(candidate) == []
+    # Only the version differs, how a project loads it, and what the CI ran.
+    check = "- `scripts/gates full` on x86-64 and ARM64, `scripts/gates mutation --all`"
+    assert check in release
+    expected = release.replace("1.1.0", "1.1.0-rc.2").replace(
+        check, "- `scripts/gates check`, the stress tests and the image on x86-64 and ARM64"
+    )
+    load = "scripts/update_standards check"
+    assert candidate == expected.replace(f"{load}\n", f"{load} --include-prerelease\n")
 
 
 def test_without_an_answer_of_github_the_page_stops_and_names_every_commit(
@@ -613,7 +738,7 @@ def test_without_an_answer_of_github_the_page_stops_and_names_every_commit(
 ) -> None:
     tree = _released_tree(tmp_path)
     with pytest.raises(ValueError, match=r"for 4 of 4 commits: [0-9a-f]{7} feat\(jobs\)") as error:
-        rel.render_release_notes(tree, "1.1.0", github=_Offline())
+        rel.render_release_notes(tree, "1.1.0", github=rel.Offline())
     assert "no account" in str(error.value)
     assert "--without-github" in str(error.value)
 
@@ -635,7 +760,7 @@ def test_a_commit_without_a_pull_request_stops_the_page(tmp_path: Path) -> None:
 
 def test_without_github_a_line_names_the_author_and_the_short_hash(tmp_path: Path) -> None:
     tree = _released_tree(tmp_path)
-    notes = rel.render_release_notes(tree, "1.1.0", github=_Offline(), without_github=True)
+    notes = rel.render_release_notes(tree, "1.1.0", github=rel.Offline(), without_github=True)
     assert re.search(r"- \*\*jobs:\*\* Add a pause button by Ada in \[`[0-9a-f]{7}`\]", notes)
     assert "## New Contributors" not in notes
     github = _GitHub(tree, {}, earlier={"ada"})
@@ -655,12 +780,32 @@ def test_the_command_stops_without_github_and_goes_on_with_the_switch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     tree = _released_tree(tmp_path)
-    monkeypatch.setattr(rel, "GhCli", lambda *_args: _Offline())
+    monkeypatch.setattr(rel, "GhCli", lambda *_args: rel.Offline())
     args = ["--root", str(tree), "notes", "--version", "1.1.0"]
     assert rel.main(args) == 1
     assert "GitHub names no account or pull request" in capsys.readouterr().err
     assert rel.main([*args, "--without-github"]) == 0
     assert "Add a pause button by Ada" in capsys.readouterr().out
+
+
+def test_the_command_writes_no_page_that_breaks_the_form(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tree = _released_tree(tmp_path)
+    monkeypatch.setattr(rel, "GhCli", lambda *_args: _GitHub(tree, _PULLS, earlier={"ada"}))
+    page = tmp_path / "page.md"
+    args = ["--root", str(tree), "notes", "--version", "1.1.0", "--output", str(page)]
+    assert rel.main(args) == 0
+    assert _page_problems(page.read_text(encoding="utf-8")) == []
+    page.unlink()
+    for text, problem in (
+        ("Aquarium is a template.", "a release page never tells what Aquarium is"),
+        ("![a](a.png) ![b](b.png) ![c](c.png)", "show 3 pictures, a minor release at most 2"),
+    ):
+        _write(tree, "CHANGELOG.md", _LOG_110.replace("Pauses for jobs.", text))
+        assert rel.main(args) == 1
+        assert problem in capsys.readouterr().err
+        assert not page.exists()
 
 
 def test_gh_cli_answers_none_when_gh_fails(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -704,6 +849,7 @@ def test_the_first_release_shows_its_changelog_list_and_no_update_steps(tmp_path
     assert "**Full Changelog:** https://github.com/example/tpl/commits/v1.0.0" in notes
     assert "## Updating an existing project" not in notes
     assert "## New Contributors" not in notes
+    assert _page_problems(notes) == []
 
 
 @pytest.mark.parametrize(
@@ -868,7 +1014,7 @@ def test_only_the_ci_check_and_the_notes_step_read_github_with_a_token() -> None
     assert with_token == [_CI_CHECK, "Render release notes"]
 
 
-_CI_CHECK = "Check that the release pull request ran the whole suite green"
+_CI_CHECK = "Check that the CI ran green for the commit of the tag"
 
 
 def _tag_git(repo: Path, *args: str) -> str:
@@ -899,10 +1045,11 @@ class _CiCase:
     head_repo: str | None = "example/tpl"
     extra_pr: bool = False
     jobs: str = "Mutation scores"
-    release_json: dict[str, object] | None = None
+    pull_run: bool = True
+    main_run: bool = True
 
 
-def _ci_check(tmp_path: Path, case: _CiCase = _CiCase()) -> tuple[int, str, dict[str, str]]:
+def _ci_check(tmp_path: Path, case: _CiCase = _CiCase()) -> tuple[int, str]:
     """Run the tag check of the workflow against a release squashed onto main."""
     repo = tmp_path / "repo"
     repo.mkdir(parents=True)
@@ -951,22 +1098,21 @@ def _ci_check(tmp_path: Path, case: _CiCase = _CiCase()) -> tuple[int, str, dict
     )
     pulls_json = json.dumps(pulls)
     head_commit_json = json.dumps({"sha": head, "commit": {"tree": {"sha": head_tree}}})
-    release_cmd = (
-        f"printf %s {json.dumps(case.release_json)!r}"
-        if case.release_json is not None
-        else "exit 1"
-    )
-    # A stand-in for `gh`: answers releases/tags, commits/{sha}/pulls, commits/{head}, and CI runs.
+    # A stand-in for `gh`: answers commits/{sha}/pulls, commits/{head}, and CI runs.
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     fake = bin_dir / "gh"
     fake.write_text(
         "#!/bin/sh\n"
         'case "$*" in\n'
-        f'  *"releases/tags/{case.tag}"*) {release_cmd} ;;\n'
         f'  *"commits/{tag_sha}/pulls?per_page=100"*) printf %s {pulls_json!r} ;;\n'
         f'  *"commits/{head}"*) printf %s {head_commit_json!r} ;;\n'
-        f'  *"workflows/ci.yml/runs"*"head_sha={head}"*) echo 41 ;;\n'
+        f'  *"runs -f event=pull_request -f head_sha={head} -f status=success"*)'
+        f" {'echo 41' if case.pull_run else ':'} ;;\n"
+        # The push of the tag ran, too, but tests nothing: only the one on main counts.
+        f'  *"runs -f event=push -f head_sha={tag_sha} -f status=success -f branch=main"*)'
+        f" {'echo 52' if case.main_run else ':'} ;;\n"
+        '  *"event=push"*) echo 53 ;;\n'
         '  *"runs/41/jobs"*) [ "$GH_FAKE_JOBS" = "Mutation scores" ] && echo 7 ;;\n'
         "esac\n"
         "exit 0\n",
@@ -977,7 +1123,6 @@ def _ci_check(tmp_path: Path, case: _CiCase = _CiCase()) -> tuple[int, str, dict
         (ROOT / ".github/workflows/standards-release.yml").read_text(encoding="utf-8")
     )
     step = next(s for s in workflow["jobs"]["check"]["steps"] if s.get("name") == _CI_CHECK)
-    gh_out = tmp_path / "github_output.txt"
     env = {
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "HOME": str(tmp_path),
@@ -985,7 +1130,6 @@ def _ci_check(tmp_path: Path, case: _CiCase = _CiCase()) -> tuple[int, str, dict
         "GH_REPO": "example/tpl",
         "GH_TOKEN": "x",
         "GH_FAKE_JOBS": case.jobs,
-        "GITHUB_OUTPUT": str(gh_out),
     }
     done = subprocess.run(  # noqa: S603 - the step of the workflow on a temporary repository
         [  # noqa: S607 - bash as on GitHub, with the script of this repository
@@ -996,7 +1140,7 @@ def _ci_check(tmp_path: Path, case: _CiCase = _CiCase()) -> tuple[int, str, dict
             "pipefail",
             "-c",
             step["run"].replace(
-                "scripts/standards_release.py", str(ROOT / "scripts/standards_release.py")
+                "scripts/standards_release.py", f"{ROOT}/scripts/standards_release.py --root ."
             ),
         ],
         cwd=repo,
@@ -1005,26 +1149,25 @@ def _ci_check(tmp_path: Path, case: _CiCase = _CiCase()) -> tuple[int, str, dict
         text=True,
         check=False,
     )
-    outputs = (
-        dict(
-            line.split("=", 1)
-            for line in gh_out.read_text(encoding="utf-8").splitlines()
-            if "=" in line
-        )
-        if gh_out.is_file()
-        else {}
-    )
-    return done.returncode, done.stdout + done.stderr, outputs
+    return done.returncode, done.stdout + done.stderr
 
 
 def test_the_release_needs_the_green_whole_suite_of_its_pull_request(tmp_path: Path) -> None:
-    code, out, outputs = _ci_check(tmp_path / "single")
+    code, out = _ci_check(tmp_path / "single")
     assert code == 0, out
-    assert "ran the whole suite green" in out
-    assert outputs["toolchain_prerelease"] == "false"
+    assert "the whole mutation suite in run 41" in out
+    assert "everything on main in run 52" in out
 
-    code_multi, out_multi, _ = _ci_check(tmp_path / "multi", _CiCase(extra_pr=True))
+    code_multi, out_multi = _ci_check(tmp_path / "multi", _CiCase(extra_pr=True))
     assert code_multi == 0, out_multi
+
+
+def test_a_release_candidate_needs_the_short_check_only(tmp_path: Path) -> None:
+    """Never the long run, but the run on `main` after its merge, as every release."""
+    candidate = _CiCase(tag="v1.3.0-rc.1", head_ref="release-1.3.0-rc.1", jobs="Check gates")
+    code, out = _ci_check(tmp_path / "green", candidate)
+    assert code == 0, out
+    assert "the short check in run 41" in out
 
 
 @pytest.mark.parametrize(
@@ -1039,50 +1182,264 @@ def test_the_release_needs_the_green_whole_suite_of_its_pull_request(tmp_path: P
         (
             "pull request without the whole mutation suite",
             _CiCase(jobs="Check gates"),
-            "No green CI run",
+            "No green CI run with the whole mutation suite",
         ),
+        ("no green run on main yet", _CiCase(main_run=False), "No green CI run on main"),
         (
-            "mistagged code pre-release without toolchain marker",
+            "a candidate on the commit of another branch",
             _CiCase(tag="v2.0.0-rc.1"),
             "release-2.0.0-rc.1",
         ),
+        (
+            "a candidate without its short check",
+            _CiCase(tag="v1.3.0-rc.1", head_ref="release-1.3.0-rc.1", pull_run=False),
+            "No green CI run with the short check",
+        ),
+        (
+            "a candidate without the run on main",
+            _CiCase(tag="v1.3.0-rc.1", head_ref="release-1.3.0-rc.1", main_run=False),
+            "No green CI run on main",
+        ),
     ],
 )
-def test_no_release_without_the_whole_suite_for_the_tree_of_its_tag(
+def test_no_release_without_its_green_runs_for_the_tree_of_its_tag(
     tmp_path: Path, label: str, case: _CiCase, message: str
 ) -> None:
-    code, out, outputs = _ci_check(tmp_path, case)
+    code, out = _ci_check(tmp_path, case)
     assert code != 0, label
     assert message in out, out
-    assert outputs["toolchain_prerelease"] == "false"
 
 
-def test_toolchain_prerelease_skips_only_when_published_with_marker(tmp_path: Path) -> None:
-    """Published toolchain pre-releases skip cleanly; drafts and real Code-RCs still fail."""
-    published_toolchain = {
-        "draft": False,
-        "prerelease": True,
-        "body": f"{std.TOOLCHAIN_PRERELEASE_MARKER}\n\nPrepared toolchain files.",
-    }
-    code, out, outputs = _ci_check(
-        tmp_path / "ok", _CiCase(tag="v1.4.0-rc.1", release_json=published_toolchain)
-    )
-    assert code == 0, out
-    assert outputs["toolchain_prerelease"] == "true"
+# Publishing: only a complete draft goes online.
 
-    draft_toolchain = {**published_toolchain, "draft": True}
-    code_draft, _, out_draft = _ci_check(
-        tmp_path / "draft", _CiCase(tag="v1.4.0-rc.1", release_json=draft_toolchain)
-    )
-    assert code_draft != 0
-    assert out_draft["toolchain_prerelease"] == "false"
+_FILES = [
+    {"name": "chrome.zip", "from": "release", "size": 3, "sha256": "a" * 64},
+    {"name": "bash.dsc", "from": "sources", "size": 4, "sha256": "b" * 64},
+    {"name": "node.tar.xz", "from": "source", "size": 5, "sha256": "c" * 64},
+]
 
-    code_rc = {"draft": False, "prerelease": True, "body": "Regular code release candidate."}
-    code_unmarked, _, out_unmarked = _ci_check(
-        tmp_path / "code-rc", _CiCase(tag="v2.0.0-rc.1", release_json=code_rc)
-    )
-    assert code_unmarked != 0
-    assert out_unmarked["toolchain_prerelease"] == "false"
+
+class _Release:
+    """A release on GitHub as `gh` shows it: what is on its page and what is attached."""
+
+    def __init__(self, tag: str, page: str) -> None:
+        self.tag = tag
+        self.facts: dict[str, object] = {
+            "draft": True, "prerelease": "-" in tag, "name": f"Aquarium {tag}", "body": page,
+        }  # fmt: skip
+        self.commit = ""
+        self.online = ["v1.0.0"]
+        self.content = {f"aquarium-{tag}-{name}": name for name, _, _ in rel._ATTACHMENTS}
+        self.list_files(_FILES[:2])
+        self.edits: list[tuple[str, ...]] = []
+
+    def list_files(self, files: list[dict[str, object]]) -> None:
+        listing = [{"file": f["name"], "size": f["size"], "sha256": f["sha256"]} for f in files]
+        self.content[f"aquarium-{self.tag}-toolchain.json"] = json.dumps(listing)
+        self.sum_up()
+
+    def sum_up(self) -> None:
+        self.content.pop("SHA256SUMS", None)
+        self.content["SHA256SUMS"] = "".join(
+            f"{hashlib.sha256(text.encode()).hexdigest()}  {name}\n"
+            for name, text in self.content.items()
+        )
+
+    def gh(self, *args: str) -> str:
+        if args[:2] == ("release", "view"):
+            assert args[2:5] == (self.tag, "-R", "example/tpl")
+            return "https://api.github.com/repos/example/tpl/releases/7\n"
+        if args[:2] == ("release", "download"):
+            return self.content[args[args.index("-p") + 1]]
+        if args[:2] == ("release", "edit"):
+            self.edits.append(args[5:])
+            self.facts["draft"] = False
+            return ""
+        assert args[0] == "api", args
+        attached = [
+            {"name": name, "digest": f"sha256:{hashlib.sha256(text.encode()).hexdigest()}"}
+            for name, text in self.content.items()
+        ]
+        answers = {
+            f"commits/{self.tag}": f"{self.commit}\n",
+            "releases/7": json.dumps(self.facts),
+            "releases/7/assets?per_page=100": json.dumps(attached),
+        }
+        if args[1] == "--paginate":  # every release, but no draft
+            assert args[2] == "repos/example/tpl/releases?per_page=100"
+            assert "select(.draft | not)" in args[-1]
+            return "".join(f"{tag}\n" for tag in self.online)
+        return answers[args[1].removeprefix("repos/example/tpl/")]
+
+
+def _drafted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: str, highlights: str = "Pauses."
+) -> tuple[Path, _Release]:
+    """A tagged version of a template and its complete draft; the CI was green."""
+    log = _LOG_110.replace("[1.1.0]", f"[{version}]").replace("Pauses for jobs.", highlights)
+    tree = _make_template_tree(tmp_path / "tpl", version, changelog=log)
+    targets = tree / "config/build/targets.toml"
+    with targets.open("a", encoding="utf-8") as out:
+        for entry in _FILES:
+            lines = (f"{key} = {json.dumps(value)}\n" for key, value in entry.items())
+            out.write("\n[[file]]\n" + "".join(lines))
+    _git(tree, "init", "-q", "-b", "main")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "feat: first version")
+    _git(tree, "tag", "v1.0.0")
+    _git(tree, "commit", "-q", "--allow-empty", "-m", "feat(jobs): add a pause button")
+    _git(tree, "tag", f"v{version}")
+    github = _GitHub(tree, _PULLS, earlier={"ada"})
+    release = _Release(f"v{version}", rel.render_release_notes(tree, version, github=github))
+    release.commit = str(rel._git(tree, "rev-parse", "HEAD")).strip()
+    monkeypatch.setattr(rel, "_gh", release.gh)
+    monkeypatch.setattr(rel, "GhCli", lambda *_args: github)
+    monkeypatch.setattr(rel, "check_ci", lambda *_: "all of it in run 41")
+    return tree, release
+
+
+@pytest.mark.parametrize(
+    ("version", "marks"),
+    [
+        ("1.1.0", ("--draft=false", "--latest")),
+        ("1.1.0-rc.1", ("--draft=false", "--prerelease", "--latest=false")),
+    ],
+)
+def test_a_complete_draft_goes_online_only_with_the_owners_yes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    version: str,
+    marks: tuple[str, ...],
+) -> None:
+    tree, release = _drafted(tmp_path, monkeypatch, version)
+    _write(tree, "CHANGELOG.md", "# Changelog\n")  # what is checked out does not count
+    publish = ["--root", str(tree), "publish", f"v{version}"]
+    assert rel.main(publish) == 0, capsys.readouterr().err
+    shown = capsys.readouterr().out
+    assert f"Aquarium v{version}: complete" in shown
+    assert "attachments: 6" in shown
+    assert "needs the owner's yes" in shown
+    assert release.edits == []
+    assert rel.main([*publish, "--confirm"]) == 0
+    assert release.edits == [marks]
+    assert f"https://github.com/example/tpl/releases/tag/v{version}" in capsys.readouterr().out
+    # What is online never changes again.
+    assert rel.main([*publish, "--confirm"]) == 1
+    assert "online already" in capsys.readouterr().err
+    assert len(release.edits) == 1
+
+
+def _without(name: str) -> Callable[[_Release], None]:
+    def change(release: _Release) -> None:
+        del release.content[f"aquarium-v1.1.0-{name}"]
+        release.sum_up()
+
+    return change
+
+
+def _page(old: str, new: str) -> Callable[[_Release], None]:
+    def change(release: _Release) -> None:
+        page = str(release.facts["body"])
+        assert old in page
+        release.facts["body"] = page.replace(old, new)
+
+    return change
+
+
+@pytest.mark.parametrize(
+    ("change", "problem"),
+    [
+        *((_without(name), f"attachment missing: aquarium-v1.1.0-{name}")
+          for name, _, _ in rel._ATTACHMENTS),
+        (lambda r: r.content.pop("SHA256SUMS"), "attachment missing: SHA256SUMS"),
+        (lambda r: r.content.update({"tool.tar.gz": "x"}), "unknown attachment: tool.tar.gz"),
+        (
+            lambda r: r.content.update({"aquarium-v1.1.0-sources.tar": "cut"}),
+            "aquarium-v1.1.0-sources.tar does not match SHA256SUMS",
+        ),
+        (lambda r: r.list_files(_FILES[1:2]), "in no archive: chrome.zip"),
+        (lambda r: r.list_files(_FILES[:1]), "in no archive: bash.dsc"),
+        (lambda r: r.facts.update({"name": "aquarium v1.1.0 (toolchain)"}), "the title is"),
+        (lambda r: r.facts.update({"prerelease": True}), "marked as a pre-release"),
+        (lambda r: setattr(r, "commit", "f00"), "the tag v1.1.0 names another commit on GitHub"),
+        (lambda r: r.facts.update({"body": ""}), "missing part: ## Highlights"),
+        (_page("## Attachments", "## Files"), "unknown part: ## Files"),
+        (_page("**Release kind:**", "Aquarium is a rule set.\n\n**Release kind:**"), "never tells"),
+        (_page("-sbom.tar.zst`", "-sbom.zip`"), "names no attachment aquarium-v1.1.0-sbom.tar.zst"),
+        (_page("Pauses.", "Breaks."), "as `notes` writes it, first 'Breaks.' instead of 'Pauses.'"),
+    ],
+)  # fmt: skip
+def test_an_incomplete_draft_never_goes_online(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    change: Callable[[_Release], None],
+    problem: str,
+) -> None:
+    tree, release = _drafted(tmp_path, monkeypatch, "1.1.0")
+    change(release)
+    assert rel.main(["--root", str(tree), "publish", "v1.1.0", "--confirm"]) == 1
+    assert problem in capsys.readouterr().err
+    assert release.edits == []
+
+
+def test_no_draft_goes_online_without_a_green_ci_its_level_or_its_tag(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tree, release = _drafted(tmp_path, monkeypatch, "1.0.1")
+    publish = ["--root", str(tree), "publish", "--confirm"]
+
+    def red(*_: object) -> str:
+        raise ValueError("No green CI run on main for abc yet")
+
+    monkeypatch.setattr(rel, "check_ci", red)
+    assert rel.main([*publish, "v1.0.1"]) == 1
+    problems = capsys.readouterr().err
+    assert "No green CI run on main for abc yet" in problems
+    assert "1.0.1 is lower than its changes ask for: minor since v1.0.0" in problems
+    for tag in ("v1.0.2", "v1.0.1-rc1", "main"):
+        assert rel.main([*publish, tag]) == 1
+        assert f"Git knows no release tag {tag}" in capsys.readouterr().err
+    assert release.edits == []
+
+
+def test_publishing_counts_only_the_candidates_that_are_online(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tree, release = _drafted(tmp_path, monkeypatch, "1.1.0-rc.2")
+    _git(tree, "tag", "v1.1.0-rc.1", "v1.0.0")
+    publish = ["--root", str(tree), "publish", "v1.1.0-rc.2"]
+    assert rel.main(publish) == 1
+    assert "1.1.0-rc.2 skips a candidate: there is no 1.1.0-rc.1" in capsys.readouterr().err
+    release.online.append("v1.1.0-rc.1")
+    assert rel.main(publish) == 0, capsys.readouterr().err
+
+
+def test_publishing_checks_the_highlights_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pictures = "![a](a.png) ![b](b.png) ![c](c.png)"
+    tree, release = _drafted(tmp_path, monkeypatch, "1.1.0", pictures)
+    assert rel.main(["--root", str(tree), "publish", "v1.1.0", "--confirm"]) == 1
+    assert "show 3 pictures, a minor release at most 2" in capsys.readouterr().err
+    assert release.edits == []
+
+
+def test_a_page_that_changed_while_it_went_online_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tree, release = _drafted(tmp_path, monkeypatch, "1.1.0")
+
+    def gh(*args: str) -> str:
+        answer = release.gh(*args)
+        if args[:2] == ("release", "edit"):
+            release.facts["prerelease"] = True
+        return answer
+
+    monkeypatch.setattr(rel, "_gh", gh)
+    assert rel.main(["--root", str(tree), "publish", "v1.1.0", "--confirm"]) == 1
+    assert "v1.1.0 is online, but not as its draft was" in capsys.readouterr().err
 
 
 def test_release_version_handles_tags_prereleases_and_workflow_dispatch(
@@ -1138,6 +1495,8 @@ def test_release_version_handles_tags_prereleases_and_workflow_dispatch(
         "prerelease": "true",
     }
 
-    code_bad, _ = run_version("v1.0.0;id")
-    assert code_bad == 1
+    # Every candidate is written alike: with the dot, counted from 1, and no other stage.
+    others = ("v1.4.0-rc1", "v1.4.0-rc.0", "v1.4.0-rc.01", "v1.4.0-beta.1", "v1.4.0-rc", "1.4.0")
+    for bad in ("v1.0.0;id", *others):
+        assert run_version(bad)[0] == 1, bad
     assert rel.pep440_version(std.parse_version("1.4.0-rc.01")) == "1.4.0rc1"
