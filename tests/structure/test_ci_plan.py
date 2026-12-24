@@ -313,6 +313,18 @@ def test_a_push_in_the_template_never_cancels_the_run_of_its_pull_request() -> N
     assert "is_template" not in group
 
 
+def test_a_red_job_never_stops_the_others_of_its_run() -> None:
+    """REL-06: only a run that went on to its end shows everything that is red."""
+    matrices = {
+        f"{workflow.name}: {name}": job["strategy"].get("fail-fast", True)
+        for workflow in sorted(CI.parent.glob("*.yml"))
+        for name, job in yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"].items()
+        if "matrix" in job.get("strategy", {})
+    }
+    assert "ci.yml: check" in matrices
+    assert {name: stops for name, stops in matrices.items() if stops} == {}
+
+
 def _step(job: str, name: str) -> dict[str, Any]:
     steps = yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"][job]["steps"]
     return cast("dict[str, Any]", next(step for step in steps if step.get("name") == name))

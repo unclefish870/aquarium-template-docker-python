@@ -9865,6 +9865,9 @@ with native GitHub-hosted runners for each chosen architecture (x86-64 and ARM64
   `debug` opens, in a failed job, a terminal on the runner for 15 minutes, for the one who started it and only with
   their SSH keys on GitHub. The agent reproduces a red job locally first and asks the user before a run with `debug`
   (`docs/development.md`).
+- **A red job does not end a run:** when a job turns red while others still run, the agent lets the run go on to its end
+  and pushes nothing meanwhile. Only the finished run shows whether something else is red too or all the rest is green;
+  then the agent fixes every cause, commits, and pushes once. No job of a matrix stops the others (`fail-fast: false`).
 
 Without GitHub CI the agent runs the same gates locally and names any architecture it could not check (REV-03).
 

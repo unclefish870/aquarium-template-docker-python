@@ -93,6 +93,10 @@ deals with them sparingly:
 - **CI runs:** it never cancels a running run without the maintainer's consent, and never starts a second one beside a
   run that is going. A push to a branch whose pull request is being checked cancels that run, since the new one replaces
   it: wait for its end first.
+- **A red job does not end a run.** When a job turns red while others still run, the run goes on to its end: nobody
+  cancels it, and nothing is pushed meanwhile. Only the finished run shows whether something else is red too or all the
+  rest is green. Then every cause is found and fixed locally, with a test, and committed, and one push starts the run
+  again. No job of a matrix stops the others (`fail-fast: false`; a test keeps it so).
 - **Before every step that starts a run** the agent says which run starts and how long it takes
   ([the three stages](#a-piece-of-work-from-its-issue-to-its-merge)): opening a pull request, a push to a branch with
   an open one, a merge (the run on `main`) and a run started by hand.
