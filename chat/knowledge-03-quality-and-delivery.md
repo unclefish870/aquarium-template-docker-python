@@ -5846,7 +5846,9 @@ start time, so that a process ID used again is never taken for it. The Watcher w
 
 A hard end has its stacks logged and the database probed at once; a probe that gets no answer means a frozen
 database, and the Watcher ends every registered process (multiwriter finishes the commits of dead processes itself)
-for their owners to start again. A web worker whose Granian answers no more is ended, but never one that has not
+for their owners to start again. A slow answer is no freeze: while the kernel shows that the probe waits for a core, or
+that it or a registered process waits for the disk, the Watcher waits on, 15 seconds at most; a stopped process excuses
+nothing, as it may hold a lock for ever. A web worker whose Granian answers no more is ended, but never one that has not
 answered once since its start, nor one `serve` drains. As a last net it ends a web worker that ran for 25 hours, also
 while its answers flow: the regulator renews workers after a day, but only while the load lets it. The marks of a
 process that ended stay 30 seconds, so that the Steward reads which requests it ran. Five freezes within ten minutes
@@ -5993,6 +5995,7 @@ step is `aquarium-debugging`.
 | --- | --- | --- |
 | `watcher_request_stuck` with stacks in a module's code, `halted` false | a request or call ran past its ten seconds (or a `long` command's 600) | read the stacks: the line they stand on is the slow part; make it cheap or a job (guide-runtime §3); measure (guide-performance) |
 | `watcher_request_stuck` with `halted` true, `watcher_frozen`, `watcher_recovered` | the process or the database froze; not the request's fault | look at the memory pressure and the disk of `/config` at that time (`status`, `docker stats`); repeated freezes with `watcher_failed` end `serve` |
+| `watcher_probe_late` | the database answered late, but did not freeze: `detail` names the disk or the processor, `memory_pressure` the memory | during a first start on a slow disk nothing; when it stays, the disk of `/config` and the load at that time |
 | `steward_poison_request` | the same request ended a worker twice: a crash, not a slow answer | the stacks and `process_restarted` of both ends; a crash in a native library, a recursion, memory taken at once by one request |
 | `steward_gave_up` `why=deadline` | no worker answered within a minute | workers busy or restarting: `capacity_limited`, `process_restarted`, `watcher_*` around that time |
 | `steward_gave_up` `why=memory`, `watcher_process_ended` with `memory` | the kernel's OOM killer ended workers | the memory: §4; never a fault of the request |

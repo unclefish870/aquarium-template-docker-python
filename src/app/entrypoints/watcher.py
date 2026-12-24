@@ -26,7 +26,10 @@ A registered process that ended without its clean exit (a signal, a crash) is a 
 stacks a crash left are logged, and the database is probed at once. A probe that gets no answer in
 time means a frozen database: the watcher ends every registered process (multiwriter finishes the
 commits of dead processes itself), and their owners start them again: `serve` its children,
-Granian its worker, the command line's parent its child. It ends a web worker's Granian that
+Granian its worker, the command line's parent its child. On a slow disk, or with every core taken,
+above all while a small machine starts, an answer takes longer without a freeze: the kernel shows
+what holds the probe back (`_Holdup`), and the watcher waits on, `HELD_SECONDS` at most. A stopped
+process excuses nothing, as it may hold a lock for ever. It ends a web worker's Granian that
 answers no more, but never one that has not answered once since its start, nor one `serve`
 drains: it ends that one itself, and its end is no fault. A Granian whose worker process the
 watcher ended starts it again and counts as starting anew. As a last net, it ends a web worker's
@@ -70,10 +73,11 @@ import subprocess
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from enum import Enum
+from functools import partial
 from pathlib import Path
 from typing import IO, Protocol
 
@@ -131,8 +135,19 @@ logger = logging.getLogger(__name__)
 LOOK_SECONDS = 0.1
 # How often the heartbeat probes the database and the web workers (net 3).
 HEARTBEAT_SECONDS = 2.0
-# How long the database probe may take before the database counts as frozen.
+# How long the database probe may take before the database counts as frozen, while nothing holds it
+# back.
 DATABASE_SECONDS = 1.0
+# How long the watcher waits at most for a probe that the disk or the processor holds back: with a
+# disk of 5 MB/s, an answer took up to 9 s in the program's first start. Less than twice
+# `REQUEST_SECONDS`: when a process hangs while another waits for the disk, no request behind it
+# is ended a second time and taken for a poison request.
+HELD_SECONDS = 15.0
+# How often it looks what holds back a probe that has not answered yet.
+HELD_LOOK_SECONDS = 0.25
+# A probe that was ready to run at two looks in a row, but got less than this share of a core in
+# between, waits for a core. One that waits for a lock of multiwriter runs in a loop meanwhile.
+STARVED_SHARE = 0.1
 # Above this pressure on the memory (PSI "some", percent over 10 s) a late probe may be the memory's
 # fault, not the database's: only the second late one in a row counts as a freeze.
 MEMORY_PRESSURE_LATE = 10.0
@@ -202,11 +217,25 @@ class Verdict(Enum):
     FAILED = "failed"  # an answer with an error, or no probe process: not a freeze
 
 
+type Held = Callable[[int], str]
+"""What holds a probe back, by its process ID: a few words, empty when nothing does (`_Holdup`)."""
+
+
 class Probe(Protocol):
     """Reads the databases through multiwriter in a process of its own."""
 
-    def check(self, timeout: float) -> tuple[Verdict, str]:
-        """Probes once; the verdict and, for a failure, why."""
+    def check(self, timeout: float, held: Held | None = None) -> tuple[Verdict, str]:
+        """Probes once.
+
+        Args:
+            timeout: How long the answer may take while nothing holds the probe back.
+            held: Asked once before the probe and then every `HELD_LOOK_SECONDS` without an
+                answer; each time it names something, the time begins anew, up to `HELD_SECONDS`
+                in all.
+
+        Returns:
+            The verdict and, for a failure, why; for an answer after the time, what held it back.
+        """
         ...
 
     def restart(self) -> None:
@@ -334,6 +363,20 @@ class System:
         state = stat.rsplit(")", 1)[-1].split()
         return bool(state) and state[0] in {"T", "t"}
 
+    def states(self, pid: int) -> str:
+        """The states of a process's threads, a letter each, its first thread first.
+
+        `R` runs or waits for a core, `D` waits in the kernel, as for the disk (proc(5)); empty
+        when it does not run.
+        """
+        found = ""
+        with contextlib.suppress(OSError):
+            for task in sorted(Path(f"/proc/{pid}/task").iterdir(), key=lambda p: int(p.name)):
+                with contextlib.suppress(OSError):
+                    stat = (task / "stat").read_text(encoding="ascii", errors="replace")
+                    found += stat.rsplit(")", 1)[-1].split()[0]
+        return found
+
     def waits_in(self, pid: int) -> str:
         """Where each thread of a process waits in the kernel (`wchan`), one line each."""
         lines = []
@@ -413,6 +456,65 @@ class _Beat:
     answers: dict[tuple[str, int], bool] = field(default_factory=dict)
 
 
+@dataclass(frozen=True, slots=True)
+class _Look:
+    """What a look at the probe found: when, its CPU time so far, whether it was ready to run."""
+
+    at: float
+    cpu_seconds: float
+    ready: bool
+
+
+class _Holdup:
+    """What holds a probe back that has not answered yet; one for each wait (`Held`).
+
+    Every opening of a database waits while a commit is not finished: a commit that waits for the
+    disk looks like one that hangs, and with every core taken no process answers in time. Neither
+    is a freeze, and to end the processes would only make them begin again. The states of the
+    processes tell them apart, as the kernel shows them.
+
+    Args:
+        system: The kernel's side.
+        gauges: Measures the CPU time of the probe.
+        clock: Monotonic seconds.
+        watched: The registered processes; `None` once the watcher waits for no probe any more.
+    """
+
+    def __init__(
+        self,
+        system: System,
+        gauges: Gauges,
+        clock: Callable[[], float],
+        watched: Callable[[], Collection[int] | None],
+    ) -> None:
+        self._system = system
+        self._gauges = gauges
+        self._clock = clock
+        self._watched = watched
+        self._last: _Look | None = None
+
+    def __call__(self, probe: int) -> str:
+        """A few words on what held the probe back since the last look; empty when nothing did."""
+        states = self._system.states(probe)
+        used = self._gauges.usage([probe]).cpu_seconds
+        before = self._last
+        # The question that follows the first look makes the probe ready to run.
+        look = _Look(self._clock(), used, before is None or states.startswith("R"))
+        self._last = look
+        if before is None:
+            return ""
+        pids = self._watched()
+        if pids is None or any(self._system.stopped(pid) for pid in pids):
+            return ""  # a stopped process may hold a lock for ever: nothing excuses that
+        if any("D" in found for found in (states, *map(self._system.states, pids))):
+            return "a process waited for the disk"
+        passed = look.at - before.at
+        ran = look.cpu_seconds - before.cpu_seconds
+        if look.ready and before.ready and passed > HELD_LOOK_SECONDS / 2:
+            return "the probe waited for a core" if ran < STARVED_SHARE * passed else ""
+        return ""
+
+
 class Watcher:
     """Watches the registered processes until stopped.
 
@@ -469,6 +571,8 @@ class Watcher:
         self._freezes: deque[float] = deque()
         self._frozen_at: float | None = None
         self._late = False  # the last probe came too late under pressure on the memory
+        self._slow = False  # the last answer came after the time, but held back: logged once
+        self._over = False  # the loop ended: the heartbeat waits for no probe any more
         self._serve: ServeState | None = None
         self._written = -WRITE_SECONDS
         self._dirty = True
@@ -512,6 +616,7 @@ class Watcher:
             while not stop.is_set():
                 self.round(LOOK_SECONDS)
         finally:
+            self._over = True
             stop.set()  # the heartbeat ends with the loop, also after an error
             self._beat_now.set()
             beating.join()
@@ -704,7 +809,8 @@ class Watcher:
             self._probe.close()
             return
         if not self.places.maintenance.exists():
-            beat.database = self._probe.check(DATABASE_SECONDS)
+            held = _Holdup(self._system, self._gauges, self._clock, self._waited_for)
+            beat.database = self._probe.check(DATABASE_SECONDS, held)
         asked = {
             (name, pid): pool.submit(
                 self._http, socket_path(self.places.sockets, name), HTTP_SECONDS
@@ -716,7 +822,18 @@ class Watcher:
         with self._beat_lock:
             self._beats.append(beat)
 
+    def _waited_for(self) -> Collection[int] | None:
+        """The processes a late probe may wait for; `None` while no probe is to hold on longer.
+
+        `serve` stops, or a restore's switch began: it needs every database closed.
+        """
+        if self._over or self._stopping() or self._restoring():
+            return None
+        return watched.registrations(self.places.registered)
+
     def _on_beat(self, beat: _Beat) -> None:
+        if self._restoring():
+            return  # the switch began during the probe: no freeze, and its child must run
         if beat.database is not None and not self._on_database(*beat.database):
             return
         if self.state.recovering or self._stopping():
@@ -728,7 +845,9 @@ class Watcher:
 
         Under pressure on the memory every process waits for pages, the probe too: one late
         probe then waits for the next heartbeat, and only a second late one in a row is a freeze,
-        so that a short squeeze does not end every process.
+        so that a short squeeze does not end every process. An answer that came after the time,
+        because something held the probe back (`_Holdup`), is an answer; the log names the first
+        of a row.
         """
         if verdict is Verdict.FROZEN:
             self._count_failure("database")
@@ -752,6 +871,9 @@ class Watcher:
             )
         elif self.state.recovering:
             self._recovered()
+        if detail and verdict is Verdict.OK and not self._slow:
+            logger.warning(Event.WATCHER_PROBE_LATE, extra={"detail": detail})
+        self._slow = bool(detail) and verdict is Verdict.OK
         return True
 
     def _on_answers(self, answers: Mapping[tuple[str, int], bool]) -> None:
@@ -1579,8 +1701,8 @@ class ProbeProcess:
     """The database probe in a process of its own (`python -m app.watching probe`).
 
     It reads both databases through multiwriter whenever asked and answers `ok`, or `error` with
-    why. The watcher counts the database as frozen when no answer comes within the time; a probe
-    that hangs is ended and started anew at the next check.
+    why. The watcher counts the database as frozen when no answer comes within the time and nothing
+    held the probe back; a probe that hangs is ended and started anew at the next check.
 
     Args:
         command: Its command line.
@@ -1602,7 +1724,7 @@ class ProbeProcess:
         # zombie of the watcher, which runs as long as the container.
         self._ending: list[subprocess.Popen[bytes]] = []
 
-    def check(self, timeout: float) -> tuple[Verdict, str]:
+    def check(self, timeout: float, held: Held | None = None) -> tuple[Verdict, str]:
         """Probes once: `ok`, frozen when no answer comes in time, failed on an error."""
         process = self._running()
         if process is None:
@@ -1610,17 +1732,21 @@ class ProbeProcess:
         stdin, stdout = process.stdin, process.stdout
         if stdin is None or stdout is None:  # pragma: no cover - started with pipes
             return Verdict.FAILED, "the probe process has no pipes"
+        why, waited = "", timeout
         try:
+            if held is not None:
+                held(process.pid)
             stdin.write(b"?\n")
             stdin.flush()
-            line = _line(stdout, timeout)
+            look = None if held is None else partial(held, process.pid)
+            line, waited, why = _awaited(stdout, timeout, look)
         except OSError:
             line = ""
         if line is None:
             self.restart()
-            return Verdict.FROZEN, f"no answer within {timeout:g} s"
+            return Verdict.FROZEN, f"no answer within {waited:g} s" + (why and f", {why}")
         if line == OK:
-            return Verdict.OK, ""
+            return Verdict.OK, why and f"answered after {waited:g} s, {why}"
         if not line:  # its pipe ended: it ended
             self.restart()
             return Verdict.FAILED, "the probe process ended"
@@ -1681,6 +1807,29 @@ class ProbeProcess:
             if stream is not None:
                 with contextlib.suppress(OSError):
                     stream.close()
+
+
+def _awaited(
+    stream: IO[bytes], timeout: float, look: Callable[[], str] | None
+) -> tuple[str | None, float, str]:
+    """The answer of a probe, waited for as long as something holds it back (`Probe.check`).
+
+    Returns:
+        Its line, `None` when none came in time; and for one that took longer than the plain time
+        how long it was waited for and what held it back, else the plain time and nothing.
+    """
+    began = last = time.monotonic()
+    why = ""
+    while True:
+        left = min(last + timeout, began + max(timeout, HELD_SECONDS)) - time.monotonic()
+        line = _line(stream, max(0.0, left if look is None else min(left, HELD_LOOK_SECONDS)))
+        now = time.monotonic()
+        if line is not None or left <= 0:
+            longer = bool(why) and now - began > timeout
+            return line, round(now - began, 1) if longer else timeout, why if longer else ""
+        found = "" if look is None else look()
+        if found:
+            last, why = now, found
 
 
 def _line(stream: IO[bytes], timeout: float) -> str | None:

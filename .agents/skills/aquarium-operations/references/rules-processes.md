@@ -118,7 +118,9 @@ start time, so that a process ID used again is never taken for it. The Watcher w
 
 A hard end has its stacks logged and the database probed at once; a probe that gets no answer means a frozen
 database, and the Watcher ends every registered process (multiwriter finishes the commits of dead processes itself)
-for their owners to start again. A web worker whose Granian answers no more is ended, but never one that has not
+for their owners to start again. A slow answer is no freeze: while the kernel shows that the probe waits for a core, or
+that it or a registered process waits for the disk, the Watcher waits on, 15 seconds at most; a stopped process excuses
+nothing, as it may hold a lock for ever. A web worker whose Granian answers no more is ended, but never one that has not
 answered once since its start, nor one `serve` drains. As a last net it ends a web worker that ran for 25 hours, also
 while its answers flow: the regulator renews workers after a day, but only while the load lets it. The marks of a
 process that ended stay 30 seconds, so that the Steward reads which requests it ran. Five freezes within ten minutes
