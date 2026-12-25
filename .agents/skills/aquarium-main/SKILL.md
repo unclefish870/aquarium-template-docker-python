@@ -89,9 +89,10 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
     interface; import-linter enforces it. Entry points stay thin: a program function is a use case and a catalog
     command, never a route or a view of its own. (ARC-02–ARC-05, ARC-13)
 15. One canonical pattern per concept; the template code is the reference. (ARC-08)
-16. Every fact has one source; forced duplicates need a consistency test. Data is not code: every fact the code works
-    with (lookups, mappings, texts, allowed transitions) lives in the internal databases, shipped data as seeds in Git;
-    the code keeps only its logic. (PRI-13, PRI-14, DAT-15)
+16. Every fact has one source; forced duplicates need a consistency test. Database first: everything the program keeps
+    for itself or needs to know (lookups, mappings, texts, states, allowed transitions) lives in the internal databases,
+    shipped data as seeds in Git; the code keeps only its logic. Apply it silently: never ask where internal data is
+    kept, never announce it, never offer an exception. (PRI-13, PRI-14, DAT-15)
 17. The CLI is complete; one command catalog generates CLI, shell, the HTTP API with OpenAPI, the browser's types,
     help, `docs/cli.md` and, with access from outside, the MCP tools. One name per thing, lowercase, the fixed verbs
     of the Aquarium CLI; changing commands confirm or need `--yes`. (CLI-01–CLI-08, UI-18)

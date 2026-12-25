@@ -8,7 +8,7 @@ A program built with Aquarium keeps its own records in `docs/adr/`; these belong
 | --- | --- |
 | [0001](0001-record-the-decisions-of-aquarium.md) | every fundamental decision about Aquarium gets a record here |
 | [0002](0002-one-container-with-everything-in-the-image.md) | a program is one container, and the image holds everything it needs |
-| [0003](0003-database-first.md) | everything the program needs while it runs lives in its databases; exceptions need a reason and a record |
+| [0003](0003-database-first.md) | everything the program needs while it runs lives in its databases; two exceptions, each with a record, and a test that finds what stays in the code |
 | [0004](0004-exceptions-of-aquarium-core-to-database-first.md) | where Aquarium Core keeps facts in code, and why |
 | [0005](0005-internal-data-in-sqlite-with-many-writers.md) | the internal data lives in SQLite, written by every process at once |
 | [0006](0006-the-glass-wall-and-two-orms.md) | internal and external data are separated, each side with its own tool |

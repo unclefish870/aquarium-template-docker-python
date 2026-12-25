@@ -48,7 +48,7 @@ in the same pull request. Why the things exist is in [why.md](why.md).
 | **reference database** | the shipped lookup data that never changes while the program runs, built from seeds in Git |
 | **seed** | a file in Git that holds shipped rows, the source of the reference database |
 | **bound** | the stated limit of every internal table and folder, in days, entries or both; the cleanup enforces it every ten minutes |
-| **database first** | the ground rule that every fact the program needs while it runs lives in its databases; exceptions need a reason and a record (DAT-15) |
+| **database first** | the ground rule that every fact the program needs while it runs lives in its databases; two exceptions and no third, each with a record, and a test with a register of what stays in the code (DAT-15) |
 | **companion service** | a container of another vendor that runs beside the program and offers a service through its API, such as a PDF converter |
 
 ## Commands and ways in

@@ -1,0 +1,922 @@
+# The facts in the code (DAT-15): every fixed collection at module level in src/app and every function there that reads
+# a file as JSON, YAML, CSV or TOML, each with why it is there. Database first: what the program needs to know lives in
+# its internal databases, so a new find belongs there first, and gets an entry here only when it is no fact.
+# scripts/facts_in_code.py finds them; tests/structure/test_facts_in_code.py fails for a find without an entry and for
+# an entry without a find.
+#
+# One [[fact]] per file, kind and reason:
+#   path     the file, from the root of the repository
+#   names    the collections by name, the functions that read as "function()" or "Class.method()"
+#   kind     logic      no fact but logic in the sense of DAT-15 (a state the code branches on, a value of a protocol,
+#                       a technical constant, a dispatch to code, the state of the process), or a reading place the
+#                       rules intend: a definition file, a source in Git that is loaded into the database, a message
+#                       between processes in the run folder, a file the user works with
+#            exception  a technical exception, with its ADR
+#            user       the user's own instruction for one named thing in a module of their own, with its ADR
+#            pending    found by an update in a project that is older than the test, still to be moved; never for
+#                       new code
+#   reason   which code depends on it, or for the other kinds why it is there; the review checks the sentence
+#   adr      the decision record, only for exception and user: below docs/adr/. ADR 0004 holds Aquarium Core's own
+#            exceptions, which are no pattern for a module
+#
+# The entries of the project's modules stand at the end. A building block's entries stand between
+# `aquarium:begin block <name>` and `aquarium:end block <name>`.
+
+[[fact]]
+path = "src/app/bootstrap.py"
+names = ["MODULE_SETTINGS", "DJANGO_APPS"]
+kind = "logic"
+reason = "the wiring: which classes and Django apps the program is built from"
+
+# aquarium:begin block external-access
+[[fact]]
+path = "src/app/bootstrap.py"
+names = ["OAUTH2_PROVIDER"]
+kind = "logic"
+reason = "the settings of django-oauth-toolkit, handed to it when Django is set up"
+# aquarium:end block external-access
+
+[[fact]]
+path = "src/app/bootstrap.py"
+names = ["Bootstrap.start()"]
+kind = "logic"
+reason = "the definition file logging.yaml, which the log needs before a database is open"
+
+[[fact]]
+path = "src/app/catalog/commands.py"
+names = [
+    "COMMANDS",
+    "_COMMON",
+    "_JOB_RUN_CODES",
+    "_ACCOUNT_CODES",
+    "_CONNECTION_CODES",
+    "_OUTSIDE_CODES",
+    "_SCHEDULE_CODES",
+]
+kind = "exception"
+reason = "the command catalog and the exit codes of its commands"
+adr = "docs/decisions/0004-exceptions-of-aquarium-core-to-database-first.md"
+
+# aquarium:begin block example
+[[fact]]
+path = "src/app/catalog/commands.py"
+names = ["_EXCLUSION_CODES"]
+kind = "exception"
+reason = "the command catalog: the exit codes of the example's commands"
+adr = "docs/decisions/0004-exceptions-of-aquarium-core-to-database-first.md"
+# aquarium:end block example
+
+[[fact]]
+path = "src/app/catalog/rights.py"
+names = ["_LEVELS"]
+kind = "logic"
+reason = "the levels each role includes; the check of a right branches on them, and both are fixed members of the code"
+
+[[fact]]
+path = "src/app/catalog/verbs.py"
+names = ["FIXED", "FOR_ADDED_FUNCTIONS", "OWN", "_FORBIDDEN_ROWS", "FORBIDDEN"]
+kind = "exception"
+reason = "the verbs of the Aquarium CLI, part of the rules and checked when the catalog is loaded"
+adr = "docs/decisions/0004-exceptions-of-aquarium-core-to-database-first.md"
+
+[[fact]]
+path = "src/app/entrypoints/cli/calls.py"
+names = ["KINDS"]
+kind = "logic"
+reason = "the kinds of a call the deputy branches on"
+
+[[fact]]
+path = "src/app/entrypoints/cli/help.py"
+names = ["_DIM_TOKENS"]
+kind = "logic"
+reason = "the signs of a usage line that the help shows dim"
+
+[[fact]]
+path = "src/app/entrypoints/cli/output.py"
+names = ["_STYLES"]
+kind = "logic"
+reason = "the look of each role that the output code writes; the output also works without a database"
+
+[[fact]]
+path = "src/app/entrypoints/cli/parent.py"
+names = ["DEPUTY_PIDS"]
+kind = "logic"
+reason = "the names of the pid files the deputy's processes write"
+
+[[fact]]
+path = "src/app/entrypoints/cli/parser.py"
+names = ["GLOBAL_OPTIONS", "_CONVERTERS"]
+kind = "logic"
+reason = "the options and argument kinds the parser itself handles; each one is code of its own"
+
+[[fact]]
+path = "src/app/entrypoints/cli/render.py"
+names = ["_REACH", "WARNINGS", "RENDERERS", "FOOTERS"]
+kind = "logic"
+reason = "which function or text key shows the result of a command: a dispatch to code"
+
+[[fact]]
+path = "src/app/entrypoints/cli/render_project.py"
+names = ["PROJECT_RENDERERS", "PROJECT_FOOTERS", "PROJECT_WARNINGS"]
+kind = "logic"
+reason = "which function shows the result of a command of the program's modules: a dispatch to code"
+
+[[fact]]
+path = "src/app/entrypoints/cli/run.py"
+names = ["_NOT_FOR_SESSIONS"]
+kind = "logic"
+reason = "the options the code of a session refuses, with the fields that hold them"
+
+[[fact]]
+path = "src/app/entrypoints/cli/styled.py"
+names = ["FLAIR"]
+kind = "logic"
+reason = "the roles the plain output leaves out"
+
+# aquarium:begin block external-access
+[[fact]]
+path = "src/app/entrypoints/mcp/stewarded.py"
+names = ["_MARK_ASGI"]
+kind = "logic"
+reason = "the header that marks an answer of the program, as ASGI writes it"
+# aquarium:end block external-access
+
+# aquarium:begin block external-access
+[[fact]]
+path = "src/app/entrypoints/mcp/tools.py"
+names = ["PROFILES"]
+kind = "logic"
+reason = "the roles a list of tools is built for; the code branches on them"
+# aquarium:end block external-access
+
+[[fact]]
+path = "src/app/entrypoints/shell/prompt.py"
+names = ["SHELL_WORDS"]
+kind = "logic"
+reason = "the words the shell itself carries out"
+
+[[fact]]
+path = "src/app/entrypoints/watcher.py"
+names = ["_FROZEN_ENDS", "_LIMITED", "_UNENDED"]
+kind = "logic"
+reason = "the ends and the capacity states the watcher branches on, and a counter of the process"
+
+[[fact]]
+path = "src/app/entrypoints/watcher.py"
+names = ["_overdue()", "Watcher._read_complaints()"]
+kind = "logic"
+reason = "messages between processes in the run folder (/run/aquarium, in memory): the marks of running calls and the complaints of the Stewards"
+
+[[fact]]
+path = "src/app/entrypoints/web/api_answers.py"
+names = ["COMPACT"]
+kind = "logic"
+reason = "the arguments json.dumps is called with"
+
+[[fact]]
+path = "src/app/entrypoints/web/api_calls.py"
+names = ["VITALS", "RATINGS", "_STATUS", "_EXIT"]
+kind = "logic"
+reason = "the values of the web-vitals package the API accepts, and how an exit code becomes an HTTP status: the contract of the API"
+
+[[fact]]
+path = "src/app/entrypoints/web/assets.py"
+names = ["Assets._built()"]
+kind = "logic"
+reason = "the manifest Vite writes with the built interface, in its own format"
+
+[[fact]]
+path = "src/app/entrypoints/web/base_path.py"
+names = ["WELL_KNOWN"]
+kind = "logic"
+reason = "the addresses RFC 8414 and RFC 9728 fix"
+
+[[fact]]
+path = "src/app/entrypoints/web/browser_errors.py"
+names = ["KINDS"]
+kind = "logic"
+reason = "the kinds of a report the browser code sends and the endpoint accepts"
+
+[[fact]]
+path = "src/app/entrypoints/web/interface.py"
+names = ["MAINTENANCE", "_SERVERS"]
+kind = "logic"
+reason = "the Django commands the code hands on, and Django's servers it refuses: a limit it checks"
+
+[[fact]]
+path = "src/app/entrypoints/web/islands.py"
+names = ["TEXTS"]
+kind = "logic"
+reason = "the prefixes of the text keys the islands show; a test compares them with the sources of the islands"
+
+[[fact]]
+path = "src/app/entrypoints/web/metrics.py"
+names = ["_COUNTED"]
+kind = "logic"
+reason = "the names and descriptions of the series this module counts: the contract of /metrics"
+
+[[fact]]
+path = "src/app/entrypoints/web/middleware.py"
+names = ["PUBLIC"]
+kind = "exception"
+reason = "security: the addresses anyone may open"
+adr = "docs/decisions/0004-exceptions-of-aquarium-core-to-database-first.md"
+
+[[fact]]
+path = "src/app/entrypoints/web/middleware.py"
+names = ["_DJANGO_ANSWERS", "_METHODS"]
+kind = "logic"
+reason = "the exceptions Django answers itself and the methods of HTTP"
+
+[[fact]]
+path = "src/app/entrypoints/web/once.py"
+names = ["CHANGING", "_LEFT_OUT"]
+kind = "logic"
+reason = "the methods of HTTP that change data, and the headers a kept answer never repeats"
+
+[[fact]]
+path = "src/app/entrypoints/web/openapi.py"
+names = ["EXTRA_PATHS", "SIGN_OUT_REASONS", "_ERROR"]
+kind = "logic"
+reason = "the addresses beside the catalog's that this module describes, each with code of its own, and parts of the OpenAPI format"
+
+# aquarium:begin block external-access
+[[fact]]
+path = "src/app/entrypoints/web/openapi.py"
+names = ["OUTSIDE_PATHS"]
+kind = "logic"
+reason = "the addresses the document marks as open from outside; a test keeps them equal to OPEN_FROM_OUTSIDE"
+# aquarium:end block external-access
+
+# aquarium:begin block external-access
+[[fact]]
+path = "src/app/entrypoints/web/outside/clients.py"
+names = ["_GRANTS"]
+kind = "logic"
+reason = "the OAuth grants the registration code supports"
+# aquarium:end block external-access
+
+# aquarium:begin block external-access
+[[fact]]
+path = "src/app/entrypoints/web/outside/consent.py"
+names = ["FORWARDED"]
+kind = "logic"
+reason = "the parameters of OAuth the consent page passes on"
+# aquarium:end block external-access
+
+# aquarium:begin block external-access
+[[fact]]
+path = "src/app/entrypoints/web/outside/door.py"
+names = ["OPEN_FROM_OUTSIDE"]
+kind = "exception"
+reason = "security: the addresses open from outside"
+adr = "docs/decisions/0004-exceptions-of-aquarium-core-to-database-first.md"
+# aquarium:end block external-access
+
+# aquarium:begin block external-access
+[[fact]]
+path = "src/app/entrypoints/web/outside/door.py"
+names = ["_LOOPBACK"]
+kind = "logic"
+reason = "the loopback networks of the Internet standards"
+# aquarium:end block external-access
+
+[[fact]]
+path = "src/app/entrypoints/web/protection.py"
+names = ["INLINE_STYLES", "CONTENT_SECURITY_POLICY", "DEV_SERVER_POLICY"]
+kind = "exception"
+reason = "security: the content security policy"
+adr = "docs/decisions/0004-exceptions-of-aquarium-core-to-database-first.md"
+
+[[fact]]
+path = "src/app/entrypoints/web/restore.py"
+names = ["DATABASES"]
+kind = "logic"
+reason = "the names of the two internal databases, which exist before any table"
+
+[[fact]]
+path = "src/app/entrypoints/web/settings.py"
+names = ["SECURITY_HEADERS"]
+kind = "exception"
+reason = "security: the security headers"
+adr = "docs/decisions/0004-exceptions-of-aquarium-core-to-database-first.md"
+
+[[fact]]
+path = "src/app/entrypoints/web/sign_in.py"
+names = ["_NOT_NEXT", "_DOTS", "_ENDED"]
+kind = "logic"
+reason = "the pages and path parts the check of `next` refuses, and the job states it branches on"
+
+[[fact]]
+path = "src/app/entrypoints/web/startup.py"
+names = ["_KEYED"]
+kind = "logic"
+reason = "what this process has already set up"
+
+[[fact]]
+path = "src/app/entrypoints/web/steward.py"
+names = ["_SAFE_RETRY", "PROBLEM_TYPES", "_HOP", "_INTERNAL"]
+kind = "logic"
+reason = "values of HTTP the Steward's code handles, and the types of its own errors, which the Vue app recognizes"
+
+[[fact]]
+path = "src/app/entrypoints/web/steward_state.py"
+names = ["ROLES"]
+kind = "logic"
+reason = "the Stewards the program starts, each by code of its own"
+
+[[fact]]
+path = "src/app/entrypoints/web/steward_state.py"
+names = ["waiting_seconds()", "read_counts()"]
+kind = "logic"
+reason = "messages between processes in the run folder (/run/aquarium, in memory): the complaint and the counts of a Steward, which opens no database"
+
+[[fact]]
+path = "src/app/entrypoints/web/steward_streams.py"
+names = ["_ASKING"]
+kind = "logic"
+reason = "the headers of HTTP that ask for a part"
+
+[[fact]]
+path = "src/app/entrypoints/web/stewarded.py"
+names = ["MARK"]
+kind = "logic"
+reason = "the header that marks an answer of the program for the Steward's code"
+
+[[fact]]
+path = "src/app/entrypoints/web/tasks.py"
+names = ["_STATUS"]
+kind = "logic"
+reason = "how a job state becomes a state of Django Tasks: members of two enums in code"
+
+[[fact]]
+path = "src/app/entrypoints/web/theme.py"
+names = ["SIDEBAR_COLORS"]
+kind = "logic"
+reason = "the names of the design tokens the stylesheet is built with"
+
+[[fact]]
+path = "src/app/entrypoints/web/theme.py"
+names = ["load_theme()"]
+kind = "logic"
+reason = "the definition file ui.json: the colors only developers set (UI-14)"
+
+[[fact]]
+path = "src/app/entrypoints/web/transfer.py"
+names = ["_TUS", "_STATUS", "_ANNOUNCE_METHODS", "_ONE_METHODS"]
+kind = "logic"
+reason = "the protocol tus and the HTTP status of each error class"
+
+[[fact]]
+path = "src/app/entrypoints/web/update_failed.py"
+names = ["_HEADERS"]
+kind = "logic"
+reason = "the headers of the page a failed update shows, when no database can be opened"
+
+# aquarium:begin block external-access
+[[fact]]
+path = "src/app/entrypoints/web/urls.py"
+names = ["_TOOLKIT"]
+kind = "logic"
+reason = "the addresses of the views of django-oauth-toolkit"
+# aquarium:end block external-access
+
+[[fact]]
+path = "src/app/entrypoints/web/urls.py"
+names = ["urlpatterns"]
+kind = "logic"
+reason = "the addresses of the views, as Django wants them"
+
+[[fact]]
+path = "src/app/entrypoints/web/wsgi.py"
+names = ["_REQUEST_KEYS"]
+kind = "logic"
+reason = "the keys PEP 3333 fixes"
+
+[[fact]]
+path = "src/app/kernel/paging.py"
+names = ["_KINDS"]
+kind = "logic"
+reason = "how the code of a page mark encodes a type"
+
+[[fact]]
+path = "src/app/kernel/requester.py"
+names = ["FIXED_ROLES"]
+kind = "logic"
+reason = "the roles the code branches on"
+
+# aquarium:begin block external-access
+[[fact]]
+path = "src/app/modules/accounts/adapters/accesses/models.py"
+names = ["KINDS"]
+kind = "logic"
+reason = "the kinds of an access the code branches on, mirrored in a CheckConstraint"
+# aquarium:end block external-access
+
+[[fact]]
+path = "src/app/modules/accounts/adapters/setting_preferences.py"
+names = ["_KEYS"]
+kind = "logic"
+reason = "which setting each field of the code reads"
+
+# aquarium:begin block external-access
+[[fact]]
+path = "src/app/modules/accounts/domain/access.py"
+names = ["CREATED_BY_COMMAND"]
+kind = "logic"
+reason = "the kinds of an access a command creates; the code branches on them"
+# aquarium:end block external-access
+
+[[fact]]
+path = "src/app/modules/backup/adapters/local_data.py"
+names = ["ALWAYS_EXCLUDED"]
+kind = "exception"
+reason = "what a backup never holds or replaces, needed while the databases are replaced"
+adr = "docs/decisions/0004-exceptions-of-aquarium-core-to-database-first.md"
+
+[[fact]]
+path = "src/app/modules/backup/adapters/tar_archives.py"
+names = ["_BROKEN"]
+kind = "logic"
+reason = "the exceptions a damaged archive raises"
+
+[[fact]]
+path = "src/app/modules/connections/adapters/models.py"
+names = ["STATES"]
+kind = "logic"
+reason = "the states of a delivery the code branches on, mirrored in a CheckConstraint"
+
+[[fact]]
+path = "src/app/modules/connections/adapters/waiting_events.py"
+names = ["_DETAILS"]
+kind = "logic"
+reason = "the log levels the event table keeps only for named events; the code branches on them"
+
+[[fact]]
+path = "src/app/modules/connections/adapters/waiting_events.py"
+names = ["_old_event()"]
+kind = "logic"
+reason = "moves the files of version 1.4.0 into the table `webhook_event`"
+
+[[fact]]
+path = "src/app/modules/connections/domain/connection.py"
+names = ["AUTH_KINDS", "NEED_KINDS", "DOCKER_ONLY", "_RESERVED_HEADERS"]
+kind = "logic"
+reason = "the kinds of a sign-in and of a need, each with code of its own, and the headers a call sets itself"
+
+[[fact]]
+path = "src/app/modules/connections/domain/webhook.py"
+names = ["DELIVERY_PLAN"]
+kind = "exception"
+reason = "the mechanics of deliveries"
+adr = "docs/decisions/0004-exceptions-of-aquarium-core-to-database-first.md"
+
+# aquarium:begin block example
+[[fact]]
+path = "src/app/modules/example/adapters/sha256sum.py"
+names = ["_HEX"]
+kind = "logic"
+reason = "the digits of a hexadecimal number"
+# aquarium:end block example
+
+# aquarium:begin block example
+[[fact]]
+path = "src/app/modules/example/domain/file_entry.py"
+names = ["_KEYS", "_KINDS"]
+kind = "logic"
+reason = "how each sort key sorts: a dispatch to code"
+# aquarium:end block example
+
+# aquarium:begin block example
+[[fact]]
+path = "src/app/modules/example/domain/pending_approval.py"
+names = ["ENDED"]
+kind = "logic"
+reason = "the states of a request the code branches on"
+# aquarium:end block example
+
+[[fact]]
+path = "src/app/modules/jobs/adapters/django_jobs.py"
+names = ["_STATUS", "_ENDED", "_NO_ERROR", "_NO_QUESTION", "_NO_APPROVAL", "_NOTHING_ASKED"]
+kind = "logic"
+reason = "how the states of the code are written in the table, and the empty columns of a job"
+
+[[fact]]
+path = "src/app/modules/jobs/application/use_cases/submit_job.py"
+names = ["_CONTINUE", "CONTINUING", "ON_A_JOB"]
+kind = "logic"
+reason = "the commands that continue a job; the use case branches on them"
+
+[[fact]]
+path = "src/app/modules/jobs/domain/job.py"
+names = ["RETRY_PAUSES"]
+kind = "exception"
+reason = "the mechanics of retries"
+adr = "docs/decisions/0004-exceptions-of-aquarium-core-to-database-first.md"
+
+[[fact]]
+path = "src/app/modules/jobs/domain/job.py"
+names = ["SHOWN_STATES", "_SEVERITY"]
+kind = "logic"
+reason = "the states of a job, and the order in which the code picks its exit code"
+
+[[fact]]
+path = "src/app/modules/schedules/application/clock.py"
+names = ["_ENDED", "_FAILED"]
+kind = "logic"
+reason = "the ends of a job the clock branches on"
+
+[[fact]]
+path = "src/app/modules/schedules/domain/schedule.py"
+names = ["_AUDITED"]
+kind = "logic"
+reason = "how the audit reads each field of a schedule: a dispatch to code"
+
+[[fact]]
+path = "src/app/modules/system/adapters/django_activity.py"
+names = ["_FIELDS"]
+kind = "logic"
+reason = "the columns the adapter reads into its class"
+
+[[fact]]
+path = "src/app/modules/system/adapters/django_settings.py"
+names = ["_SOURCE"]
+kind = "logic"
+reason = "how the column `scope` becomes a member of an enum in code"
+
+[[fact]]
+path = "src/app/modules/system/domain/events.py"
+names = ["_LEVELS", "_UNITS"]
+kind = "logic"
+reason = "the levels of the log and the units the code of a time span reads"
+
+[[fact]]
+path = "src/app/modules/system/domain/settings_document.py"
+names = ["_SECTIONS", "_HEAD"]
+kind = "logic"
+reason = "the fields of the format of a settings file, which this module writes and reads"
+
+[[fact]]
+path = "src/app/modules/transfer/adapters/config_exports.py"
+names = ["_SUFFIXES"]
+kind = "logic"
+reason = "the formats the export writes, each with code of its own"
+
+[[fact]]
+path = "src/app/modules/transfer/adapters/config_uploads.py"
+names = ["_SUFFIXES"]
+kind = "logic"
+reason = "the endings the adapter gives the files of an upload"
+
+[[fact]]
+path = "src/app/modules/transfer/adapters/config_uploads.py"
+names = ["ConfigUploads._old_record()"]
+kind = "logic"
+reason = "moves the records of version 1.4.0 into the table `upload`"
+
+[[fact]]
+path = "src/app/modules/transfer/domain/exports.py"
+names = ["_FORMULA"]
+kind = "logic"
+reason = "the signs that begin a formula in a spreadsheet; the code defuses them"
+
+[[fact]]
+path = "src/app/platform/cache_backend.py"
+names = ["_BUSY", "_PAUSES"]
+kind = "logic"
+reason = "result codes of SQLite, and the technical constants of a wait"
+
+[[fact]]
+path = "src/app/platform/cache_blade.py"
+names = ["_STORES"]
+kind = "logic"
+reason = "the store of the process itself"
+
+[[fact]]
+path = "src/app/platform/cache_shards.py"
+names = ["_SETTINGS", "_COUNT_SETTINGS", "_PRAGMAS", "_INHERITED"]
+kind = "logic"
+reason = "the settings of diskcache, and the connections a forked process inherited"
+
+[[fact]]
+path = "src/app/platform/cache_store.py"
+names = ["_EMPTIED"]
+kind = "logic"
+reason = "what this process has emptied"
+
+[[fact]]
+path = "src/app/platform/capacity.py"
+names = ["_V1_CPU_FOLDERS"]
+kind = "logic"
+reason = "the names the kernel gives the folders of cgroup v1"
+
+[[fact]]
+path = "src/app/platform/config.py"
+names = ["_META_KEYS"]
+kind = "logic"
+reason = "the key of the format of app_config.yaml"
+
+[[fact]]
+path = "src/app/platform/config.py"
+names = ["load_app_config()"]
+kind = "logic"
+reason = "the definition file app_config.yaml: the values only developers set (FMT-05), read before a database is open"
+
+[[fact]]
+path = "src/app/platform/constraints.py"
+names = ["WAYS", "LEVELS", "COMMAND_LEVELS"]
+kind = "logic"
+reason = "the values the code branches on, written into the CheckConstraints"
+
+[[fact]]
+path = "src/app/platform/data_volume.py"
+names = ["_IGNORED"]
+kind = "logic"
+reason = "the folder ext file systems create, ignored before a database is open"
+
+[[fact]]
+path = "src/app/platform/database.py"
+names = ["_OF_THE_RECORD"]
+kind = "logic"
+reason = "result codes of SQLite"
+
+[[fact]]
+path = "src/app/platform/database_owner.py"
+names = ["_held"]
+kind = "logic"
+reason = "the locks this process holds"
+
+[[fact]]
+path = "src/app/platform/django_setup.py"
+names = ["_CONTRIB"]
+kind = "logic"
+reason = "Django's own apps, whose migrations are looked at before a database is open"
+
+[[fact]]
+path = "src/app/platform/document_record.py"
+names = ["KINDS"]
+kind = "logic"
+reason = "the two kinds of a change to a document, each with code of its own"
+
+[[fact]]
+path = "src/app/platform/documents.py"
+names = ["_RANKS", "_NOT_READ", "_counts"]
+kind = "logic"
+reason = "how the code compares types, and the state of the process"
+
+[[fact]]
+path = "src/app/platform/event_table.py"
+names = ["KEPT_EVENTS", "LEFT_OUT_EVENTS"]
+kind = "exception"
+reason = "security: the events the event table keeps, and the one it never keeps"
+adr = "docs/decisions/0004-exceptions-of-aquarium-core-to-database-first.md"
+
+[[fact]]
+path = "src/app/platform/event_table.py"
+names = ["_ERRORS", "_STANDARD_LEVELS"]
+kind = "logic"
+reason = "the levels of the log and of Python's logging"
+
+[[fact]]
+path = "src/app/platform/event_table.py"
+names = ["_taken()"]
+kind = "logic"
+reason = "messages between processes in the run folder (/run/aquarium, in memory): the spools of the processes that open no database, on their way into the event table"
+
+[[fact]]
+path = "src/app/platform/gateways/file_gateway/area.py"
+names = ["_PASSING"]
+kind = "logic"
+reason = "the error numbers of the kernel after which another try helps"
+
+# aquarium:begin block external-db
+[[fact]]
+path = "src/app/platform/gateways/relational_gateway/backup.py"
+names = ["ExternalBackup._set_counters()"]
+kind = "logic"
+reason = "a file within a backup, written by the same class; read while the external database is replaced"
+# aquarium:end block external-db
+
+# aquarium:begin block external-db
+[[fact]]
+path = "src/app/platform/gateways/relational_gateway/dialects.py"
+names = ["COLLATIONS", "DATABASES"]
+kind = "logic"
+reason = "the drivers of the supported databases, each with code of its own"
+# aquarium:end block external-db
+
+# aquarium:begin block external-db
+[[fact]]
+path = "src/app/platform/gateways/relational_gateway/dialects.py"
+names = ["_PASSING_CLASSES", "_PASSING_STATES", "_PASSING_MYSQL", "_CHANGING_MYSQL", "_PASSING_SQLITE"]
+kind = "logic"
+reason = "the error numbers of the databases after which the code tries again"
+# aquarium:end block external-db
+
+# aquarium:begin block external-db
+[[fact]]
+path = "src/app/platform/gateways/relational_gateway/model.py"
+names = ["NAMING_CONVENTION"]
+kind = "logic"
+reason = "a setting of SQLAlchemy"
+# aquarium:end block external-db
+
+# aquarium:begin block external-db
+[[fact]]
+path = "src/app/platform/gateways/relational_gateway/portable.py"
+names = ["_WRITERS", "_READERS"]
+kind = "logic"
+reason = "how each type of a column is written and read: a dispatch to code"
+# aquarium:end block external-db
+
+# aquarium:begin block external-db
+[[fact]]
+path = "src/app/platform/gateways/relational_gateway/replacing.py"
+names = ["_FIXED_SETTINGS", "_RELATION_KINDS", "_ROUTINE_KINDS", "_OTHERS"]
+kind = "logic"
+reason = "the statements and catalog letters of PostgreSQL, MariaDB and MySQL this code is written for"
+# aquarium:end block external-db
+
+[[fact]]
+path = "src/app/platform/host.py"
+names = ["KERNEL"]
+kind = "logic"
+reason = "the oldest kernel the program runs on, checked before a database is open"
+
+[[fact]]
+path = "src/app/platform/i18n.py"
+names = ["load_texts()"]
+kind = "logic"
+reason = "the texts in Git, the source the start mirrors into the table `text`"
+
+[[fact]]
+path = "src/app/platform/log.py"
+names = ["_SENSITIVE"]
+kind = "exception"
+reason = "security: the field names whose values the log masks"
+adr = "docs/decisions/0004-exceptions-of-aquarium-core-to-database-first.md"
+
+[[fact]]
+path = "src/app/platform/log.py"
+names = ["_RECORD_ATTRIBUTES", "_FILE_HANDLERS", "_REQUIRED", "_ESCAPES"]
+kind = "logic"
+reason = "the attributes of Python's logging, and the parts of logging.yaml the code fills in"
+
+[[fact]]
+path = "src/app/platform/memory_regulator.py"
+names = ["ORDER", "HALO", "KINDS"]
+kind = "logic"
+reason = "the caches the regulator sizes, each with code of its own, and their technical constants"
+
+[[fact]]
+path = "src/app/platform/memory_share.py"
+names = ["read_report()"]
+kind = "logic"
+reason = "messages between processes in the run folder (/run/aquarium, in memory): what the caches of a process hold"
+
+[[fact]]
+path = "src/app/platform/multiwriter.py"
+names = ["_SIDECAR_SUFFIXES", "_loaded", "_forbidden"]
+kind = "logic"
+reason = "the endings sqlite-multiwriter gives its files, and the state of the process"
+
+[[fact]]
+path = "src/app/platform/multiwriter.py"
+names = ["tested_pair()"]
+kind = "logic"
+reason = "the build file targets.toml: the tested versions of SQLite and multiwriter, checked before a database is open"
+
+[[fact]]
+path = "src/app/platform/outgoing.py"
+names = ["AUTH_KINDS", "_SAFE", "_FOLLOWED", "_AGAIN", "_HIDDEN", "_TIMEOUT_REASONS"]
+kind = "logic"
+reason = "the kinds of a sign-in, each with code of its own, and the values of HTTP a call branches on"
+
+[[fact]]
+path = "src/app/platform/reference/__init__.py"
+names = ["ROUTERS"]
+kind = "logic"
+reason = "the database router, as Django wants it"
+
+[[fact]]
+path = "src/app/platform/reference/__init__.py"
+names = ["_load_seeds()"]
+kind = "logic"
+reason = "the seeds in Git, the source the reference database is built from (DAT-09)"
+
+[[fact]]
+path = "src/app/platform/restore_handover.py"
+names = ["read()"]
+kind = "logic"
+reason = "messages between processes in the run folder (/run/aquarium, in memory): the handover of a restore, while the databases are replaced"
+
+[[fact]]
+path = "src/app/platform/routers.py"
+names = ["_ROUTED"]
+kind = "logic"
+reason = "what this process has worked out about a model"
+
+[[fact]]
+path = "src/app/platform/scratch.py"
+names = ["_vfs_names"]
+kind = "logic"
+reason = "the names this process has registered"
+
+[[fact]]
+path = "src/app/platform/scribe.py"
+names = ["read_scribe_counts()"]
+kind = "logic"
+reason = "messages between processes in the run folder (/run/aquarium, in memory): the counts of the Scribe, which opens no database"
+
+[[fact]]
+path = "src/app/platform/serve_state.py"
+names = ["STEWARDS", "_INTEGERS", "_OPTIONAL_INTEGERS"]
+kind = "logic"
+reason = "the Stewards, and the types of the fields of a class in this module"
+
+[[fact]]
+path = "src/app/platform/serve_state.py"
+names = ["read_state()"]
+kind = "logic"
+reason = "messages between processes in the run folder (/run/aquarium, in memory): the state of `serve`, which a health check reads without a database"
+
+[[fact]]
+path = "src/app/platform/settings_definition.py"
+names = ["_BOOLEANS", "_REQUIRED", "_FLAGS", "_WIDGETS", "_ALL_WIDGETS", "_LANGUAGES", "_ESCAPES", "_CLASS_PAIRS"]
+kind = "logic"
+reason = "the format of settings.xml, which this module reads and checks"
+
+[[fact]]
+path = "src/app/platform/sizes.py"
+names = ["_UNITS"]
+kind = "logic"
+reason = "the units the code of a size divides by"
+
+[[fact]]
+path = "src/app/platform/sqlite_backend/base.py"
+names = ["EVERY", "READING", "WRITING", "_OPENED", "_RELEASED"]
+kind = "logic"
+reason = "the PRAGMAs that open a connection, and the state of the process"
+
+[[fact]]
+path = "src/app/platform/system.py"
+names = ["read_program_info()", "_standards()", "base_image()"]
+kind = "logic"
+reason = "the build files pyproject.toml and targets.toml: what the image was built from, also shown without a database"
+
+[[fact]]
+path = "src/app/platform/tools.py"
+names = ["_ENVIRONMENT"]
+kind = "logic"
+reason = "the variables a tool is given; the code passes no other"
+
+[[fact]]
+path = "src/app/platform/versions.py"
+names = ["KINDS", "_JUMP"]
+kind = "logic"
+reason = "the counters of the code, and a technical constant"
+
+[[fact]]
+path = "src/app/platform/volumes.py"
+names = ["NETWORK", "LOCAL_FUSE"]
+kind = "exception"
+reason = "the file systems checked before a database is open"
+adr = "docs/decisions/0004-exceptions-of-aquarium-core-to-database-first.md"
+
+[[fact]]
+path = "src/app/platform/watched.py"
+names = ["read_registration()"]
+kind = "logic"
+reason = "messages between processes in the run folder (/run/aquarium, in memory): what each process registers for the Watcher, which opens no database"
+
+[[fact]]
+path = "src/app/platform/watcher_state.py"
+names = ["EXCUSED"]
+kind = "logic"
+reason = "the ends of a process the code branches on"
+
+[[fact]]
+path = "src/app/platform/watcher_state.py"
+names = ["read_watcher_state()"]
+kind = "logic"
+reason = "messages between processes in the run folder (/run/aquarium, in memory): the state of the Watcher, which opens no database"
+
+[[fact]]
+path = "src/app/stewards.py"
+names = ["log_to_spool()"]
+kind = "logic"
+reason = "the definition file logging.yaml, read by a process that opens no database"
+
+[[fact]]
+path = "src/app/wiring.py"
+names = ["WIRINGS", "SETTINGS", "DJANGO_APPS"]
+kind = "logic"
+reason = "the wiring: which modules, settings classes and Django apps the program is built from"
+
+# aquarium:begin block external-db
+[[fact]]
+path = "src/app/wiring.py"
+names = ["EXTERNAL_MODELS"]
+kind = "logic"
+reason = "the wiring: which modules have tables in the external database"
+# aquarium:end block external-db

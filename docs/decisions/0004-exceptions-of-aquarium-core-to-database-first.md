@@ -4,7 +4,7 @@ Status: accepted · Decided by: owner · Related: DAT-15, CLI-04, CLI-10, LOG-06
 
 ## Context
 
-[ADR 0003](0003-database-first.md) makes database first the ground rule and allows exceptions with a reason. The code
+[ADR 0003](0003-database-first.md) makes database first the ground rule and allows technical exceptions. The code
 of Aquarium Core is not rebuilt for the rule; instead, the places where it keeps facts in code are recorded here, each
 with its reason. A program built with Aquarium does not copy them: they are reasons of Aquarium Core, not patterns for
 the program's own modules.
@@ -25,7 +25,10 @@ These are the exceptions:
 
 Not exceptions, because DAT-15 counts them as logic: the states of a job and of the example's approval requests
 (the states the code branches on), the names of the design tokens the stylesheet is built with, the drivers of the
-supported external databases, and the settings of the frameworks.
+supported external databases, and the settings of the frameworks. Nor are the places DAT-15 intends for reading a file:
+the definition files needed before a database is open, the sources in Git that are loaded into a database, and the
+messages between running processes in the run folder. `config/build/facts_in_code.toml` names every one of them, and
+every exception of this record that the test can find.
 
 ## Why
 
@@ -39,6 +42,6 @@ contract with the outside, a rule of the rule set itself, or a protection that m
 
 ## Consequences
 
-A new place where Aquarium Core keeps facts in code needs its row here, with its reason, in the same pull request. A
-row that loses its reason, for example because the catalog no longer needs its handlers in code, is removed by moving
+Aquarium Core gets no new exceptions: a new fact goes into a database. A row here only follows when the code it names
+moves, and `config/build/facts_in_code.toml` follows with it. A row that loses its reason, for example because the catalog no longer needs its handlers in code, is removed by moving
 the facts into the database.

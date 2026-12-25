@@ -60,8 +60,11 @@ with it.
 What is reviewed with the code, such as the shipped reference data, the texts and the command catalog, keeps its source
 in Git and is loaded into the database at the start, so that review and history stay where they belong.
 
-The rule holds in principle, and it allows exceptions: an exception needs a reason, and it is recorded. In a program
-built with Aquarium that record is a deviation with its ADR. Aquarium Core has a few exceptions of its own, each
+There are two exceptions and no third: a technical one, where the database cannot work or is measured to be out of
+proportion, and the user's own instruction for one thing in a module of their own. Accounts, rights, settings, jobs,
+events and whatever several processes write stay in the databases in any case. Each exception is recorded with its ADR,
+and an independent review confirms a technical one. A test finds the lists and the file readers in the code, and
+[`facts_in_code.toml`](../config/build/facts_in_code.toml) says of each why it is there. Aquarium Core has a few exceptions of its own, each
 with its reason, in [ADR 0004](decisions/0004-exceptions-of-aquarium-core-to-database-first.md).
 
 ## Packages before custom code

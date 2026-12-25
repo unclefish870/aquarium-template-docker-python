@@ -236,6 +236,7 @@ one without its cause (`raise … from error`).
 | The value is … | It lives |
 | --- | --- |
 | a list, mapping or table of facts (codes, units, media types, categories, a translation table, allowed transitions), however small | rows in the database, read through the module's store (PRI-14, DAT-15); never a constant |
+| a collection that is logic (the states a use case branches on, a dispatch from a kind to a function) | a constant at the top of its module, with its entry in `config/build/facts_in_code.toml` (DAT-15) |
 | a limit or format of a domain value (`NAME_MOST = 64`) | a public constant in that domain module |
 | used only inside one module (`_PIECE = 1 << 20`) | a private constant at the top of that module |
 | one of a fixed set of states or kinds | a `StrEnum` in the domain |

@@ -52,7 +52,7 @@ files = [
     "scripts/convert", "scripts/convert.py", "scripts/current_state.py",
     "scripts/fetch_toolchain.py", "scripts/toolchain.py", "scripts/update_toolchain", "scripts/mirror_images",
     "scripts/python_audit.py", "scripts/python_mutation.py", "src/app/platform/multiwriter.py", "tests/unit/platform/test_multiwriter.py",
-    "scripts/generate_docs.py", "scripts/data_map.py", "scripts/migrations.py", "src/app/__init__.py", "src/app/__main__.py", "src/app/bootstrap.py", "src/app/project_parts.py",
+    "scripts/generate_docs.py", "scripts/data_map.py", "scripts/facts_in_code.py", "scripts/migrations.py", "src/app/__init__.py", "src/app/__main__.py", "src/app/bootstrap.py", "src/app/project_parts.py",
     "src/app/kernel/**", "src/app/platform/__init__.py", "src/app/platform/config.py", "src/app/platform/files.py",
     "src/app/platform/i18n.py", "src/app/platform/locks.py", "src/app/platform/log.py", "src/app/platform/sealed.py",
     "src/app/platform/secrets.py",

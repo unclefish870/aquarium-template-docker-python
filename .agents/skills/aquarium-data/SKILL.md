@@ -14,9 +14,9 @@ Two things decide almost everything an agent does with data in an Aquarium progr
 1. **The border.** Program data lives inside, on `/config`, in the internal databases; working data lives outside,
    on `/data`, in external paths or in an external database. Every piece of data is on exactly one side, and the side
    is decided before the first line of code (DAT-01).
-2. **The database first.** Every piece of information the code needs at runtime lives in the internal databases while
-   the program runs: in a table of SQLite or a document of TinyDB, never as a list, a mapping or a file of its own in
-   the code (DAT-15). The code asks the database.
+2. **The database first.** Everything the program keeps for itself or needs to know at runtime lives in the internal
+   databases: in a table of SQLite or a document of TinyDB, never as a list, a mapping or a file of its own in the code
+   (DAT-15). The code asks the database. The agent does this on its own: no question to the user, no announcement.
 
 This skill belongs to the Aquarium skill pack. `aquarium-main` comes first: precedence, the binding rules summary and
 the map of all skills are there. The command, the use case and the job that use the data are in `aquarium-backend`;
@@ -73,9 +73,22 @@ value without changing any line of logic, it is data. A table of facts (`{"jpg":
 countries, units, tax rates, default categories, message texts, descriptions of tools) is never a `dict`, `tuple` or
 `Enum` in a `.py` file, never a JSON or CSV file a module reads itself, and never a constant "for now".
 
-**Exceptions** to database first need a reason the database cannot meet and are recorded as a deviation with its ADR
-(PRI-06, DAT-15); "only a few entries" is no reason. The exceptions Aquarium Core keeps itself, such as the command
-catalog in code, are not a pattern and are not changed in the program.
+**Always in the databases,** whatever anyone says: Aquarium Core and its blocks; accounts, rights, sessions, settings,
+schedules, jobs, events, audit; what a module records about its own work; whatever more than one process writes or
+another module reads.
+
+**Two exceptions, and no third** (DAT-15). *Technical:* it cannot work (needed before a database is open, while one is
+replaced or in a process that opens none; other software demands its own file; a security value that must never change
+at runtime), or it is measured to be out of proportion, with all four proofs. *The user's own instruction:* unprompted
+and clear, for one named thing in a module of their own; never offer it, say once what is lost, then follow. "Save this
+as a file" mostly means an export or working data, which is no exception. Either one needs its ADR, its row under
+"Deviations from the standard" and its entry in the register. "Only a few entries" is no reason, and Aquarium Core's own
+exceptions are not a pattern and are not changed in the program.
+
+**The register** `config/build/facts_in_code.toml` names every collection at module level in `src/app` and every
+function that reads a JSON, YAML, CSV or TOML file, with its kind and its reason; `tests/structure/test_facts_in_code.py`
+is red for a find without an entry. When it is red, move the facts into the database first; an entry `logic` is right
+only when its reason names the code that depends on it. Cases: [guide-placement.md](references/guide-placement.md) §5.
 
 ## 3. Where things are
 
@@ -90,6 +103,7 @@ catalog in code, are not a pattern and are not changed in the program.
 | `platform/gateways/file_gateway/` | the only way to `/data` and the external paths | nothing; a module gets a `FileArea` through its port |
 | `platform/gateways/relational_gateway/` | the only engine, sessions, Alembic revisions in `migrations/versions/` | the revisions (`scripts/external_migration.py`) |
 | `config/build/data_map.toml` | every place the program keeps something | the entry of every new place, first |
+| `config/build/facts_in_code.toml` | why each collection and each reading place in the code is there (DAT-15) | an entry only for logic or a recorded exception; facts go into a table |
 | `config/backend/app_config.yaml` | `data.folders`, `external_paths`, `external_db.*` | a folder of `/data`, an external path |
 | `wiring.py` | `DJANGO_APPS`, `EXTERNAL_MODELS`, the stores wired to the use cases, `parts.account_cleanups`, `parts.restore_checks` | the app, the store, the cleanup, the check after a restore |
 | `tests/support/project_stores.py` | `PROJECT_STORES` (bounded and cleaned) and `PROJECT_FIXED` (bounded by design), which `tests/structure/test_internal_stores.py` adds to Aquarium Core's | every new table |
@@ -216,7 +230,7 @@ All in the dev container through `scripts/dev`:
 | DAT-12 | Every operation that changes user data gets the safeguard the user chose |
 | DAT-13 | Working data in a database lives in an external one, through SQLAlchemy and Alembic |
 | DAT-14 | SQLite used to the full: settings, constraints, warm connections, short transactions |
-| DAT-15 | Every piece of information the code needs at runtime lives in the internal databases |
+| DAT-15 | Everything the program keeps for itself or needs to know lives in the internal databases; two exceptions, a test and a register; no question to the user |
 | DAT-17 | Nothing internal grows without bound; working data only as the user decided |
 | DAT-18 | Aquarium Halo: one cache per kind of data, never the only copy |
 | FMT-01–FMT-14 | Formats by owner, settings in XML with values in the database, CSV, loading checked, banned parsers, packages |
@@ -232,6 +246,8 @@ ARC-09, ARC-14 (in `aquarium-architecture`); QUA-09, QUA-13 (in `aquarium-testin
 | Habit from elsewhere | Here |
 | --- | --- |
 | a `dict` or list of facts at module level, a `choices` list as the only source, a JSON file next to the module | a reference table from a seed, or a program table users keep (DAT-15) |
+| "Should I keep this in a table or in the code?" | no question and no announcement: the database (DAT-15) |
+| an entry in `facts_in_code.toml` to turn the test green | move the facts; an entry only for logic, with the code that depends on it (DAT-15) |
 | everything in one database, or the user's records in `program.sqlite` | program data inside, working data outside (DAT-01); working data in a database → the external one (DAT-13) |
 | `ForeignKey(User)`, `settings.AUTH_USER_MODEL` in a module | the account's name with an index, and an `AccountCleanup` (DAT-03) |
 | `transaction.atomic()`, `@transaction.atomic`, `select_for_update()` | `retrying(PROGRAM)` / `retried()`; the whole block runs again (DAT-11) |

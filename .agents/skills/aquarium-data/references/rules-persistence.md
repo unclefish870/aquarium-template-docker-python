@@ -614,27 +614,60 @@ transaction in the middle and makes its commit fail.
 
 ## DAT-15 Database first for the program's own information
 
-**Rule.** Every piece of information the code needs at runtime (lookup tables, mappings, states, setting values, texts
-and the like) lives in the internal databases while the program runs, not as constants, lists or scattered files in the
-code; the code keeps only its logic.
-What is shipped with the code and reviewed (the catalog, texts, reference data) stays as files in Git, the source;
-migrations or the start load it into the database, and the code reads it from there. SQLite holds relational and
-concurrently written information, TinyDB document-like, mostly read information (DAT-07). Configuration files stay
-files in their formats (JSON, YAML, XML, TOML for the build) and stay the source users and agents edit; their values
-may also be loaded into the database at start. Working data is never part of this (DAT-01).
+**Rule.** Everything the program keeps for itself or needs to know at runtime lives in its internal databases:
+relational information in SQL, everything that does not fit a table well in the program's documents. This is the core
+principle of Aquarium and holds for every program and every module. The agent applies it on its own: it never asks the
+user where internal information is kept and never announces it; when the user asks, it answers openly.
 
 **What stays code** is logic only: a limit the domain checks and the table's `CheckConstraint` repeats, the states the
 code branches on (a `StrEnum`, mirrored by a `CheckConstraint`), a protocol value, a technical constant of the
 platform. A list, mapping, set or table of facts is never a `dict`, `list`, `tuple`, `set` or `Enum` in a `.py` file,
 never a JSON, YAML or CSV file a module reads itself, and never a constant "for now"; the same holds for small ones.
 
-**Exceptions.** Database first is the ground rule of every Aquarium program, and it holds in principle. An exception is
-allowed only with a reason that the database cannot meet (information that must exist before the database does, a
-contract with the outside, a value that must never change without review), and only recorded as a deviation (PRI-06): an
-ADR with the rule ID, the reason and the consequences, listed in `AGENTS.md`. "It is only a few entries" or "it is
-quicker" is never a reason. Aquarium Core keeps a few such exceptions of its own with their reasons (the command catalog
-in `src/app/catalog/commands.py`, the verbs of the CLI, the log events and exit codes, security values, the moves of the
-jobs, ADR 0004); they are not a pattern for the program's modules, and they are not changed in the program.
+**Exceptions.** There are two ways, and no third.
+
+*1. A technical exception*, for one of these reasons only:
+
+- it cannot work: the information is needed before a database is open, while one is replaced, or in a process that opens
+  none by design; other software demands a file of its own format (the values stay in the database and the file is made
+  from them); or a security value must never change at runtime;
+- it is out of proportion, shown by all four: the solution with the database is built, with the right store, index and
+  cache; measured, it misses a requirement of the plan or the rules; the other solution meets it and is at least twice
+  as fast or needs at most half the memory; and no other internal store solves it.
+
+Few entries, facts that never change, less work, one more migration or test, a single user of the facts, "for now" or
+the example of Aquarium Core are never reasons.
+
+*2. The user's own instruction*, given unprompted and clearly for one named thing in a module of their own. The agent
+never offers it, hints at it or asks for it. It says once, in plain words, what is lost, then follows. The instruction
+covers that one thing, nothing after it. "Save this as a file" is mostly none: it means working data or an export.
+
+**Always in the databases,** whatever the instruction: Aquarium Core and its blocks; accounts, rights, sessions,
+settings, schedules, jobs, events and the audit; what a module records about its own work while it runs; and whatever
+more than one process writes or another module reads. Secrets are not touched by any of this: they stay Docker secrets
+or encrypted (SEC-05).
+
+Both ways are kept as small as possible and recorded: an ADR with the reason (and the measurements), a row under
+"Deviations from the standard" (PRI-06) and an entry in `config/build/facts_in_code.toml`. The independent review
+confirms a technical exception; every update and every milestone's end checks whether its reason still holds. Aquarium
+Core's own exceptions (ADR 0004: the command catalog, the verbs of the CLI, the log events and exit codes, security
+values, the mechanics of the jobs) are no pattern for a module, and they are not changed in the program.
+
+**The register.** A structural test finds every collection with content at module level in `src/app` and every function
+there that reads a file as JSON, YAML, CSV or TOML, and compares them with `config/build/facts_in_code.toml`: a find
+without an entry and an entry without a find are both red. An entry names the file, the finds, the kind and the reason:
+
+| Kind | Means |
+| --- | --- |
+| `logic` | no fact but logic as below, or a reading place the table below intends; the reason says which code depends on it, and the review checks that sentence |
+| `exception` | a technical exception, with its ADR |
+| `user` | the user's own instruction, with its ADR |
+| `pending` | found by an update in a project older than the test, still to be moved |
+
+What the test finds in the project's own modules when an update brings it is entered as `pending`
+(`scripts/facts_in_code.py pending`), and the agent proposes a milestone that moves it; anything new is red at once, and
+`pending` is never the answer to it. A deviation recorded before stays valid and is checked against this definition at
+the next milestone. What the test cannot see, facts in a class, an `Enum` or a function, the review looks for.
 
 **State machines.** Which transitions are allowed is data: a table of transitions (`from_state`, `to_state`, the
 command or event that moves it) in the reference database when the program ships it, in `program.sqlite` when users
@@ -651,6 +684,9 @@ Where each kind of data goes:
 | shipped lookup data that never changes while the program runs | the reference database, built from the seeds (DAT-09) | Django's ORM, read only |
 | what a process reads often and can make again | Halo 1, the blade cache, in each process; Halo 2, the rack cache, for what all processes share, such as the sessions and the counts of calls | Aquarium Halo (DAT-18) |
 | keys, configuration files and the program's other files | `/config`, at the place the data map names (DAT-01) | `ConfigFiles` |
+| what is reviewed in Git: the catalog, the texts, the seeds | a file in Git is the source; the start or a migration loads it into the database, and the code reads it there | `platform/shipped.py`, DAT-09 |
+| values only developers set, needed before a database is open: `app_config.yaml`, `logging.yaml`, `ui.json`, the build files | definition files in their formats (FMT-01) | read once at the start |
+| messages between running processes, such as the state the Watcher and the Stewards write | the run folder `/run/aquarium` in memory, gone with the container | the code of those processes (CTR-15) |
 | working data: what the user enters, uploads or loads, and what the program produces | `/data`, an external path, or the external database | the gateways (DAT-01, DAT-13) |
 
 
@@ -662,8 +698,12 @@ changed without a release, and every process sees the same.
 next to the states": the rules of a process change more often than its states, and a table can be shown, exported and
 checked by people who do not read code. "The database as the only source": changes would bypass review and Git
 history; shipped data keeps its seeds in Git (DAT-09). "No exceptions at all": some information must exist
-before any database does, and some must never change without a review; a rule without a recorded way out is broken
-quietly instead of openly.
+before any database does, and some must never change at runtime; a rule without a recorded way out is broken quietly
+instead of openly. "An exception with any good reason": an agent finds a good reason for every list; two ways with
+fixed conditions leave nothing to argue about. "Ask the user where to keep it": it is no matter of the user's taste,
+and the question hands them a decision they cannot judge.
+
+**Applies when.** Designing, building and reviewing any module, and at every update and milestone end.
 
 ---
 

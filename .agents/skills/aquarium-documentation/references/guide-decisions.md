@@ -9,7 +9,7 @@ Current state and project rules. The binding rules are DOC-02, DOC-11, DOC-12, D
 
 Every decision goes into `records/decisions.md` at once. An ADR in `docs/adr/` comes on top, when:
 
-- **a rule says so:** a deviation from a rule (PRI-06), a tool beyond the package (STK-06), a deviation under the
+- **a rule says so:** a deviation from a rule (PRI-06), both ways out of database first (DAT-15, the pattern in §2), a tool beyond the package (STK-06), a deviation under the
   deviation authority (AUT-07), a playground result (PLN-20), no reverse proxy or HTTPS beyond this machine (SEC-07),
   threads or processes and asyncio (DAT-11), the safeguard of a tool that changes data (DAT-12), a file from a source
   that is not dependable (REL-03), a copyleft license kept in a conversion (CNV-08);
@@ -77,6 +77,20 @@ Exports and the interface convert to decimals for display; the API documents amo
 - **Short:** a decision that needs three pages is two decisions, or the context belongs in `docs/architecture.md`.
 - **The extra sections only where they apply:** "Addition beyond the package" for STK-06, "Deviation record" for
   AUT-07; remove the other template comments.
+
+**An exception to database first** (DAT-15) names the rule under "Related" and holds, by its way:
+
+| Section | A technical exception | The user's own instruction |
+| --- | --- | --- |
+| Status line | `Decided by: agent`, "confirmed by the independent review of <date>" | `Decided by: user` |
+| Context | what the information is, and which of the reasons of DAT-15 applies | the user's words, quoted, and that nobody had asked for them |
+| Rule | the one thing that lies outside the databases, its place, and how small it is kept | the same; "nothing after it" |
+| Why | it cannot work: what is not open yet, or whose format it is. Out of proportion: the four proofs, with the requirement, both measurements and how to repeat them | what the user wants from it, and what the agent said is lost |
+| Rejected alternatives | every internal store tried: a table, a document, the reference database, Halo | the solution in the database |
+| Consequences | what would end the exception; checked at every update and milestone end | the same |
+
+Beside it go a row under "Deviations from the standard" in `AGENTS.md` and the entry of kind `exception` or `user` in
+`config/build/facts_in_code.toml` with the path of the ADR.
 
 **When it changes:** an accepted ADR's decision is never edited. A new ADR states the new rule and says which one it
 supersedes; the old one keeps its text and gets `Status: superseded by ADR 0012`. Typos and broken links may be fixed

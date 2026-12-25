@@ -98,6 +98,7 @@ Outside the module:
 | `src/app/catalog/commands.py` | the commands (`aquarium-backend`) |
 | `config/frontend/i18n/<lang>.json` | the texts of its commands and errors, in every UI language |
 | `config/build/data_map.toml` | only a place the module adds on `/config` (`program/<module>/`), on `/data` or in the external database; its tables of `program.sqlite` get their bound in `PROJECT_STORES` or `PROJECT_FIXED` of `tests/support/project_stores.py` instead (DAT-17) |
+| `config/build/facts_in_code.toml` | only for a collection at module level that is logic, with the code that depends on it; facts are rows (DAT-15) |
 | `docs/architecture.md` | its rows in "Modules" and "Ports and adapters" |
 
 The import-linter contracts for the layers use wildcards (`app.modules.*.domain`) and bind the new module from its

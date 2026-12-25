@@ -23,6 +23,11 @@ tests check that the program keeps nothing anywhere else, that `data.folders` an
 a backup leaves out exactly what it says. A new place is added there first. A module keeps files on `/config` only in
 its own folder `program/<module>/`, with its own entry.
 
+What the program needs to know lives in its databases, not in its code. `config/build/facts_in_code.toml` names every
+collection at module level in `src/app` and every function that reads a JSON, YAML, CSV or TOML file, each with the
+reason why it is there: logic, or an exception with its decision record. A structural test fails for a new one without
+an entry, and for an entry whose code is gone.
+
 <!-- aquarium:begin block external-db -->
 ## The external database
 

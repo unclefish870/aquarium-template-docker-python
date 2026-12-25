@@ -134,7 +134,9 @@ The hierarchy and who translates what: `aquarium-architecture` guide-design §5.
 - **Facts are data, not constants** (PRI-14, DAT-15): a list, mapping, set or table of facts (codes, units, media
   types, categories, texts, translation tables of an adapter, the allowed transitions of a state machine) is rows in
   the database, never a `dict`, `list`, `tuple`, `set` or `Enum` in a `.py` file, however small. A constant holds logic
-  only: a limit the domain checks, a protocol value, a technical constant.
+  only: a limit the domain checks, a protocol value, a technical constant. `tests/structure/test_facts_in_code.py`
+  finds every collection at module level; one that is logic has its entry in `config/build/facts_in_code.toml`, whose
+  reason names the code that depends on it. Hiding a list in a class, a function or a string is the same breach.
 - **No bare numbers and meaningful strings in logic** (ruff `PLR2004` for comparisons): a named constant in the module
   that owns the fact, `_PRIVATE` when only that module uses it, a `StrEnum` for a set of states. Fixed small numbers
   whose meaning is plain in place (`len(parts) != 3` for `/calls/<id>/<step>`) carry their reason in the `noqa`.
@@ -253,7 +255,8 @@ ARC-09 (in `aquarium-architecture`); PRI-11, PRI-13 (in `aquarium-main`); PLN-13
 - A diff that does more than the task without saying so; a public name changed without listing its callers.
 - A second implementation of something the program has; custom code for a general task without a proven limit of
   STK-08.
-- A list, mapping or table of facts in a `.py` file, however small (DAT-15).
+- A list, mapping or table of facts in a `.py` file, however small, or an entry in `facts_in_code.toml` whose reason is
+  not true (DAT-15).
 - `except: pass`, a swallowed or downgraded error, a default returned on failure.
 - A bare `# type: ignore` or `# noqa`, a new `Any` without its reason, `assert` in program code.
 - Commented-out code, debug output, narrating comments, emojis, banner comments.

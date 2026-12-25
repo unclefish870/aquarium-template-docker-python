@@ -106,6 +106,14 @@ CORE_SECTIONS = frozenset(
         "web",
     }
 )
+# The files a project fills whose entries in facts_in_code.toml are its own (DAT-15).
+PROJECT_FACTS = frozenset(
+    {
+        "src/app/catalog/commands.py",
+        "src/app/entrypoints/cli/render_project.py",
+        "src/app/wiring.py",
+    }
+)
 # The flags npm sets on a package by who needs it: a new package of the project may change them
 # on one of Aquarium Core's, which still gets the same files.
 NPM_FLAGS = frozenset({"dev", "optional", "devOptional", "peer"})
@@ -323,6 +331,18 @@ def _data_places(text: str, own: set[str]) -> dict[str, Any]:
     return data_map
 
 
+def _facts(text: str, own: set[str]) -> dict[str, Any]:
+    """facts_in_code.toml without the entries of the project's modules and of the files it fills."""
+    facts = tomllib.loads(text)
+    folders = tuple(f"src/app/modules/{name}/" for name in own)
+    facts["fact"] = [
+        fact
+        for fact in facts.get("fact", [])
+        if not str(fact.get("path")).startswith(folders) and fact.get("path") not in PROJECT_FACTS
+    ]
+    return facts
+
+
 def _manifest(text: str, _own: set[str]) -> dict[str, Any]:
     """blocks.toml without the files of the project, which grow with each of its modules."""
     manifest = tomllib.loads(text)
@@ -391,6 +411,7 @@ BY_CONTENT: dict[str, Callable[[str, str, set[str]], bool]] = {
     MANIFEST: _view_changed(_manifest),
     "config/settings/settings.xml": _view_changed(_settings_groups),
     "config/build/data_map.toml": _view_changed(_data_places),
+    "config/build/facts_in_code.toml": _view_changed(_facts),
     "config/backend/app_config.yaml": _view_changed(_app_config),
 }
 

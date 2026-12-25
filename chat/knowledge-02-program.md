@@ -265,7 +265,7 @@ QUA-13 (in `aquarium-testing`); PLN-05, PLN-10 (in `aquarium-planning`); SET-03 
 | one module calling another's use case directly | a port in the caller, filled by the wiring |
 | an ABC for a port, a port for every class "for testability" | a `Protocol` at an edge, with a fake and a contract test (ARC-06, QUA-09) |
 | a library's or tool's terms, options or errors in a use case ("it has a good API") | the program's standard language at the port; the adapter translates (ARC-06) |
-| a `FIELD_MAP = {...}` from standard names to a tool's names in the adapter | rows of a translation table in the reference database, read by the adapter (ARC-06, DAT-15) |
+| a `FIELD_MAP = {...}` from standard names to a tool's names in the adapter | rows of a translation table in the reference database, read by the adapter; `test_facts_in_code.py` finds the mapping (ARC-06, DAT-15) |
 | a dependency injection container, a service locator, a registry at module level | `bootstrap.py` and `wiring.py` build and connect everything (ARC-01) |
 | Pydantic models or Django models as domain objects | frozen, slotted dataclasses; models stay in the adapters (ARC-07) |
 | a module-level dict as a cache, a singleton holding state | the database, or the cache of its kind (ARC-01, DAT-18) |
@@ -1296,6 +1296,7 @@ Outside the module:
 | `src/app/catalog/commands.py` | the commands (`aquarium-backend`) |
 | `config/frontend/i18n/<lang>.json` | the texts of its commands and errors, in every UI language |
 | `config/build/data_map.toml` | only a place the module adds on `/config` (`program/<module>/`), on `/data` or in the external database; its tables of `program.sqlite` get their bound in `PROJECT_STORES` or `PROJECT_FIXED` of `tests/support/project_stores.py` instead (DAT-17) |
+| `config/build/facts_in_code.toml` | only for a collection at module level that is logic, with the code that depends on it; facts are rows (DAT-15) |
 | `docs/architecture.md` | its rows in "Modules" and "Ports and adapters" |
 
 The import-linter contracts for the layers use wildcards (`app.modules.*.domain`) and bind the new module from its
@@ -3901,9 +3902,9 @@ Two things decide almost everything an agent does with data in an Aquarium progr
 1. **The border.** Program data lives inside, on `/config`, in the internal databases; working data lives outside,
    on `/data`, in external paths or in an external database. Every piece of data is on exactly one side, and the side
    is decided before the first line of code (DAT-01).
-2. **The database first.** Every piece of information the code needs at runtime lives in the internal databases while
-   the program runs: in a table of SQLite or a document of TinyDB, never as a list, a mapping or a file of its own in
-   the code (DAT-15). The code asks the database.
+2. **The database first.** Everything the program keeps for itself or needs to know at runtime lives in the internal
+   databases: in a table of SQLite or a document of TinyDB, never as a list, a mapping or a file of its own in the code
+   (DAT-15). The code asks the database. The agent does this on its own: no question to the user, no announcement.
 
 This skill belongs to the Aquarium skill pack. `aquarium-main` comes first: precedence, the binding rules summary and
 the map of all skills are there. The command, the use case and the job that use the data are in `aquarium-backend`;
@@ -3960,9 +3961,22 @@ value without changing any line of logic, it is data. A table of facts (`{"jpg":
 countries, units, tax rates, default categories, message texts, descriptions of tools) is never a `dict`, `tuple` or
 `Enum` in a `.py` file, never a JSON or CSV file a module reads itself, and never a constant "for now".
 
-**Exceptions** to database first need a reason the database cannot meet and are recorded as a deviation with its ADR
-(PRI-06, DAT-15); "only a few entries" is no reason. The exceptions Aquarium Core keeps itself, such as the command
-catalog in code, are not a pattern and are not changed in the program.
+**Always in the databases,** whatever anyone says: Aquarium Core and its blocks; accounts, rights, sessions, settings,
+schedules, jobs, events, audit; what a module records about its own work; whatever more than one process writes or
+another module reads.
+
+**Two exceptions, and no third** (DAT-15). *Technical:* it cannot work (needed before a database is open, while one is
+replaced or in a process that opens none; other software demands its own file; a security value that must never change
+at runtime), or it is measured to be out of proportion, with all four proofs. *The user's own instruction:* unprompted
+and clear, for one named thing in a module of their own; never offer it, say once what is lost, then follow. "Save this
+as a file" mostly means an export or working data, which is no exception. Either one needs its ADR, its row under
+"Deviations from the standard" and its entry in the register. "Only a few entries" is no reason, and Aquarium Core's own
+exceptions are not a pattern and are not changed in the program.
+
+**The register** `config/build/facts_in_code.toml` names every collection at module level in `src/app` and every
+function that reads a JSON, YAML, CSV or TOML file, with its kind and its reason; `tests/structure/test_facts_in_code.py`
+is red for a find without an entry. When it is red, move the facts into the database first; an entry `logic` is right
+only when its reason names the code that depends on it. Cases: [guide-placement.md](references/guide-placement.md) §5.
 
 ## 3. Where things are
 
@@ -3977,6 +3991,7 @@ catalog in code, are not a pattern and are not changed in the program.
 | `platform/gateways/file_gateway/` | the only way to `/data` and the external paths | nothing; a module gets a `FileArea` through its port |
 | `platform/gateways/relational_gateway/` | the only engine, sessions, Alembic revisions in `migrations/versions/` | the revisions (`scripts/external_migration.py`) |
 | `config/build/data_map.toml` | every place the program keeps something | the entry of every new place, first |
+| `config/build/facts_in_code.toml` | why each collection and each reading place in the code is there (DAT-15) | an entry only for logic or a recorded exception; facts go into a table |
 | `config/backend/app_config.yaml` | `data.folders`, `external_paths`, `external_db.*` | a folder of `/data`, an external path |
 | `wiring.py` | `DJANGO_APPS`, `EXTERNAL_MODELS`, the stores wired to the use cases, `parts.account_cleanups`, `parts.restore_checks` | the app, the store, the cleanup, the check after a restore |
 | `tests/support/project_stores.py` | `PROJECT_STORES` (bounded and cleaned) and `PROJECT_FIXED` (bounded by design), which `tests/structure/test_internal_stores.py` adds to Aquarium Core's | every new table |
@@ -4103,7 +4118,7 @@ All in the dev container through `scripts/dev`:
 | DAT-12 | Every operation that changes user data gets the safeguard the user chose |
 | DAT-13 | Working data in a database lives in an external one, through SQLAlchemy and Alembic |
 | DAT-14 | SQLite used to the full: settings, constraints, warm connections, short transactions |
-| DAT-15 | Every piece of information the code needs at runtime lives in the internal databases |
+| DAT-15 | Everything the program keeps for itself or needs to know lives in the internal databases; two exceptions, a test and a register; no question to the user |
 | DAT-17 | Nothing internal grows without bound; working data only as the user decided |
 | DAT-18 | Aquarium Halo: one cache per kind of data, never the only copy |
 | FMT-01–FMT-14 | Formats by owner, settings in XML with values in the database, CSV, loading checked, banned parsers, packages |
@@ -4119,6 +4134,8 @@ ARC-09, ARC-14 (in `aquarium-architecture`); QUA-09, QUA-13 (in `aquarium-testin
 | Habit from elsewhere | Here |
 | --- | --- |
 | a `dict` or list of facts at module level, a `choices` list as the only source, a JSON file next to the module | a reference table from a seed, or a program table users keep (DAT-15) |
+| "Should I keep this in a table or in the code?" | no question and no announcement: the database (DAT-15) |
+| an entry in `facts_in_code.toml` to turn the test green | move the facts; an entry only for logic, with the code that depends on it (DAT-15) |
 | everything in one database, or the user's records in `program.sqlite` | program data inside, working data outside (DAT-01); working data in a database → the external one (DAT-13) |
 | `ForeignKey(User)`, `settings.AUTH_USER_MODEL` in a module | the account's name with an index, and an `AccountCleanup` (DAT-03) |
 | `transaction.atomic()`, `@transaction.atomic`, `select_for_update()` | `retrying(PROGRAM)` / `retried()`; the whole block runs again (DAT-11) |
@@ -5403,27 +5420,60 @@ transaction in the middle and makes its commit fail.
 
 ## DAT-15 Database first for the program's own information
 
-**Rule.** Every piece of information the code needs at runtime (lookup tables, mappings, states, setting values, texts
-and the like) lives in the internal databases while the program runs, not as constants, lists or scattered files in the
-code; the code keeps only its logic.
-What is shipped with the code and reviewed (the catalog, texts, reference data) stays as files in Git, the source;
-migrations or the start load it into the database, and the code reads it from there. SQLite holds relational and
-concurrently written information, TinyDB document-like, mostly read information (DAT-07). Configuration files stay
-files in their formats (JSON, YAML, XML, TOML for the build) and stay the source users and agents edit; their values
-may also be loaded into the database at start. Working data is never part of this (DAT-01).
+**Rule.** Everything the program keeps for itself or needs to know at runtime lives in its internal databases:
+relational information in SQL, everything that does not fit a table well in the program's documents. This is the core
+principle of Aquarium and holds for every program and every module. The agent applies it on its own: it never asks the
+user where internal information is kept and never announces it; when the user asks, it answers openly.
 
 **What stays code** is logic only: a limit the domain checks and the table's `CheckConstraint` repeats, the states the
 code branches on (a `StrEnum`, mirrored by a `CheckConstraint`), a protocol value, a technical constant of the
 platform. A list, mapping, set or table of facts is never a `dict`, `list`, `tuple`, `set` or `Enum` in a `.py` file,
 never a JSON, YAML or CSV file a module reads itself, and never a constant "for now"; the same holds for small ones.
 
-**Exceptions.** Database first is the ground rule of every Aquarium program, and it holds in principle. An exception is
-allowed only with a reason that the database cannot meet (information that must exist before the database does, a
-contract with the outside, a value that must never change without review), and only recorded as a deviation (PRI-06): an
-ADR with the rule ID, the reason and the consequences, listed in `AGENTS.md`. "It is only a few entries" or "it is
-quicker" is never a reason. Aquarium Core keeps a few such exceptions of its own with their reasons (the command catalog
-in `src/app/catalog/commands.py`, the verbs of the CLI, the log events and exit codes, security values, the moves of the
-jobs, ADR 0004); they are not a pattern for the program's modules, and they are not changed in the program.
+**Exceptions.** There are two ways, and no third.
+
+*1. A technical exception*, for one of these reasons only:
+
+- it cannot work: the information is needed before a database is open, while one is replaced, or in a process that opens
+  none by design; other software demands a file of its own format (the values stay in the database and the file is made
+  from them); or a security value must never change at runtime;
+- it is out of proportion, shown by all four: the solution with the database is built, with the right store, index and
+  cache; measured, it misses a requirement of the plan or the rules; the other solution meets it and is at least twice
+  as fast or needs at most half the memory; and no other internal store solves it.
+
+Few entries, facts that never change, less work, one more migration or test, a single user of the facts, "for now" or
+the example of Aquarium Core are never reasons.
+
+*2. The user's own instruction*, given unprompted and clearly for one named thing in a module of their own. The agent
+never offers it, hints at it or asks for it. It says once, in plain words, what is lost, then follows. The instruction
+covers that one thing, nothing after it. "Save this as a file" is mostly none: it means working data or an export.
+
+**Always in the databases,** whatever the instruction: Aquarium Core and its blocks; accounts, rights, sessions,
+settings, schedules, jobs, events and the audit; what a module records about its own work while it runs; and whatever
+more than one process writes or another module reads. Secrets are not touched by any of this: they stay Docker secrets
+or encrypted (SEC-05).
+
+Both ways are kept as small as possible and recorded: an ADR with the reason (and the measurements), a row under
+"Deviations from the standard" (PRI-06) and an entry in `config/build/facts_in_code.toml`. The independent review
+confirms a technical exception; every update and every milestone's end checks whether its reason still holds. Aquarium
+Core's own exceptions (ADR 0004: the command catalog, the verbs of the CLI, the log events and exit codes, security
+values, the mechanics of the jobs) are no pattern for a module, and they are not changed in the program.
+
+**The register.** A structural test finds every collection with content at module level in `src/app` and every function
+there that reads a file as JSON, YAML, CSV or TOML, and compares them with `config/build/facts_in_code.toml`: a find
+without an entry and an entry without a find are both red. An entry names the file, the finds, the kind and the reason:
+
+| Kind | Means |
+| --- | --- |
+| `logic` | no fact but logic as below, or a reading place the table below intends; the reason says which code depends on it, and the review checks that sentence |
+| `exception` | a technical exception, with its ADR |
+| `user` | the user's own instruction, with its ADR |
+| `pending` | found by an update in a project older than the test, still to be moved |
+
+What the test finds in the project's own modules when an update brings it is entered as `pending`
+(`scripts/facts_in_code.py pending`), and the agent proposes a milestone that moves it; anything new is red at once, and
+`pending` is never the answer to it. A deviation recorded before stays valid and is checked against this definition at
+the next milestone. What the test cannot see, facts in a class, an `Enum` or a function, the review looks for.
 
 **State machines.** Which transitions are allowed is data: a table of transitions (`from_state`, `to_state`, the
 command or event that moves it) in the reference database when the program ships it, in `program.sqlite` when users
@@ -5440,6 +5490,9 @@ Where each kind of data goes:
 | shipped lookup data that never changes while the program runs | the reference database, built from the seeds (DAT-09) | Django's ORM, read only |
 | what a process reads often and can make again | Halo 1, the blade cache, in each process; Halo 2, the rack cache, for what all processes share, such as the sessions and the counts of calls | Aquarium Halo (DAT-18) |
 | keys, configuration files and the program's other files | `/config`, at the place the data map names (DAT-01) | `ConfigFiles` |
+| what is reviewed in Git: the catalog, the texts, the seeds | a file in Git is the source; the start or a migration loads it into the database, and the code reads it there | `platform/shipped.py`, DAT-09 |
+| values only developers set, needed before a database is open: `app_config.yaml`, `logging.yaml`, `ui.json`, the build files | definition files in their formats (FMT-01) | read once at the start |
+| messages between running processes, such as the state the Watcher and the Stewards write | the run folder `/run/aquarium` in memory, gone with the container | the code of those processes (CTR-15) |
 | working data: what the user enters, uploads or loads, and what the program produces | `/data`, an external path, or the external database | the gateways (DAT-01, DAT-13) |
 
 
@@ -5451,8 +5504,12 @@ changed without a release, and every process sees the same.
 next to the states": the rules of a process change more often than its states, and a table can be shown, exported and
 checked by people who do not read code. "The database as the only source": changes would bypass review and Git
 history; shipped data keeps its seeds in Git (DAT-09). "No exceptions at all": some information must exist
-before any database does, and some must never change without a review; a rule without a recorded way out is broken
-quietly instead of openly.
+before any database does, and some must never change at runtime; a rule without a recorded way out is broken quietly
+instead of openly. "An exception with any good reason": an agent finds a good reason for every list; two ways with
+fixed conditions leave nothing to argue about. "Ask the user where to keep it": it is no matter of the user's taste,
+and the question hands them a decision they cannot judge.
+
+**Applies when.** Designing, building and reviewing any module, and at every update and milestone end.
 
 ---
 
@@ -6046,8 +6103,9 @@ how they will use the data (would they open it with another tool?). Never decide
 
 ## 5. Data or code
 
-DAT-15 makes every piece of information the code needs at runtime data, kept in the internal databases. The code holds
-the logic; the database holds the facts the logic works with.
+DAT-15 makes everything the program keeps for itself or needs to know at runtime data, kept in the internal databases.
+The code holds the logic; the database holds the facts the logic works with. This is decided by the rule, so it is
+never a question to the user and never announced; when the user asks, the answer is open and short.
 
 | In the code | In a database |
 | --- | --- |
@@ -6078,6 +6136,35 @@ logic? Then it is data. Would the change force a code change anyway (a new state
 **Never:** a `dict`, `list`, `tuple` or `Enum` of facts at module level; a JSON, YAML or CSV file a module reads
 itself at runtime; a value "for now" in the code with a plan to move it later; a constant that holds the same facts as a
 table; a copy of a table's rows in a variable that lives longer than one request or job (that is a cache, DAT-18).
+
+**The register.** `tests/structure/test_facts_in_code.py` finds every collection with content at module level and every
+function that reads a JSON, YAML, CSV or TOML file, and compares them with `config/build/facts_in_code.toml`. Most new
+finds are facts and move into the database. A few are logic, and their entry says which code depends on them:
+
+| The find | Verdict |
+| --- | --- |
+| `_ENDED = (State.PAID, State.CANCELED)`, the states a use case branches on | `logic`: "the states of an invoice `remind invoice` branches on" |
+| `_READERS = {"csv": read_csv_rows, "ods": read_ods_rows}` | `logic`: a dispatch to code; a new format needs a new function |
+| `_COLUMNS = ("number", "date", "total")` of an export this module writes | `logic`: the format of a file the code writes |
+| `VAT = {"DE": 19, "AT": 20}` | a fact: a reference table and its seed, or a table users keep |
+| `CATEGORIES = ("travel", "office")`, "only two" | a fact: someone will want a third |
+| `yaml.safe_load(...)` of a `rules.yaml` beside the module | a fact in a file: a table, or a document when it is nested |
+| a function that reads the CSV file the user put into `/data/inbox` | `logic`: working data the user brings (DAT-01) |
+
+**The two ways out** (DAT-15), with examples. Every other reason is none.
+
+| Case | Way |
+| --- | --- |
+| a driver reads its settings only from an INI file of its own | technical, other software's format: the values stay in a table, and the adapter writes the file from them |
+| a look-up a million times per job is too slow | first the right index, one query per batch and Halo (DAT-18); measure; technical only when all four proofs of DAT-15 stand in the ADR |
+| the hosts a call may ever reach, fixed for security | technical, a security value that must never change at runtime |
+| "Keep the list of my rooms in a YAML file, I want to edit it in my editor" | the user's own instruction for one thing: say once what is lost (no history, no check while editing, no change over the web), then ADR, row, entry `user` |
+| "Save the report as a JSON file" | no exception: an export or working data in `/data` |
+| "Write the log of the imports into a text file instead of the database" | never: what a module records about its own work stays in the databases; offer the export beside it |
+
+**An older project** gets the test with an update: what it finds in the project's own modules is entered as `pending`
+(`scripts/dev python scripts/facts_in_code.py pending`), and the agent proposes a milestone that moves it. `pending` is
+never used for new code.
 
 **Moving a constant into the database:** model in `platform/reference/models.py` (shipped) or in the module (kept by
 users), migration, seed or data migration, a store behind the module's port, the use case asks the store, the constant
@@ -6123,7 +6210,8 @@ is in `PROJECT_STORES` or `PROJECT_FIXED` (`tests/support/project_stores.py`), a
 Run these in the module's folder and look at every hit; each must be logic, not facts:
 
 ```bash
-grep -nE '^[A-Z_]+(: [^=]+)? = [\[{(]' src/app/modules/<module> -r     # module-level collections
+grep -n -A6 'path = "src/app/modules/<module>/' config/build/facts_in_code.toml   # what the test found, with its reasons
+grep -nE '^ +[A-Za-z_]+(: [^=]+)? = [\[{(]|\(StrEnum\)' src/app/modules/<module> -r   # in classes and functions, which it does not see
 grep -nE 'json\.load|yaml\.|csv\.reader|read_text\(|open\(' src/app/modules/<module> -r
 grep -nE 'lru_cache|@cache\b|_cache = \{\}' src/app/modules/<module> -r
 grep -nE '(state|status) (==|!=|in) |case \(' src/app/modules/<module> -r       # transitions decided in code
@@ -6131,7 +6219,8 @@ grep -rn '/data\|/config' src/app/modules/<module>
 ```
 
 Then ask of the plan: is every piece of data on one side, named in the data map, bounded, and reached through its one
-way? A finding is fixed by moving the data, never by an exception.
+way? Does every entry of the module in `config/build/facts_in_code.toml` give a reason that is true, and does each
+`exception` still meet DAT-15? A finding is fixed by moving the data, never by a new exception.
 
 > **File:** `.agents/skills/aquarium-data/references/guide-tables.md`
 
