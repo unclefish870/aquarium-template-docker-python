@@ -369,7 +369,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -802,7 +802,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1550,7 +1550,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1739,7 +1739,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2139,7 +2139,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2364,7 +2364,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2565,7 +2565,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2785,7 +2785,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2969,7 +2969,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3162,7 +3162,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3351,7 +3351,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3539,7 +3539,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -3773,7 +3773,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -3987,7 +3987,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -4376,7 +4376,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -5520,7 +5520,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -5713,7 +5713,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -6051,7 +6051,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -6226,7 +6226,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -6417,7 +6417,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -6799,7 +6799,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7012,7 +7012,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7218,7 +7218,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7443,7 +7443,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7629,7 +7629,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7848,7 +7848,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8071,7 +8071,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8259,7 +8259,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8457,7 +8457,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8760,7 +8760,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -8915,7 +8915,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9143,7 +9143,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9366,7 +9366,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9566,7 +9566,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9765,7 +9765,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9996,7 +9996,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10217,7 +10217,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10434,7 +10434,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10693,7 +10693,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10929,7 +10929,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11122,7 +11122,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11332,7 +11332,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11511,7 +11511,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11701,7 +11701,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11930,7 +11930,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12113,7 +12113,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12318,7 +12318,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12655,7 +12655,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12878,7 +12878,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13082,7 +13082,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13353,7 +13353,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -13517,7 +13517,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13729,7 +13729,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13962,7 +13962,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14173,7 +14173,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14375,7 +14375,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14577,7 +14577,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14769,7 +14769,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14959,7 +14959,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -15152,7 +15152,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -15340,7 +15340,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -15534,7 +15534,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -15745,7 +15745,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -16404,7 +16404,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -16598,7 +16598,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -16909,7 +16909,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -17149,7 +17149,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -18998,7 +18998,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -19171,7 +19171,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -19454,7 +19454,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -19997,7 +19997,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -20195,7 +20195,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -20382,7 +20382,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -20548,7 +20548,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -20974,7 +20974,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {
@@ -21853,7 +21853,7 @@
             }
           },
           "403": {
-            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "description": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
             "content": {
               "application/json": {
                 "schema": {

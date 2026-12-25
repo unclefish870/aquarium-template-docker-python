@@ -68,13 +68,13 @@ class LoggedEvent:
         event: The event's name.
         at: When it was logged.
         fields: Its fields, as the log has them (LOG-11: never a secret).
-        source: Where it waits, the spool's file; it goes once its deliveries are stored.
+        source: Its row in the table of waiting events; it goes once its deliveries are stored.
     """
 
     event: str
     at: datetime
     fields: Mapping[str, JsonValue]
-    source: str = ""
+    source: int = 0
 
 
 @dataclass(frozen=True, slots=True)

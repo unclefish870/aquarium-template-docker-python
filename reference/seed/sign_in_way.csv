@@ -1,0 +1,11 @@
+﻿service,auth
+http,basic
+http,bearer
+http,header
+http,none
+sftp,key
+sftp,password
+webdav,basic
+webdav,bearer
+webdav,header
+webdav,none

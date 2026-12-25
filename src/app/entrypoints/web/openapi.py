@@ -37,6 +37,7 @@ from app.entrypoints.web.api_calls import (
 )
 from app.kernel.exit_codes import ExitCode
 from app.kernel.program import ProgramInfo
+from app.kernel.requester import OPERATE, READ  # aquarium:block external-access
 from app.kernel.settings import Language
 from app.modules.accounts import SignOut, Theme
 from app.modules.jobs import JobOutput, JobSummary
@@ -128,41 +129,12 @@ OUTSIDE_PATHS = (
     DOWNLOAD_PATH,
     DOCUMENT_PATH,
 )
-# The fixed roles an access may have, its OAuth scope; a custom role is its name (UI-18).
-_SCOPES = {
-    "read": "The commands of the level `read`.",
-    "operate": "The commands of the levels `read` and `operate`.",
-}
 # aquarium:end block external-access
 # The header of a 401 and its values (middleware.signed_out_reason).
 SIGNED_OUT_HEADER = "X-Aquarium-Signed-Out"
 SIGN_OUT_REASONS = ("signed-out", "expired", *(reason.value for reason in SignOut))
 _ERROR = {"$ref": "#/components/schemas/ErrorOutput"}
 _JSON = "application/json"
-# What each status means, for the description of the answer.
-_MEANING = {
-    HTTPStatus.BAD_REQUEST: "The call does not fit the command (exit code 2), or a setting it "
-    "names is unknown or invalid.",
-    HTTPStatus.UNAUTHORIZED: "Not signed in.",
-    HTTPStatus.FORBIDDEN: "Not allowed: a command the role does not grant, another account's "
-    "record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
-    HTTPStatus.NOT_FOUND: "The object the call names does not exist.",
-    HTTPStatus.CONFLICT: "The command cannot run now, or the data is from a newer version "
-    "(exit codes 6, 7, 130).",
-    HTTPStatus.PRECONDITION_FAILED: "The record changed since it was read: `If-Match` names an "
-    "older version.",
-    HTTPStatus.UNPROCESSABLE_CONTENT: "The input is refused by a rule of the program "
-    "(exit code 5).",
-    HTTPStatus.PRECONDITION_REQUIRED: "`If-Match` with the version of the record is missing.",
-    HTTPStatus.TOO_MANY_REQUESTS: "Too many calls of this command; `Retry-After` says when to try "
-    "again.",
-    HTTPStatus.INTERNAL_SERVER_ERROR: "An unexpected error; `error_id` names it in the log.",
-    HTTPStatus.BAD_GATEWAY: "An external tool or another system boundary failed (exit code 4).",
-    HTTPStatus.SERVICE_UNAVAILABLE: "A restore runs; `Retry-After` says when to try again.",
-}
-
-# Why a call that needs the CSRF token is refused without it (views.csrf_failure).
-_CSRF_REFUSED = "The CSRF token of the cookie is missing or wrong."
 
 _LANGUAGES = typing.get_args(Language.__value__)
 
@@ -194,12 +166,12 @@ def document(program: ProgramInfo, commands: tuple[Command, ...], t: Translator)
             _add_schema(schemas, command.result.__name__, json_schema(command.result))
         for used in methods(command):
             operations[used.lower()] = _operation(command, used, english)
-    paths |= _extra_paths() | _sign_in_paths() | _transfer_paths()
+    paths |= _extra_paths(english) | _sign_in_paths(english) | _transfer_paths(english)
     extra = _extra_schemas() | _sign_in_schemas() | _transfer_schemas()
     if clash := sorted(schemas.keys() & extra.keys()):
         raise ValueError(f"an endpoint that is no command reuses the name {clash[0]}")
     schemas |= extra
-    _refused_without_csrf(paths)
+    _refused_without_csrf(english, paths)
     description = (
         f"The HTTP API of {program.name}: every command of its catalog. Sign in at `/login` "
         f"first; changing calls send the CSRF token of the cookie `{program.name}_csrf` as "
@@ -217,8 +189,8 @@ def document(program: ProgramInfo, commands: tuple[Command, ...], t: Translator)
         "scope, and runs what that role and its user's role both grant, never a command of "
         "`admin` alone; `x-aquarium.outside` says which operations it may call."
     )
-    schemes |= _outside_schemes()
-    _open_to_outside(paths)
+    schemes |= _outside_schemes(english)
+    _open_to_outside(english, paths)
     # aquarium:end block external-access
     return {
         "openapi": OPENAPI_VERSION,
@@ -229,30 +201,33 @@ def document(program: ProgramInfo, commands: tuple[Command, ...], t: Translator)
     }
 
 
-def _also(answers: JsonSchema, status: HTTPStatus, reason: str) -> None:
+def _also(t: Translator, answers: JsonSchema, status: HTTPStatus, reason: str) -> None:
     """Adds a reason for a status to an operation's answers, or the status with that reason."""
     key = str(status.value)
     if key in answers:
-        answers[key] = _answer(status, f"{answers[key]['description']} Or: {reason}")
+        answers[key] = _answer(t, status, f"{answers[key]['description']} Or: {reason}")
     else:
-        answers[key] = _answer(status, reason)
+        answers[key] = _answer(t, status, reason)
 
 
-def _refused_without_csrf(paths: dict[str, dict[str, JsonSchema]]) -> None:
+def _refused_without_csrf(t: Translator, paths: dict[str, dict[str, JsonSchema]]) -> None:
     """Every operation that needs the CSRF token answers 403 without it (SEC-08)."""
+    refused = t.text("web.answer.csrf_refused")
     for operations in paths.values():
         for operation in operations.values():
             if any("csrf" in needed for needed in operation.get("security", [])):
-                _also(operation["responses"], HTTPStatus.FORBIDDEN, _CSRF_REFUSED)
+                _also(t, operation["responses"], HTTPStatus.FORBIDDEN, refused)
 
 
 # aquarium:begin block external-access
-def _outside_schemes() -> dict[str, JsonSchema]:
+def _outside_schemes(t: Translator) -> dict[str, JsonSchema]:
     """The ways in from outside: a bearer token, OAuth 2 with client credentials, and MCP's.
 
     The authorization code of an MCP client gives a token for `/mcp` alone (RFC 8707), which the
     API refuses: no operation names the scheme `mcp`, and the API reference leaves it out.
     """
+    # The fixed roles an access may have, its OAuth scope; a custom role is its name (UI-18).
+    scopes = {role: t.text(f"accesses.scope.{role}") for role in (READ, OPERATE)}
     return {
         "bearer": {
             "type": "http",
@@ -264,9 +239,7 @@ def _outside_schemes() -> dict[str, JsonSchema]:
             "type": "oauth2",
             "description": "An OAuth client with client credentials: its scope is the role of "
             "its access, which is also the only one it may ask for.",
-            "flows": {
-                "clientCredentials": {"tokenUrl": CLIENT_CREDENTIALS_PATH, "scopes": _SCOPES}
-            },
+            "flows": {"clientCredentials": {"tokenUrl": CLIENT_CREDENTIALS_PATH, "scopes": scopes}},
         },
         "mcp": {
             "type": "oauth2",
@@ -279,14 +252,14 @@ def _outside_schemes() -> dict[str, JsonSchema]:
                     "authorizationUrl": AUTHORIZATION_PATH,
                     "tokenUrl": CLIENT_CREDENTIALS_PATH,
                     "refreshUrl": CLIENT_CREDENTIALS_PATH,
-                    "scopes": _SCOPES,
+                    "scopes": scopes,
                 }
             },
         },
     }
 
 
-def _open_to_outside(paths: dict[str, dict[str, JsonSchema]]) -> None:
+def _open_to_outside(t: Translator, paths: dict[str, dict[str, JsonSchema]]) -> None:
     """Marks every operation with whether an access may call it; those it may also take a token.
 
     A command says it itself (`rights.reachable_from_outside`); an endpoint that is no command is
@@ -304,7 +277,7 @@ def _open_to_outside(paths: dict[str, dict[str, JsonSchema]]) -> None:
                     {"oauth2": []},
                 ]
                 # Wrong tokens count in the sign-in throttle, which then refuses every token.
-                operation["responses"].setdefault("429", _answer(HTTPStatus.TOO_MANY_REQUESTS))
+                operation["responses"].setdefault("429", _answer(t, HTTPStatus.TOO_MANY_REQUESTS))
 
 
 # aquarium:end block external-access
@@ -349,7 +322,7 @@ def _operation(command: Command, used: str, t: Translator) -> JsonSchema:
                 "schema": {"type": "string"},
             }
         )
-    operation["responses"] = _responses(command, full=full)
+    operation["responses"] = _responses(t, command, full=full)
     operation["x-aquarium"] = {
         "command": command.name,
         "level": command.level.value,
@@ -418,7 +391,7 @@ def _flag(name: str, description: str) -> JsonSchema:
     }
 
 
-def _responses(command: Command, *, full: bool) -> JsonSchema:
+def _responses(t: Translator, command: Command, *, full: bool) -> JsonSchema:
     result = command.result.__name__ if command.result else None
     queued = full and command.queued
     ok: JsonSchema = {"description": "The result, as `--json` writes it."}
@@ -441,7 +414,7 @@ def _responses(command: Command, *, full: bool) -> JsonSchema:
     if not full or method(command) == "GET":
         responses["304"] = {"description": "Unchanged since the `ETag` of `If-None-Match`."}
     for status in sorted(_errors(command, full=full)):
-        responses[str(status.value)] = _answer(status)
+        responses[str(status.value)] = _answer(t, status)
     return responses
 
 
@@ -728,9 +701,10 @@ def _extra_schemas() -> dict[str, JsonSchema]:
     }
 
 
-def _answer(status: HTTPStatus, description: str | None = None) -> JsonSchema:
+def _answer(t: Translator, status: HTTPStatus, description: str | None = None) -> JsonSchema:
+    """An answer with an error; without a description, what its status means everywhere."""
     answer: JsonSchema = {
-        "description": description or _MEANING[status],
+        "description": description or t.text(f"web.answer.{status.name.lower()}"),
         "content": {_JSON: {"schema": _ERROR}},
     }
     if status == HTTPStatus.UNAUTHORIZED and description is None:
@@ -761,11 +735,11 @@ def _ok(schema: str | None, description: str) -> JsonSchema:
     return {"description": description, "content": {_JSON: {"schema": ref}}}
 
 
-def _extra_paths() -> dict[str, dict[str, JsonSchema]]:
+def _extra_paths(t: Translator) -> dict[str, dict[str, JsonSchema]]:
     unchanged = {"description": "Unchanged since the `ETag` of `If-None-Match`."}
     common = {
-        "401": _answer(HTTPStatus.UNAUTHORIZED),
-        "503": _answer(HTTPStatus.SERVICE_UNAVAILABLE),
+        "401": _answer(t, HTTPStatus.UNAUTHORIZED),
+        "503": _answer(t, HTTPStatus.SERVICE_UNAVAILABLE),
     }
     count: JsonSchema = {"type": "integer", "minimum": 0}
     return {
@@ -798,12 +772,12 @@ def _extra_paths() -> dict[str, dict[str, JsonSchema]]:
                 },
                 "responses": {
                     "204": {"description": "Confirmed."},
-                    "400": _answer(HTTPStatus.BAD_REQUEST),
+                    "400": _answer(t, HTTPStatus.BAD_REQUEST),
                     "403": {
                         "description": "The password is wrong.",
                         "content": {_JSON: {"schema": _ERROR}},
                     },
-                    "429": _answer(HTTPStatus.TOO_MANY_REQUESTS),
+                    "429": _answer(t, HTTPStatus.TOO_MANY_REQUESTS),
                     **common,
                 },
                 "security": [{"session": [], "csrf": []}],
@@ -836,8 +810,8 @@ def _extra_paths() -> dict[str, dict[str, JsonSchema]]:
                 "responses": {
                     "200": _ok("PolledEvents", "The events."),
                     "304": unchanged,
-                    "400": _answer(HTTPStatus.BAD_REQUEST),
-                    "403": _answer(HTTPStatus.FORBIDDEN),
+                    "400": _answer(t, HTTPStatus.BAD_REQUEST),
+                    "403": _answer(t, HTTPStatus.FORBIDDEN),
                     **common,
                 },
             }
@@ -861,7 +835,7 @@ def _extra_paths() -> dict[str, dict[str, JsonSchema]]:
                 "responses": {
                     "200": _ok("JobStatus", "The job."),
                     "304": unchanged,
-                    "404": _answer(HTTPStatus.NOT_FOUND),
+                    "404": _answer(t, HTTPStatus.NOT_FOUND),
                     **common,
                 },
             }
@@ -908,7 +882,7 @@ def _extra_paths() -> dict[str, dict[str, JsonSchema]]:
                 },
                 "responses": {
                     "204": {"description": "Counted."},
-                    "400": _answer(HTTPStatus.BAD_REQUEST),
+                    "400": _answer(t, HTTPStatus.BAD_REQUEST),
                     **common,
                 },
                 "security": [{"session": [], "csrf": []}],
@@ -935,7 +909,7 @@ def _extra_paths() -> dict[str, dict[str, JsonSchema]]:
                 "responses": {
                     "200": _ok("ActivityList", "The minutes."),
                     "304": unchanged,
-                    "400": _answer(HTTPStatus.BAD_REQUEST),
+                    "400": _answer(t, HTTPStatus.BAD_REQUEST),
                     **common,
                 },
             }
@@ -976,9 +950,9 @@ def _extra_paths() -> dict[str, dict[str, JsonSchema]]:
                 "responses": {
                     "200": _ok("JobOutput", "The lines."),
                     "304": unchanged,
-                    "400": _answer(HTTPStatus.BAD_REQUEST),
-                    "403": _answer(HTTPStatus.FORBIDDEN),
-                    "404": _answer(HTTPStatus.NOT_FOUND),
+                    "400": _answer(t, HTTPStatus.BAD_REQUEST),
+                    "403": _answer(t, HTTPStatus.FORBIDDEN),
+                    "404": _answer(t, HTTPStatus.NOT_FOUND),
                     **common,
                 },
             }
@@ -1065,7 +1039,7 @@ def _extra_paths() -> dict[str, dict[str, JsonSchema]]:
                 },
                 "responses": {
                     "200": _ok("ErrorsLogged", "Logged."),
-                    "400": _answer(HTTPStatus.BAD_REQUEST),
+                    "400": _answer(t, HTTPStatus.BAD_REQUEST),
                     **common,
                 },
                 "security": [{"session": [], "csrf": []}],
@@ -1093,7 +1067,7 @@ def _extra_paths() -> dict[str, dict[str, JsonSchema]]:
                 "tags": ["session"],
                 "responses": {
                     "200": _ok("Workbench", "The tokens and contrasts."),
-                    "404": _answer(HTTPStatus.NOT_FOUND, "Not in development mode."),
+                    "404": _answer(t, HTTPStatus.NOT_FOUND, "Not in development mode."),
                     **common,
                 },
             }
@@ -1217,7 +1191,7 @@ def _sign_in_schemas() -> dict[str, JsonSchema]:
     }
 
 
-def _sign_in_paths() -> dict[str, dict[str, JsonSchema]]:
+def _sign_in_paths(t: Translator) -> dict[str, dict[str, JsonSchema]]:
     """The calls of the islands sign-in and setup (UI-03): without a session, with the CSRF token.
 
     Failed attempts wait longer each time (SEC-09): `429` with `Retry-After`.
@@ -1227,24 +1201,26 @@ def _sign_in_paths() -> dict[str, dict[str, JsonSchema]]:
     public: list[JsonSchema] = [{"csrf": []}]
     waits = {
         "429": _answer(
+            t,
             HTTPStatus.TOO_MANY_REQUESTS,
             "Too many failed attempts from this address; `Retry-After` says when to try again.",
         ),
-        "503": _answer(HTTPStatus.SERVICE_UNAVAILABLE),
+        "503": _answer(t, HTTPStatus.SERVICE_UNAVAILABLE),
     }
     refused = {
-        "403": _answer(HTTPStatus.FORBIDDEN, "Only the terminal creates the first account."),
-        "409": _answer(HTTPStatus.CONFLICT, "An account exists already: sign in instead."),
+        "403": _answer(t, HTTPStatus.FORBIDDEN, "Only the terminal creates the first account."),
+        "409": _answer(t, HTTPStatus.CONFLICT, "An account exists already: sign in instead."),
     }
     step = _ok("SignInStep", "The next step.")
     # aquarium:begin block two-factor
     wrong_code = _answer(
+        t,
         HTTPStatus.UNAUTHORIZED,
         "The code is wrong (`argument` is `code`), or the sign-in took too long (`argument` "
         "is `null`): start again with the password.",
     )
     # aquarium:end block two-factor
-    wrong_setup_code = _answer(HTTPStatus.UNAUTHORIZED, "The one-time code is wrong.")
+    wrong_setup_code = _answer(t, HTTPStatus.UNAUTHORIZED, "The one-time code is wrong.")
     code_body = _form_body({"code": text}, "code")
     setup_code = {"code": {**text, "description": "The one-time code, with `code` only."}}
     paths: dict[str, dict[str, JsonSchema]] = {
@@ -1261,8 +1237,8 @@ def _sign_in_paths() -> dict[str, dict[str, JsonSchema]]:
                 ),
                 "responses": {
                     "200": step,
-                    "400": _answer(HTTPStatus.BAD_REQUEST),
-                    "401": _answer(HTTPStatus.UNAUTHORIZED, "Wrong user name or password."),
+                    "400": _answer(t, HTTPStatus.BAD_REQUEST),
+                    "401": _answer(t, HTTPStatus.UNAUTHORIZED, "Wrong user name or password."),
                     **waits,
                 },
                 "security": public,
@@ -1279,7 +1255,7 @@ def _sign_in_paths() -> dict[str, dict[str, JsonSchema]]:
                 "requestBody": code_body,
                 "responses": {
                     "200": step,
-                    "400": _answer(HTTPStatus.BAD_REQUEST),
+                    "400": _answer(t, HTTPStatus.BAD_REQUEST),
                     "401": wrong_code,
                     **waits,
                 },
@@ -1296,7 +1272,7 @@ def _sign_in_paths() -> dict[str, dict[str, JsonSchema]]:
                 "requestBody": code_body,
                 "responses": {
                     "200": step,
-                    "400": _answer(HTTPStatus.BAD_REQUEST),
+                    "400": _answer(t, HTTPStatus.BAD_REQUEST),
                     "401": wrong_code,
                     **waits,
                 },
@@ -1317,6 +1293,7 @@ def _sign_in_paths() -> dict[str, dict[str, JsonSchema]]:
                 "responses": {
                     "200": step,
                     "400": _answer(
+                        t,
                         HTTPStatus.BAD_REQUEST,
                         "The name or the password breaks a rule; `argument` names the field.",
                     ),
@@ -1337,7 +1314,7 @@ def _sign_in_paths() -> dict[str, dict[str, JsonSchema]]:
                 "requestBody": code_body,
                 "responses": {
                     "204": {"description": "The code is right."},
-                    "400": _answer(HTTPStatus.BAD_REQUEST),
+                    "400": _answer(t, HTTPStatus.BAD_REQUEST),
                     "401": wrong_setup_code,
                     **refused,
                     **waits,
@@ -1354,9 +1331,9 @@ def _sign_in_paths() -> dict[str, dict[str, JsonSchema]]:
                 "requestBody": _form_body({"username": text, "password": secret}),
                 "responses": {
                     "200": _ok("PasswordCheck", "What it lacks."),
-                    "400": _answer(HTTPStatus.BAD_REQUEST),
+                    "400": _answer(t, HTTPStatus.BAD_REQUEST),
                     **refused,
-                    "503": _answer(HTTPStatus.SERVICE_UNAVAILABLE),
+                    "503": _answer(t, HTTPStatus.SERVICE_UNAVAILABLE),
                 },
                 "security": public,
             }
@@ -1385,7 +1362,7 @@ def _sign_in_paths() -> dict[str, dict[str, JsonSchema]]:
                 ),
                 "responses": {
                     "202": _ok("JobQueued", "The restore runs as a job."),
-                    "400": _answer(HTTPStatus.BAD_REQUEST),
+                    "400": _answer(t, HTTPStatus.BAD_REQUEST),
                     "401": wrong_setup_code,
                     **refused,
                     **waits,
@@ -1406,7 +1383,7 @@ def _sign_in_paths() -> dict[str, dict[str, JsonSchema]]:
                 "requestBody": _form_body({**setup_code, "upload": text}, "upload"),
                 "responses": {
                     "200": _ok("SetupPreview", "The preview."),
-                    "400": _answer(HTTPStatus.BAD_REQUEST),
+                    "400": _answer(t, HTTPStatus.BAD_REQUEST),
                     "401": wrong_setup_code,
                     **refused,
                     **waits,
@@ -1432,8 +1409,8 @@ def _sign_in_paths() -> dict[str, dict[str, JsonSchema]]:
                 ],
                 "responses": {
                     "200": _ok("RestoreState", "Its state."),
-                    "404": _answer(HTTPStatus.NOT_FOUND),
-                    "503": _answer(HTTPStatus.SERVICE_UNAVAILABLE),
+                    "404": _answer(t, HTTPStatus.NOT_FOUND),
+                    "503": _answer(t, HTTPStatus.SERVICE_UNAVAILABLE),
                 },
                 "security": [{}],
             }
@@ -1479,7 +1456,7 @@ def _transfer_schemas() -> dict[str, JsonSchema]:
     }
 
 
-def _transfer_paths() -> dict[str, dict[str, JsonSchema]]:
+def _transfer_paths(t: Translator) -> dict[str, dict[str, JsonSchema]]:
     """The uploads in pieces after tus 1.0.0 (Core, Creation, Termination) and the downloads."""
     header = {"type": "string"}
     whole = {"type": "string", "pattern": "^[0-9]+$"}
@@ -1506,10 +1483,10 @@ def _transfer_paths() -> dict[str, dict[str, JsonSchema]]:
     }
     offset = {"Upload-Offset": {"description": "The bytes the server has.", "schema": whole}}
     common = {
-        "400": _answer(HTTPStatus.BAD_REQUEST, "A header is missing or cannot be read."),
-        "404": _answer(HTTPStatus.NOT_FOUND, "No such upload, or another's."),
+        "400": _answer(t, HTTPStatus.BAD_REQUEST, "A header is missing or cannot be read."),
+        "404": _answer(t, HTTPStatus.NOT_FOUND, "No such upload, or another's."),
         "412": {"description": "Another tus version than 1.0.0."},
-        "503": _answer(HTTPStatus.SERVICE_UNAVAILABLE),
+        "503": _answer(t, HTTPStatus.SERVICE_UNAVAILABLE),
     }
 
     def announce(name: str, *, setup: bool) -> JsonSchema:
@@ -1533,9 +1510,9 @@ def _transfer_paths() -> dict[str, dict[str, JsonSchema]]:
                     "description": "Announced.",
                     "headers": {"Location": {"schema": header}, **offset},
                 },
-                "403": _answer(HTTPStatus.FORBIDDEN, "The purpose is not for this account."),
-                "413": _answer(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "The file is too large."),
-                "507": _answer(_NO_ROOM, "/config has no room for the file."),
+                "403": _answer(t, HTTPStatus.FORBIDDEN, "The purpose is not for this account."),
+                "413": _answer(t, HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "The file is too large."),
+                "507": _answer(t, _NO_ROOM, "/config has no room for the file."),
                 **common,
             },
             "x-aquarium-client": False,
@@ -1577,17 +1554,18 @@ def _transfer_paths() -> dict[str, dict[str, JsonSchema]]:
                 },
                 "responses": {
                     "204": {"description": "Appended.", "headers": offset},
-                    "409": _answer(HTTPStatus.CONFLICT, "The piece begins elsewhere."),
+                    "409": _answer(t, HTTPStatus.CONFLICT, "The piece begins elsewhere."),
                     "413": _answer(
-                        HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "The piece reaches past the size."
+                        t, HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "The piece reaches past the size."
                     ),
                     "415": {"description": f"The body is not `{PIECE_TYPE}`."},
                     "422": _answer(
+                        t,
                         HTTPStatus.UNPROCESSABLE_CONTENT,
                         "The purpose refused the complete file, such as one that is no backup.",
                     ),
-                    "423": _answer(HTTPStatus.LOCKED, "Another request appends right now."),
-                    "507": _answer(_NO_ROOM, "/config is full."),
+                    "423": _answer(t, HTTPStatus.LOCKED, "Another request appends right now."),
+                    "507": _answer(t, _NO_ROOM, "/config is full."),
                     **common,
                 },
             },
@@ -1618,7 +1596,9 @@ def _transfer_paths() -> dict[str, dict[str, JsonSchema]]:
     for item in setup_paths.values():
         for operation in item.values():
             operation["security"] = setup_security
-            _also(operation["responses"], HTTPStatus.CONFLICT, "A user exists, the setup is over.")
+            _also(
+                t, operation["responses"], HTTPStatus.CONFLICT, "A user exists, the setup is over."
+            )
     signed_in = {
         UPLOADS_PATH: {"post": announce("upload", setup=False)},
         UPLOAD_PATH: one("upload", setup=False),
@@ -1656,14 +1636,15 @@ def _transfer_paths() -> dict[str, dict[str, JsonSchema]]:
                         },
                     },
                     "206": {"description": "The range of `Content-Range`."},
-                    "403": _answer(HTTPStatus.FORBIDDEN, "The purpose is not for this account."),
-                    "404": _answer(HTTPStatus.NOT_FOUND, "No such purpose or file."),
+                    "403": _answer(t, HTTPStatus.FORBIDDEN, "The purpose is not for this account."),
+                    "404": _answer(t, HTTPStatus.NOT_FOUND, "No such purpose or file."),
                     "412": {"description": "The file is no longer the one `If-Match` names."},
                     "416": _answer(
+                        t,
                         HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE,
                         "The range lies outside the file.",
                     ),
-                    "503": _answer(HTTPStatus.SERVICE_UNAVAILABLE),
+                    "503": _answer(t, HTTPStatus.SERVICE_UNAVAILABLE),
                 },
                 "x-aquarium-client": False,
             }
@@ -1671,5 +1652,5 @@ def _transfer_paths() -> dict[str, dict[str, JsonSchema]]:
     }
     for item in signed_in.values():
         for operation in item.values():
-            operation["responses"]["401"] = _answer(HTTPStatus.UNAUTHORIZED)
+            operation["responses"]["401"] = _answer(t, HTTPStatus.UNAUTHORIZED)
     return {**signed_in, **setup_paths}

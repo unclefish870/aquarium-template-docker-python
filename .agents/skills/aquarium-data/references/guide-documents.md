@@ -78,8 +78,8 @@ What it returns is a copy the caller may change.
 Shipped facts the program never changes while it runs (DAT-03, DAT-09): units, currencies, rates, codes, mappings,
 default lists. They replace every constant table in the code (DAT-15).
 
-1. **Model** in `platform/reference/models.py`, with `db_table` equal to the seed's name; replace the sample
-   `MediaType` with the program's own once it has reference data.
+1. **Model** in `platform/reference/models.py`, with `db_table` equal to the seed's name, beside the template's
+   own (`MediaType` and others), which stay.
 2. **Migration** in `platform/reference/migrations/` (the schema).
 3. **Seed** `reference/seed/<table>.csv`: header row with the column names, commas, UTF-8 with BOM, LF, quoted as RFC
    4180, sorted by the primary key (FMT-08). The image build creates `reference.sqlite` from it; the file is never

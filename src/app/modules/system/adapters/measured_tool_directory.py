@@ -1,7 +1,7 @@
 """Adapter: the tools and the system as they are now, for the record of the start (DAT-07).
 
 It asks no tool itself: every wrapper describes its own (SEC-02), and `platform/tools.py` keeps
-what is expensive to find out in the file cache (DAT-18).
+what is expensive to find out with the kept results (DAT-18).
 """
 
 from collections.abc import Callable, Sequence
@@ -24,7 +24,7 @@ class MeasuredToolDirectory:
     Args:
         wrappers: The wrappers of the program's tools; bootstrap.py adds each one it wires, so
             the list may still grow until the start measures.
-        cache: The file cache, for the tools' versions and checksums.
+        cache: The kept results, for the tools' versions and checksums.
         program: Python and the architecture.
         targets: config/build/targets.toml, which names the base image.
         cores: Measures the usable cores and the CPU quota.

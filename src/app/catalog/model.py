@@ -194,6 +194,8 @@ class Command:
     # Never through an access from outside or MCP, whatever its role: the management of the
     # accesses themselves (UI-18, MCP-02).
     inside_only: bool = False
+    # It changes the schedules: an MCP tool only with `mcp.schedule_changes` (MCP-02, DAT-16).
+    changes_schedules: bool = False
     # aquarium:end block external-access
 
     @property

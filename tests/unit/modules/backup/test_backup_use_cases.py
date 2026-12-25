@@ -58,12 +58,14 @@ from app.modules.backup.application.ports.backup_ports import PendingRestore
 from app.platform import locks, restore_handover
 from app.platform.config_files import ConfigFiles
 from app.platform.database import uri
-from app.platform.file_cache import FileCache
 from app.platform.gateways.file_gateway import LocalArea
 from app.platform.outbox import Outbox
 from app.platform.restore_handover import CALLER, Handover
+from app.platform.results import FILE as RESULTS
+from app.platform.results import KeptResults
 from app.platform.signing import KEY_FILE, SigningKey
 from conftest import logged
+from kept_results import results_in
 
 PROGRAM = ProgramInfo("myprog", "1.4.0", "3.14.8", "x86_64")
 
@@ -109,9 +111,9 @@ class Volumes:
         self.source = LocalData(
             ConfigFiles(self.config),
             self.config / "outbox",
-            ("logs", "cache"),
+            ("logs",),
             self.config / "locks",
-            kept_out=(str(KEY_FILE),),
+            kept_out=(str(KEY_FILE), str(RESULTS)),
         )
         self.key = SigningKey(lambda: None, ConfigFiles(self.config))
         self.archives = _store(self.config, self.backups, signer=self.key)
@@ -377,8 +379,8 @@ def test_a_changed_file_fails_verification_and_restore(volumes: Volumes) -> None
 
 
 def test_the_last_check_is_kept_until_the_archive_changes(volumes: Volumes) -> None:
-    """DAT-18: the list shows the last check without reading the archive again (file cache)."""
-    checks = FileCache(ConfigFiles(volumes.config).below("cache"), 1)
+    """DAT-18: the list shows the last check without reading the archive again."""
+    checks = results_in(volumes.config)
     archives = _store(
         volumes.config, volumes.backups, signer=volumes.key, checks=checks, now=volumes.clock
     )
@@ -401,7 +403,7 @@ def test_an_archive_put_in_place_with_the_same_size_and_time_counts_as_unchecked
     volumes: Volumes,
 ) -> None:
     """BAK-03: `cp -p` or `rsync -t` keep size and time; the inode tells the file apart."""
-    checks = FileCache(ConfigFiles(volumes.config).below("cache"), 1)
+    checks = results_in(volumes.config)
     archives = _store(
         volumes.config, volumes.backups, signer=volumes.key, checks=checks, now=volumes.clock
     )
@@ -416,30 +418,33 @@ def test_an_archive_put_in_place_with_the_same_size_and_time_counts_as_unchecked
 
 
 def test_a_restore_never_trusts_the_kept_check(volumes: Volumes) -> None:
-    """DAT-18: a check the cache claims sound, also a forged one, never spares the restore's."""
-    checks = FileCache(ConfigFiles(volumes.config).below("cache"), 1)
+    """DAT-18: a kept check that claims sound, also a forged one, never spares the restore's."""
+    checks = results_in(volumes.config)
     volumes.archives = _store(
         volumes.config, volumes.backups, signer=volumes.key, checks=checks, now=volumes.clock
     )
     name = volumes.create().name
     VerifyBackup(volumes.archives, volumes.key)(name)
-    entry = next((volumes.config / "cache").rglob("*.json"))
-    kept = entry.read_text(encoding="utf-8")
+    key = "backup-check:{0}:{1.st_size}:{1.st_mtime:.6f}:{1.st_ino}"
+    kept = checks.get(key.format(name, (volumes.backups / name).stat()))
+    assert kept is not None
     _rewrite(
         volumes.backups / name,
         lambda member, data: b"<x/>" if member.endswith("notes.xml") else data,
     )
-    info = (volumes.backups / name).stat()
-    key = f"backup-check:{name}:{info.st_size}:{info.st_mtime:.6f}:{info.st_ino}"
-    checks.set(key, json.loads(kept)["value"])  # forged: the changed archive claims sound
+    # forged: the changed archive claims sound
+    checks.set(key.format(name, (volumes.backups / name).stat()), kept)
     checked = volumes.archives.list()[0].checked
     assert checked is not None
     assert checked.sound
     with pytest.raises(BackupDamagedError):
         volumes.restore()(name, verify=False)
     assert volumes.notes() == ["kept"]
-    # The file cache is never backed up: nothing in it is needed to restore.
-    assert not any(f.path.startswith("cache/") for f in volumes.archives.manifest(name).files)
+    # The kept results are never backed up: nothing in them is needed to restore.
+    volumes.clock.now += timedelta(seconds=1)
+    later = volumes.create().name
+    assert (volumes.config / RESULTS).exists()
+    assert str(RESULTS) not in {f.path for f in volumes.archives.manifest(later).files}
 
 
 def test_a_truncated_archive_is_damaged(volumes: Volumes) -> None:
@@ -1061,7 +1066,7 @@ def test_soft_restores_another_keys_backup_without_a_question_and_warns(
 
 
 def test_the_list_tells_another_keys_backup_once_checked(volumes: Volumes) -> None:
-    checks = FileCache(ConfigFiles(volumes.config).below("cache"), 1)
+    checks = results_in(volumes.config)
     name = volumes.create().name
     _new_installation(volumes)
     archives = _store(
@@ -1161,7 +1166,7 @@ def _store(
     backups: Path,
     *,
     signer: SigningKey,
-    checks: FileCache | None = None,
+    checks: KeptResults | None = None,
     now: Callable[[], datetime] | None = None,
 ) -> TarArchiveStore:
     """The archives as the program wires them: made in the outbox, delivered to `backups`."""

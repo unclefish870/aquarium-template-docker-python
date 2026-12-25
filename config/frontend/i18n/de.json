@@ -1309,6 +1309,10 @@
     "log_hint_container": "Die Einzelheiten stehen im Container-Log (docker logs <container>).",
     "log_hint_files": "Die Einzelheiten stehen in {folder}/error.log und im Container-Log.",
     "manage_instead": "manage {command} gibt es nicht: Benutzer werden mit den Befehlen des Programms verwaltet, die jede Änderung prüfen und protokollieren. Verwenden Sie: {instead}",
+    "manage_use": {
+      "createsuperuser": "new user <name> --role admin",
+      "changepassword": "edit password <user>"
+    },
     "manage_refused": "manage {command} gibt es nicht. manage führt nur die Wartungsbefehle {allowed} aus.",
     "manage_server": "manage {command} würde Djangos eigenen Server starten, den das Programm nicht verwendet; starten Sie die Weboberfläche mit serve.",
     "migration_failed": "Die Datenbankmigration {file} ist fehlgeschlagen und wurde zurückgenommen: {detail}",
@@ -1676,6 +1680,21 @@
       "deny": "Ablehnen",
       "invalid": "Auf diese Anmeldeanfrage gibt es keine Antwort: {reason}",
       "confirm_first": "Die Bestätigung Ihres Passworts ist inzwischen abgelaufen. Gehen Sie zurück zum Client und beginnen Sie die Verbindung neu."
+    },
+    "answer": {
+      "bad_request": "Der Aufruf passt nicht zum Befehl (Exit-Code 2), oder eine genannte Einstellung ist unbekannt oder ungültig.",
+      "unauthorized": "Nicht angemeldet.",
+      "forbidden": "Nicht erlaubt: ein Befehl, den die Rolle nicht freigibt, ein Eintrag eines anderen Benutzers, oder das Passwort muss erneut bestätigt werden (`/api/v1/confirmation`).",
+      "not_found": "Das genannte Objekt gibt es nicht.",
+      "conflict": "Der Befehl kann gerade nicht laufen, oder die Daten stammen aus einer neueren Version (Exit-Codes 6, 7, 130).",
+      "precondition_failed": "Der Eintrag hat sich seit dem Lesen geändert: `If-Match` nennt eine ältere Version.",
+      "unprocessable_content": "Eine Regel des Programms lehnt die Eingabe ab (Exit-Code 5).",
+      "precondition_required": "`If-Match` mit der Version des Eintrags fehlt.",
+      "too_many_requests": "Zu viele Aufrufe dieses Befehls; `Retry-After` nennt, wann es wieder geht.",
+      "internal_server_error": "Ein unerwarteter Fehler; `error_id` nennt ihn im Protokoll.",
+      "bad_gateway": "Ein externes Werkzeug oder ein anderes System hat einen Fehler gemeldet (Exit-Code 4).",
+      "service_unavailable": "Eine Wiederherstellung läuft; `Retry-After` nennt, wann es wieder geht.",
+      "csrf_refused": "Das CSRF-Token des Cookies fehlt oder ist falsch."
     }
   },
   "vue": {
@@ -3005,7 +3024,11 @@
     "secret_line": "Client-Geheimnis: {secret}",
     "token_url": "Der Client holt seine Tokens mit Client Credentials von /o/token/.",
     "connection": "MCP-Verbindung",
-    "origin": "von {origin}"
+    "origin": "von {origin}",
+    "scope": {
+      "read": "Die Befehle der Stufe `read`.",
+      "operate": "Die Befehle der Stufen `read` und `operate`."
+    }
   },
   "user_secrets": {
     "none": "Das Programm fragt seine Benutzer nach keinen Zugangsdaten.",

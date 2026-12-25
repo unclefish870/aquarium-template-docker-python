@@ -19,11 +19,6 @@ from app.kernel.exit_codes import ExitCode
 # The only Django commands `manage` hands on (UI-04): maintenance of its tables. Accounts
 # are managed with the user commands, which check, log and audit (LOG-14).
 MAINTENANCE = frozenset({"migrate", "showmigrations", "check", "clearsessions"})
-# What to use instead of the Django commands people know.
-_INSTEAD = {
-    "createsuperuser": "new user <name> --role admin",
-    "changepassword": "edit password <user>",
-}
 # Django's own servers, which the program never uses; `serve` starts its web interface.
 _SERVERS = frozenset({"runserver", "testserver"})
 
@@ -94,9 +89,8 @@ def _refusal(app: Application, command: str) -> str:
     if command in _SERVERS:
         return app.translator.text("error.manage_server", command=command)
     allowed = ", ".join(sorted(MAINTENANCE))
-    instead = _INSTEAD.get(command)
-    if instead is not None:
-        return app.translator.text(
-            "error.manage_instead", command=command, instead=f"{app.program.name} {instead}"
-        )
+    instead = f"error.manage_use.{command}"  # what to use for a Django command people know
+    if app.translator.has(instead):
+        use = f"{app.program.name} {app.translator.text(instead)}"
+        return app.translator.text("error.manage_instead", command=command, instead=use)
     return app.translator.text("error.manage_refused", command=command or "-", allowed=allowed)

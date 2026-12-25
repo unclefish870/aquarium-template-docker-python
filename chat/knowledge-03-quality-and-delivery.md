@@ -2581,7 +2581,7 @@ The type checker refuses any other path, and `test_data_worlds.py` refuses a wra
 Every wrapper also describes its tool: its name, its path and what the tool says of itself (its version, what this
 build can do, and whether the wrapper can work with it). `bootstrap.py` adds every wrapper wired (a module's in `parts.wrappers` of `wiring.py`) to the tool
 directory, which each start of the program records with the system profile in the program's documents (`/config/documents/system.tinydb`, DAT-07);
-asking the tool and hashing its file are kept in the file cache, so that a start measures only tools that changed
+asking the tool and hashing its file are kept results, so that a start measures only tools that changed
 (DAT-18). `status` and the pages Status and About show the directory. A task never knows its tool: the wiring
 names the tools of a task to the jobs module, and a job of that task is queued and started only while the directory
 says each of them is there and fits.
@@ -5641,7 +5641,8 @@ for instance, loses its newest rather than filling the memory. The processes tha
 the Stewards, the Watcher) append their events as JSON lines to a spool of their own on the tmpfs `/run/aquarium`, and
 the worker process of `serve` stores them every second. A spool holds at most 2 MiB: a full one keeps what it holds,
 which shows how it began, drops the newer entries, and once it has room again says how many with one entry
-`event_spool_dropped` (DAT-17).
+`event_spool_dropped` (DAT-17). The events a webhook may get (UI-20) take the same way, at any level, into the table
+`webhook_event`: no log call waits for the database, and none fails because of it.
 
 **Why.** With several processes (UI-02) an in-memory buffer would show each worker's own events only, and a restart
 would empty it; the table is shared by every process and survives restarts. A process that never opens a database
@@ -7043,7 +7044,7 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Encrypted backups | AES-256-GCM from `cryptography` in `app.platform.encryption`, the key derived with scrypt from the password of the Docker secret `backup_password` (BAK-07) | only when the plan asks for encrypted backups; never a second cipher | building block `backup-encryption` |
 | Secrets in the database | `Sealer` in `app.platform.sealed` (AES-256-GCM from `cryptography`, key per purpose from the program's secret key, owner-bound, SEC-05) | every secret a module keeps in the database; never a second AES-GCM or Fernet wrapper | base |
 | Access data of users | `SecretVault` of the module `vault`, the page "My access data" (SEC-05) | what one user signs in with at another service; what every user shares is a connection (UI-20) | building block `user-secrets` |
-| Caches | Aquarium Halo through Django's cache framework: Halo 1, the blade cache, with cachetools in each process; Halo 2, the rack cache, with diskcache on a tmpfs for the container; JSON files in `/config/cache` (DAT-18) | one cache per kind of data, copies only, never pickled; kept current by versions; sized by the memory regulator | base |
+| Caches | Aquarium Halo through Django's cache framework: Halo 1, the blade cache, with cachetools in each process; Halo 2, the rack cache, with diskcache on a tmpfs for the container; the kept results among the documents (DAT-18) | one cache per kind of data, copies only, never pickled; kept current by versions; sized by the memory regulator | base |
 | Document-like program information | TinyDB with tinydb-smartcache, sortedcontainers for indexes and Python's `json` (`files.encode_json`); every change a changeset of whole documents (`app.platform.document_record`), written by the Scribe (DAT-07) | read in every process, written by one; every change sets or deletes a whole document | base |
 | Reference data | reference database from CSV seeds (DAT-09) | – | base |
 | Configuration | files in JSON, YAML and XML, TOML for the build (FMT) | values may be loaded into the database at start | base |

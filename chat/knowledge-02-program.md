@@ -3082,9 +3082,9 @@ and the one way does the rest (ARC-08):
   `<need>_1`, `<need>_2`, … The program's health never depends on another service.
 - **Webhooks** send chosen events to other services: an administrator names an address and its events, from
   `connections.webhook_events` only; every delivery is signed after Standard Webhooks (`webhook-id`,
-  `webhook-timestamp`, `webhook-signature`), its secret shown once. Every process spools the events, the worker posts
-  them every five seconds and tries a failed one again after 5 seconds, 5 and 30 minutes, 2, 5 and 10 hours, then
-  logs `webhook_failed`; ended deliveries stay `connections.deliveries_keep_days` (DAT-17).
+  `webhook-timestamp`, `webhook-signature`), its secret shown once. Every process stores the
+  events with those of the event table (`webhook_event`, LOG-09), the worker posts them every five seconds and tries a
+  failed one again after 5 seconds, 5 and 30 minutes, 2, 5 and 10 hours, then logs `webhook_failed`; ended deliveries stay `connections.deliveries_keep_days` (DAT-17).
 - **Only administrators, never from outside.** The commands of connections and webhooks are for administrators and
   are never reachable through an access from outside or MCP (UI-18): whoever sets an address decides where the
   program's calls go. A webhook opens no door; a service that controls the program uses the external API.
@@ -4018,8 +4018,8 @@ The full walk with code, the queries SQLite likes and the traps of the ORM:
   `tinydb_tool_directory.py` (module `system`).
 - **Reference data** (DAT-09): a model in `platform/reference/models.py` with its migration, the rows as
   `reference/seed/<table>.csv` (commas, UTF-8 with BOM, header row, FMT-08). Changed in the dev container directly in
-  the database, written back with `scripts/dev scripts/reference.py dump`. Replace the sample `media_type` with the
-  program's own.
+  the database, written back with `scripts/dev scripts/reference.py dump`. The template's own
+  tables there (`docs/data.md`) stay; the program adds its own beside them.
 - **Mirrors:** what is reviewed as a file but must be queried (the catalog, the texts) is loaded by the start into a
   table when its checksum changed, in one transaction under the migration lock (`platform/shipped.py`).
 
@@ -4213,8 +4213,8 @@ removing it also removes the backup before migrations.
   hold fails the backup by name; nothing is left out. The database belongs to the program alone: a restore replaces
   everything in its schema.
 
-Not included: secrets mounted under `/run/secrets` (they belong to the deployment, SEC-05), the file cache
-`/config/cache` and the rack cache on its tmpfs (DAT-18), whatever `backup.exclude` says (a restore leaves it alone
+Not included: secrets mounted under `/run/secrets` (they belong to the deployment, SEC-05), the kept results
+(`/config/documents/results.tinydb`) and the rack cache on its tmpfs (DAT-18), whatever `backup.exclude` says (a restore leaves it alone
 too), the lock files in `/config/locks`, the read-only reference
 database (it ships with the program), the record of which data volume the config volume belongs to (it belongs to the installation,
 CTR-13), the folders of a running or failed update (DAT-04; restored, they would put their old copies over the restored
@@ -4988,7 +4988,7 @@ copies suffice.
 **Rule.** All internal data lives on the volume mounted at `/config`: the databases (`core.sqlite`, `program.sqlite`),
 the documents (`documents/<group>.tinydb`, DAT-07), generated keys, the program version that last started on it
 (DAT-04), the record of the data volume (CTR-13), optional log files (`/config/logs`, LOG-08), exports waiting for their
-download (DAT-06), the file cache (`/config/cache`, DAT-18) and the instance lock. Django writes the databases and the
+download (DAT-06), the bytes of running uploads (`/config/inbox/uploads`, DAT-05) and the instance lock. Django writes the databases and the
 Scribe the documents; every other file, and every document the Scribe writes, goes through one writer, `ConfigFiles`
 (`platform/config_files.py`, ARC-14): paths relative to the volume, atomic with `fsync` of file and folder, no symbolic
 link followed, and before a large write a check that `config.reserve_mb` stays free, so that a full volume stops one
@@ -5094,7 +5094,7 @@ it only while the document still has that version, and refuses it otherwise (`Ch
 UI-18); a change sent again after its write changes nothing more. Such a document travels with the account's
 preferences (FMT-07) and goes with the account.
 
-What is expensive to measure behind it (asking a tool for its version, hashing its file) lives in the file cache,
+What is expensive to measure behind it (asking a tool for its version, hashing its file) is a kept result,
 never in TinyDB (DAT-18): the documents are a record that a backup holds, the cache only a copy. Which tool a program
 takes for a task, where it has several, is the program's own logic; the directory only says what is there.
 
@@ -5469,7 +5469,7 @@ job's output goes after `jobs.output_keep_days` and no later than its job, and a
 stay; the answers of requests by their ID (CTR-15) go once their time to be sent again is over; with the block
 `external-access`, expired tokens and codes of `django-oauth-toolkit` go, and a rotated refresh token seven days after
 its rotation (until then, a client that sends it again loses every token of its sign-in; the toolkit's own `cleartokens`
-would keep them for ever); the measured minutes of the status page keep one day (UI-13); the file cache keeps below
+would keep them for ever); the measured minutes of the status page keep one day (UI-13); the kept results stay below
 `cache.files_max_mb` (DAT-18). What a process or the browser keeps in memory beside the caches of DAT-18 (the effective
 settings, the counters of a request, a value a function computes once, the browser's last answers) is bounded by its
 design. A structural test refuses a table or a value kept by a function without one; an integration test refuses an
@@ -5482,9 +5482,9 @@ or in a writable external folder at least a day ago. A file of any other name st
 looks similar. It removes ended jobs after their time, and
 interrupted jobs nobody continued as long after their last change (waiting and running jobs stay, and the newest job
 of all, so that no number is handed out twice), the lock files
-of removed jobs, ended sessions, temporary files of killed processes once they are an hour old, and the entries of the
-file cache written longest ago beyond its limit; every minute it removes the exported files nobody fetched (DAT-06). It logs what it removed
-(`data_pruned`). `status` and `/metrics` show what each entry of `/config` takes.
+of removed jobs, ended sessions, temporary files of killed processes once they are an hour old, and the kept results
+written longest ago beyond their limit; every minute it removes the exported files nobody fetched (DAT-06). It logs
+what it removed (`data_pruned`). `status` and `/metrics` show what each entry of `/config` takes.
 
 The same holds outside the volume: what a process keeps in its memory, on the tmpfs `/run/aquarium` or in
 `/dev/shm/aquarium` (tables of open requests, readings, queues, spools, marks, the label sets of the metrics) has a
@@ -5528,8 +5528,8 @@ these names: "Halo" written out, with its number and its name, never a short for
 | Halo 1 | the blade cache | the threads of one process; each process has its own | cachetools' `TLRUCache` (`platform/cache_blade.py`), Django's cache `blade` | in the process's memory, as bytes: JSON written by `files.encode_json`, or bytes as they are |
 | Halo 2 | the rack cache | every process of the container | diskcache with 16 shards and 4 more for counts (`platform/cache_backend.py`, `cache_shards.py`), Django's cache `default` | SQLite files on the tmpfs `/run/aquarium/cache`, plain JSON and raw numbers (`SafeJSONDisk`, SEC-04) |
 
-Beside Halo stand the file cache, JSON files in `/config/cache` (`platform/file_cache.py`) for what is expensive to
-compute and cheap to keep across starts, the documents' own query caches and indexes (DAT-07), and SQLite's page cache
+Beside Halo stand the kept results, documents in `/config/documents/results.tinydb` (`platform/results.py`) for what is
+expensive to compute and cheap to keep across starts, the documents' own query caches and indexes (DAT-07), and SQLite's page cache
 of each connection (DAT-14).
 
 **Every kind of data has exactly one cache, fixed in the code**, and no access goes around it; there is no decision per
@@ -5544,7 +5544,7 @@ call. The directory:
 | the sessions | Halo 2 | `session:<version>:<key>` (`cached_db`, SEC-08) | the version `sessions` |
 | the counts of the API calls (UI-18) | Halo 2, the shards of the counts | `count:…` | written to the core database every five seconds; only their time ends them |
 | the registrations of MCP clients per address and hour (MCP-05) | Halo 2, the shards of the counts | `count:mcp_registrations:<address>` | only their hour ends them |
-| the last check of each backup archive (BAK-03), the measured facts of each external program (SEC-02) | the file cache | the source as it is: path, size, modification time and inode | the key itself |
+| the last check of each backup archive (BAK-03), the measured facts of each external program (SEC-02) | the kept results | the source as it is: path, size, modification time and inode | the key itself |
 | the documents | their query caches and indexes | the file's inode, modification time and size | the file itself (DAT-07) |
 | every other table | SQLite's page cache | – | SQLite |
 
@@ -5572,7 +5572,7 @@ signing out counts at once in every process.
   event table, a job's output and item results, the activity of each minute): at intervals, at once when a batch is
   full, the rest at the end, never during a restore (BAK-04). A missing or emptied entry is never an error: it is read
   or computed anew. `serve` empties Halo 2 at its start and before it switches the files of a restore; Halo 2 and the
-  file cache are never backed up and never restored (BAK-02).
+  kept results are never backed up and never restored (BAK-02).
 - **Halo 2 works or the program does not:** every process checks it at its start (a tmpfs, the rights of `/config`,
   every shard opens and takes its write lock) and refuses to start otherwise. A locked shard is waited for, reading and
   writing alike (`retry=True` on every write, which a structural test requires), so a busy cache is slow, never empty,
@@ -5606,15 +5606,14 @@ signing out counts at once in every process.
   frees at once, Halo 1 first and Halo 2 last, each down to its least; below it, it grows slowly the caches that are
   full, by their hits per byte. Only when every cache holds its least do the stages of the emergency mode follow
   (CTR-16). `compose.yaml` gives the tmpfs `/run/aquarium` a third of the host's memory (`size=33%`), a ceiling that
-  reserves nothing; the program refuses to start below 64 MiB. The file cache counts against the disk instead: it
-  stays below `cache.files_max_mb` (256) and keeps a tenth of its file system free; the clean-up removes the entries
-  written longest ago first (DAT-17).
+  reserves nothing; the program refuses to start below 64 MiB. The kept results count against the disk
+  instead: they stay below `cache.files_max_mb` (256); the clean-up removes those written longest ago first (DAT-17).
 
 **Why.** Without caches, every signed-in request reads its session, its account, its role and the settings of its
 account before its own work. One fixed cache per kind of data keeps the way of every value clear: each cache serves
 one part of the program, and nothing decides at run time where to look. The versions keep every copy exactly as
 current as the database at the cost of one query; the rack cache makes signing out count at once in every process; the
-file cache spares reading gigabytes of archives to show a list. The regulator gives the memory to the cache whose hits
+kept results spare reading gigabytes of archives to show a list. The regulator gives the memory to the cache whose hits
 earn it, and takes it back before the container runs short.
 
 **Rejected alternatives.** "Redis, Valkey or Memcached": a server process in the container for what files on a tmpfs
@@ -5707,8 +5706,8 @@ What it returns is a copy the caller may change.
 Shipped facts the program never changes while it runs (DAT-03, DAT-09): units, currencies, rates, codes, mappings,
 default lists. They replace every constant table in the code (DAT-15).
 
-1. **Model** in `platform/reference/models.py`, with `db_table` equal to the seed's name; replace the sample
-   `MediaType` with the program's own once it has reference data.
+1. **Model** in `platform/reference/models.py`, with `db_table` equal to the seed's name, beside the template's
+   own (`MediaType` and others), which stay.
 2. **Migration** in `platform/reference/migrations/` (the schema).
 3. **Seed** `reference/seed/<table>.csv`: header row with the column names, commas, UTF-8 with BOM, LF, quoted as RFC
    4180, sorted by the primary key (FMT-08). The image build creates `reference.sqlite` from it; the file is never
@@ -6021,7 +6020,7 @@ The test is what the data **is for**: content the program works on, or instructi
 | an export of a list | neither kept | `/config/outbox/downloads/`, five minutes | handed over, then gone (DAT-06) |
 | a backup | outside, fixed | `/data/backups/` | only the backup function writes there (BAK-05) |
 | the tool directory and the system profile | inside | document in `documents/system.tinydb` | the program's record of its environment |
-| the measured version and checksum of a tool | inside, a copy | the file cache `/config/cache` | expensive to measure, cheap to make again (DAT-18) |
+| the measured version and checksum of a tool | inside, a copy | a kept result in `documents/results.tinydb` | expensive to measure, cheap to make again (DAT-18) |
 | units, currencies, tax rates, country codes, media types the program ships | inside, read only | the reference database from seeds | shipped lookup data (DAT-09) |
 | the texts of the interface | inside | Git is the source, the start mirrors them into `core.sqlite` | the code reads them from the database |
 | a password of another service, a key | neither | a Docker secret (SEC-05); generated keys under `/config/keys/` | never in a table, a document or a setting |

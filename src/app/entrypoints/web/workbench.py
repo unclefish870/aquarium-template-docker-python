@@ -11,6 +11,7 @@ from dataclasses import asdict
 
 from app.entrypoints.web.site import Site
 from app.entrypoints.web.theme import contrasts
+from app.platform.reference import facts
 
 # The workbench's address below /app/, as the app's router has it.
 VIEW = "styleguide"
@@ -19,10 +20,11 @@ VIEW = "styleguide"
 def workbench_data(web: Site) -> dict[str, object]:
     """Every token in the light and the dark scheme, and every checked pair with its colors."""
     theme = web.theme
+    pairs = contrasts(theme, facts.color_pairs())
     return {
         "tokens": [
             {"name": name, "light": value, "dark": theme.dark.get(name)}
             for name, value in theme.tokens.items()
         ],
-        "contrasts": [{**asdict(pair), "sufficient": pair.sufficient} for pair in contrasts(theme)],
+        "contrasts": [{**asdict(pair), "sufficient": pair.sufficient} for pair in pairs],
     }

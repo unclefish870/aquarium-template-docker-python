@@ -167,7 +167,7 @@ class JobSettings:
 
 @dataclass(frozen=True, slots=True)
 class CacheSettings:
-    """The file cache in `/config/cache` (DAT-18): the clean-up keeps it below `files_max_mb`."""
+    """The kept results (DAT-18): the clean-up keeps them below `files_max_mb`."""
 
     files_max_mb: Positive
 

@@ -113,11 +113,6 @@ class AppPaths:
         return self.config / "program.sqlite"
 
     @property
-    def file_cache(self) -> Path:
-        """The file cache: what is expensive to compute and cheap to keep (DAT-18)."""
-        return self.config / "cache"
-
-    @property
     def rack_cache(self) -> Path:
         """The folder of the cache every process of the container shares, in memory (DAT-18)."""
         return rack_cache_for(self.config)

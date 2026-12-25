@@ -10,10 +10,10 @@ SHA256SUMS.sig` and `sha256sum -c SHA256SUMS`. Every read checks the signature; 
 the fingerprint tells, and the restore decides whether to trust it. Archives are written and read
 as streams, which lets the encryption wrap them; an encrypted archive is signed inside.
 
-`verify` reads the whole archive, which may take long for gigabytes; its result goes to the file
-cache (platform/file_cache.py) under the archive's name, size, modification time and inode, so
+`verify` reads the whole archive, which may take long for gigabytes; its result is a
+kept result (platform/results.py) under the archive's name, size, modification time and inode, so
 that the listing shows the last check without reading the archive again. A changed or replaced
-archive has another key and counts as unchecked. A restore never trusts the cache: it checks
+archive has another key and counts as unchecked. A restore never trusts it: it checks
 every file while it extracts.
 """
 
@@ -52,10 +52,10 @@ from app.modules.backup.domain.archive import (
 )
 from app.platform import signing, system
 from app.platform.config_files import ConfigFiles
-from app.platform.file_cache import FileCache
 from app.platform.files import parse_json
 from app.platform.gateways.file_gateway import locate
 from app.platform.outbox import Outbox
+from app.platform.results import KeptResults
 
 # An archive as it is now: size, modification time and inode; a check holds for this one only.
 type _Version = tuple[int, datetime, int]
@@ -151,7 +151,7 @@ class TarArchiveStore:
         cipher: StreamCipher | None = None,
         *,
         signer: Signer,
-        checks: FileCache | None = None,
+        checks: KeptResults | None = None,
         now: Callable[[], datetime] | None = None,
         shown: Path,
         areas: Mapping[Path, FileArea] | None = None,
@@ -450,7 +450,7 @@ class TarArchiveStore:
             return None
 
     def _checked(self, name: str, version: _Version, own: str | None) -> BackupCheck | None:
-        """The last check of the archive as it is now, from the cache; `None` without one."""
+        """The last check of the archive as it is now, a kept result; `None` without one."""
         if self._checks is None:
             return None
         found = self._checks.get(_check_key(name, version))

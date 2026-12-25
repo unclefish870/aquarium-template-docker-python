@@ -35,9 +35,9 @@ from app.modules.connections import (
     Webhooks,
     checked_connection_name,
     checked_need,
+    checked_ways,
     signature,
 )
-from app.modules.connections.adapters import spool
 from app.modules.connections.adapters.http_outside import HttpOutside, caller_of
 from app.modules.connections.domain.connection import (
     ConnectionCheck,
@@ -57,7 +57,7 @@ from app.modules.connections.domain.webhook import (
     new_secret,
     next_try,
 )
-from app.platform.config_files import ConfigFiles
+from app.platform.files import read_csv
 from app.platform.outgoing import OutgoingRefusedError
 from app.platform.sealed import Sealer
 from fakes.connections import FakeConnections
@@ -715,7 +715,7 @@ def test_the_worker_leaves_the_test_delivery_to_run_webhook() -> None:
     assert len(outside.posts) == 1
 
 
-def test_an_event_stays_in_the_spool_until_its_deliveries_are_stored(tmp_path: Path) -> None:
+def test_an_event_waits_until_its_deliveries_are_stored() -> None:
     """Stopped in between, the program reads it again: at least once, never lost."""
 
     class Breaking(FakeWebhooks):
@@ -726,23 +726,20 @@ def test_an_event_stays_in_the_spool_until_its_deliveries_are_stored(tmp_path: P
                 raise OSError
             super().add(delivery)
 
-    files = ConfigFiles(tmp_path).below(spool.SPOOL)
-    (tmp_path / spool.SPOOL).mkdir(parents=True)
-    (tmp_path / spool.SPOOL / "1.json").write_text(
-        json.dumps({"event": "job_finished", "at": 0, "fields": {"job": 1}}), encoding="utf-8"
-    )
+    logged = [LoggedEvent("job_finished", NOW, {"job": 1}, source=1)]
+    waiting = list(logged)
     store = Breaking()
     hooks = Webhooks(store, FakeOutside(), ("job_finished",), Clock())
     CreateWebhook(hooks, lambda n: b"\x06" * n)(
         "n8n", url="https://n8n.lan/x", events="job_finished"
     )
-    queue = QueueEvents(hooks, lambda: spool.take(files), lambda done: spool.forget(files, done))
+    queue = QueueEvents(hooks, lambda: list(waiting), lambda _done: waiting.clear())
     with pytest.raises(OSError):
         queue()
-    assert [p.name for p in (tmp_path / spool.SPOOL).glob("*.json")] == ["1.json"]
+    assert waiting == logged
     store.broken = False
     assert queue() == 1
-    assert list((tmp_path / spool.SPOOL).glob("*.json")) == []
+    assert waiting == []
 
 
 def test_del_webhook_takes_its_deliveries() -> None:
@@ -759,29 +756,6 @@ def test_del_webhook_takes_its_deliveries() -> None:
 
 
 # Adapters without Django
-
-
-def test_the_spool_keeps_only_offered_events(tmp_path: Path) -> None:
-    files = ConfigFiles(tmp_path).below(spool.SPOOL)
-    handler = spool.SpoolHandler(files, ["job_finished"])
-    logger = logging.getLogger("test.spool")
-    logger.addHandler(handler)
-    logger.propagate = False
-    logger.setLevel(logging.INFO)
-    try:
-        logger.info(Event.JOB_FINISHED, extra={"job": 3, "path": tmp_path})
-        logger.info(Event.BACKUP_FAILED, extra={"backup": "x"})
-        logger.info("plain text")
-    finally:
-        logger.removeHandler(handler)
-    (tmp_path / spool.SPOOL / "0-broken.json").write_text("{", encoding="utf-8")
-    taken = spool.take(files)
-    assert [(e.event, e.fields["job"]) for e in taken] == [("job_finished", 3)]
-    assert taken[0].fields["path"] == str(tmp_path)
-    assert len(list((tmp_path / spool.SPOOL).glob("*.json"))) == 1  # until it is forgotten
-    spool.forget(files, taken)
-    assert list((tmp_path / spool.SPOOL).glob("*.json")) == []
-    assert spool.take(ConfigFiles(tmp_path / "none")) == []
 
 
 def test_a_sealed_secret_opens_only_for_its_owner_and_key() -> None:
@@ -946,7 +920,17 @@ def _servers(docker: dict[str, str] | None = None) -> Connections:
     return Connections({"scans": SCANS, "dav": DAV}, FakeConnections(), given.get)
 
 
+def _ways() -> dict[str, set[str]]:
+    """The ways to sign in of each kind of service, as the reference database gets them."""
+    seed = Path(__file__).resolve().parents[4] / "reference" / "seed" / "sign_in_way.csv"
+    ways: dict[str, set[str]] = {}
+    for service, way in list(read_csv(seed))[1:]:
+        ways.setdefault(str(service), set()).add(str(way))
+    return ways
+
+
 def test_a_file_server_is_one_place_and_signs_in_its_protocol_s_way() -> None:
+    ways = _ways()
     assert checked_need("scans", "p", ("key", "password"), "", kind="sftp").file_server
     assert checked_need("dav", "p", ("basic",), "", kind="webdav").file_server
     assert not checked_need("ha", "p", ("bearer",), "").file_server
@@ -958,7 +942,9 @@ def test_a_file_server_is_one_place_and_signs_in_its_protocol_s_way() -> None:
         (("none",), "ftp", False),
     ]:
         with pytest.raises(DomainError):
-            checked_need("x", "p", auth, "", kind=kind, multiple=multiple)
+            checked_ways(checked_need("x", "p", auth, "", kind=kind, multiple=multiple), ways)
+    for kind, way in [("sftp", "key"), ("webdav", "basic"), ("http", "bearer"), ("http", "none")]:
+        checked_ways(checked_need("x", "p", (way,), "", kind=kind), ways)
 
 
 def test_a_host_key_only_for_sftp_in_the_form_of_known_hosts() -> None:

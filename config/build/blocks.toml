@@ -115,7 +115,7 @@ files = [
     "src/app/modules/system/application/use_cases/transfer_settings.py",
     "tests/unit/modules/system/test_transfer_settings.py",
     "tests/unit/platform/test_settings_definition.py", "tests/conftest.py", "tests/unit/test_serial_tests.py", "tests/support/blocks.py", "tests/support/documents.py", "tests/fakes/__init__.py",
-    "tests/support/databases.py", "tests/support/stores.py", "tests/support/next_version.py", "tests/support/https_proxy.py", "tests/support/ports.py", "tests/fakes/later/**", "tests/fakes/broken/**",
+    "tests/support/databases.py", "tests/support/stores.py", "tests/support/kept_results.py", "tests/support/next_version.py", "tests/support/https_proxy.py", "tests/support/ports.py", "tests/fakes/later/**", "tests/fakes/broken/**",
     "tests/fakes/later_program/**",
     "tests/fakes/later_job.py",
     "tests/fakes/system.py", "tests/fakes/throttle.py", "tests/unit/kernel/**", "tests/unit/platform/test_config.py",
@@ -140,7 +140,7 @@ files = [
     "src/app/platform/cache_store.py", "src/app/platform/cache_shards.py",
     "src/app/platform/group_folder.py",
     "src/app/platform/cache_disk.py", "src/app/platform/cache_blade.py",
-    "src/app/platform/sessions.py", "src/app/platform/file_cache.py",
+    "src/app/platform/sessions.py", "src/app/platform/results.py",
     "src/app/platform/sqlite_backend/**", "src/app/platform/apps.py", "src/app/platform/routers.py",
     "src/app/platform/models.py", "src/app/platform/request_ids.py", "src/app/platform/once.py",
     "src/app/platform/once_run.py",
@@ -152,7 +152,7 @@ files = [
     "tests/unit/platform/test_cache_backend.py", "tests/unit/platform/test_cache_store.py",
     "tests/unit/platform/test_cache_disk.py", "tests/unit/platform/test_versions.py",
     "tests/unit/platform/test_cache_blade.py",
-    "tests/unit/platform/test_file_cache.py",
+    "tests/unit/platform/test_results.py",
     "src/app/modules/system/adapters/models.py", "src/app/modules/system/adapters/migrations/**",
     "src/app/entrypoints/cli/render_data.py", "tests/unit/platform/test_database.py",
     "tests/integration/test_data_program.py", "src/app/modules/jobs/**",
@@ -199,6 +199,7 @@ files = [
     "src/app/modules/backup/adapters/switching.py",
     "src/app/entrypoints/cli/render_backup.py",
     "docs/backup.md", "tests/unit/modules/backup/**", "tests/integration/test_backup_program.py",
+    "tests/integration/test_files_of_1_4_0.py",
     "src/app/entrypoints/web/*", "src/app/entrypoints/web/static/**", "src/app/entrypoints/web/templates/**",
     "config/frontend/ui.json", "biome.json", "tests/unit/entrypoints/web/*.py",
     "tests/integration/test_django_program.py", "tests/integration/test_public_files_program.py",
@@ -218,7 +219,8 @@ files = [
     "frontend/tests/pages/**", "frontend/src/islands/**", "frontend/tests/islands/**",
     # the reference database built from CSV seeds (DAT-09)
     "src/app/platform/reference/*.py", "src/app/platform/reference/migrations/__init__.py",
-    "src/app/platform/reference/migrations/0001_initial.py", "reference/seed/media_type.csv", "scripts/reference.py",
+    "src/app/platform/reference/migrations/0001_initial.py", "reference/seed/media_type.csv",
+    "reference/seed/schedule_form.csv", "reference/seed/sign_in_way.csv", "reference/seed/color_pair.csv", "scripts/reference.py",
     "tests/unit/platform/test_reference.py", "tests/unit/platform/test_reference_script.py", "tests/unit/platform/test_migrations_script.py",
     # TinyDB for the program's documents, written by the scribe (DAT-07)
     "src/app/platform/documents.py", "src/app/platform/document_record.py", "src/app/platform/scribe.py",
@@ -446,6 +448,7 @@ about = "The program can be installed from the browser like an app, with its own
 files = [
     "frontend/build/installable-app.ts", "frontend/src/installable-app/**", "frontend/tests/installable-app/**",
     "config/frontend/app-icons/**", "scripts/app_icons.py", "tests/browser/test_installable_app.py",
+    "reference/seed/app_icon.csv", "reference/seed/app_shortcut.csv",
 ]
 npm = ["vite-plugin-pwa", "workbox-build", "workbox-window"]
 texts = [
@@ -453,8 +456,8 @@ texts = [
     "vue.workbench.sample.update", "vue.workbench.sample.offer", "vue.workbench.sample.none",
 ]
 identifiers = [
-    "installableApp", "installable-app.ts", "registerServiceWorker", "app_manifest", "app_icon", "MANIFEST_ICONS",
-    "app-icons",
+    "installableApp", "installable-app.ts", "registerServiceWorker", "app_manifest", "app_icon", "app-icons",
+    "AppIcon", "AppShortcut", "app_icons", "app_shortcut",
 ]
 
 [block.sortable]

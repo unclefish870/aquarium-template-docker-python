@@ -47,8 +47,8 @@ removing it also removes the backup before migrations.
   hold fails the backup by name; nothing is left out. The database belongs to the program alone: a restore replaces
   everything in its schema.
 
-Not included: secrets mounted under `/run/secrets` (they belong to the deployment, SEC-05), the file cache
-`/config/cache` and the rack cache on its tmpfs (DAT-18), whatever `backup.exclude` says (a restore leaves it alone
+Not included: secrets mounted under `/run/secrets` (they belong to the deployment, SEC-05), the kept results
+(`/config/documents/results.tinydb`) and the rack cache on its tmpfs (DAT-18), whatever `backup.exclude` says (a restore leaves it alone
 too), the lock files in `/config/locks`, the read-only reference
 database (it ships with the program), the record of which data volume the config volume belongs to (it belongs to the installation,
 CTR-13), the folders of a running or failed update (DAT-04; restored, they would put their old copies over the restored

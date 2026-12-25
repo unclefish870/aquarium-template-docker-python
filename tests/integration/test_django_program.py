@@ -7,7 +7,6 @@ on, against temporary volumes and a Django database of its own.
 import json
 import logging
 import re
-import shutil
 import sqlite3
 from collections.abc import Callable
 from contextlib import closing
@@ -41,6 +40,7 @@ from app.modules.system import StatusReport
 from app.platform import cache_store, django_setup, versions
 from app.platform.cache_backend import RackCache
 from app.platform.cache_blade import copy, model_from_row, model_row
+from app.platform.results import FILE as RESULTS
 from conftest import PROGRAM_NAME, Run, logged, program_with
 from databases import live
 from web_client import CODE, PASSWORD, Web, WebFactory, account_model, client, web_factory
@@ -270,7 +270,7 @@ def test_caches_that_are_emptied_are_never_an_error(web: WebFactory) -> None:
     caches["blade"].clear()  # the process's own
     shared = cast("RackCache", caches["default"])
     cache_store.empty(shared.folder)  # the container's, as the start of `serve` does
-    shutil.rmtree(paths.file_cache, ignore_errors=True)  # the files'
+    (paths.config / RESULTS).unlink(missing_ok=True)  # the kept results
     assert ben.client.get("/api/v1/session").status_code == 200  # the session from the database
     assert ben.client.get("/api/v1/dir/job").status_code == 200
     assert shared.has_key(

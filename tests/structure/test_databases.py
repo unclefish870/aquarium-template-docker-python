@@ -28,6 +28,7 @@ CORE_LABELS = frozenset(
         "jobs",
         "schedules",
         "system",
+        "transfer",
         "protection",
         "vault",  # aquarium:block user-secrets
         "web",

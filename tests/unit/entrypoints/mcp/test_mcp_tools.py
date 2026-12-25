@@ -9,7 +9,6 @@ from app.catalog.commands import COMMANDS
 from app.catalog.model import Command, Kind
 from app.entrypoints.mcp.tools import (
     PROFILES,
-    SCHEDULE_CHANGES,
     YES,
     input_schema,
     is_tool,
@@ -72,8 +71,10 @@ def test_each_profile_sees_its_levels_and_never_more() -> None:
 
 
 def test_schedules_change_through_mcp_only_with_the_setting() -> None:
-    assert not SCHEDULE_CHANGES & _names("admin")
-    assert _names("admin", schedule_changes=True) >= SCHEDULE_CHANGES
+    changes = {"new_schedule", "edit_schedule", "hold_schedule", "unhold_schedule", "del_schedule"}
+    assert {command.key for command in COMMANDS if command.changes_schedules} == changes
+    assert not changes & _names("admin")
+    assert _names("admin", schedule_changes=True) >= changes
     assert {"dir_schedule", "run_schedule"} <= _names("operate")
 
 

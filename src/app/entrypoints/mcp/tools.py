@@ -21,10 +21,6 @@ from app.platform.i18n import ENGLISH, Translator
 PROFILES = (READ, OPERATE, ADMIN)
 # Confirms a command that asks first (CLI-07); the API calls it `confirm`.
 YES = "yes"
-# The commands that change schedules: only with `mcp.schedule_changes` (MCP-02, DAT-16).
-SCHEDULE_CHANGES = frozenset(
-    {"new_schedule", "edit_schedule", "hold_schedule", "unhold_schedule", "del_schedule"}
-)
 # How often an agent should ask about a job that waits or runs (DAT-10).
 POLL_SECONDS = 10
 # The largest exported file a tool hands over in its result; a larger one stays to be fetched
@@ -96,7 +92,7 @@ def visible(command: Command, requester: Requester, *, schedule_changes: bool) -
     """
     if not is_tool(command) or not requester.may(command.key):
         return False
-    return schedule_changes or command.key not in SCHEDULE_CHANGES
+    return schedule_changes or not command.changes_schedules
 
 
 def tools(

@@ -7,7 +7,7 @@ each other are checked for sufficient contrast; the workbench shows the result (
 """
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,12 +19,7 @@ _NAME = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
 # A value cannot end its declaration or the rule (CSS injection).
 _UNSAFE = re.compile(r"[;{}<>\\\n\r]")
 _COLOR = re.compile(r"#[0-9a-f]{6}", re.IGNORECASE)
-# The named colors of avatars, tags and charts: color-palette-1 to color-palette-8.
-PALETTE = tuple(f"color-palette-{number}" for number in range(1, 9))
 
-# The theme colors of Tabler's components: each is text on the background and the surface, text on
-# its own light shade (badges, alerts) and the fill of a button with the accent's text color on it.
-TONES = ("color-accent", "color-muted", "color-ok", "color-info", "color-warning", "color-error")
 # The suffix of a light shade: the color at this share on the background, and on the surface; a
 # pair counts the weaker of the two.
 LIGHT = "-lt"
@@ -43,41 +38,6 @@ SIDEBAR_COLORS = (
     SIDEBAR_ACTIVE,
     "color-sidebar-border",
     "color-sidebar-focus",
-)
-HEADER = "color-header-background"
-
-# The colors the interface puts on top of each other, with their least contrast: 4.5:1 for text,
-# 3:1 for the borders of controls, the focus ring, icons and the palette in charts (WCAG 2.2, 1.4.3
-# and 1.4.11). An avatar writes its initials in the accent's text color on a palette color. The
-# sidebar has its own text, muted text, active view and focus ring on its own background; the bar
-# carries text, controls and the focus ring of the page.
-CHECKED: tuple[tuple[str, str, float], ...] = (
-    ("color-text", "color-background", 4.5),
-    ("color-text", "color-surface", 4.5),
-    *((tone, "color-background", 4.5) for tone in TONES),
-    *((tone, "color-surface", 4.5) for tone in TONES),
-    *((tone, f"{tone}{LIGHT}", 4.5) for tone in TONES),
-    *(("color-accent-text", tone, 4.5) for tone in TONES),
-    ("color-control", "color-background", 3.0),
-    ("color-control", "color-surface", 3.0),
-    ("color-focus", "color-background", 3.0),
-    ("color-focus", "color-surface", 3.0),
-    *(("color-accent-text", color, 4.5) for color in PALETTE),
-    *((color, "color-surface", 3.0) for color in PALETTE),
-    ("color-heading", "color-background", 4.5),
-    ("color-heading", "color-surface", 4.5),
-    ("color-sidebar-text", SIDEBAR, 4.5),
-    ("color-sidebar-muted", SIDEBAR, 4.5),
-    ("color-sidebar-active", SIDEBAR, 4.5),
-    ("color-sidebar-active", SIDEBAR_ACTIVE, 4.5),
-    ("color-sidebar-focus", SIDEBAR, 3.0),
-    ("color-sidebar-focus", SIDEBAR_ACTIVE, 3.0),
-    ("color-text", HEADER, 4.5),
-    ("color-muted", HEADER, 4.5),
-    ("color-control", HEADER, 3.0),
-    ("color-focus", HEADER, 3.0),
-    ("color-icon", "color-background", 3.0),
-    ("color-icon", "color-surface", 3.0),
 )
 
 
@@ -170,15 +130,22 @@ def _invalid(path: Path, detail: str) -> ConfigError:
     return ConfigError("config_invalid", file=str(path), detail=detail)
 
 
-def contrasts(theme: Theme) -> list[Contrast]:
-    """The contrast of every checked pair in each scheme, without pairs of missing tokens."""
+def contrasts(theme: Theme, pairs: Iterable[tuple[str, str, float]]) -> list[Contrast]:
+    """The contrast of every pair in each scheme, without pairs of missing tokens.
+
+    Args:
+        theme: The colors.
+        pairs: The token in front, the one behind and the least contrast (the table `color_pair`
+            of the reference database).
+    """
+    checked = tuple(pairs)
     schemes = [("light", dict(theme.tokens))]
     if theme.dark:
         schemes.append(("dark", {**theme.tokens, **theme.dark}))
     return [
         Contrast(front, back, scheme, contrast(values[front], color), minimum, values[front], color)
         for scheme, values in schemes
-        for front, back, minimum in CHECKED
+        for front, back, minimum in checked
         if (color := _behind(values, front, back)) is not None
     ]
 

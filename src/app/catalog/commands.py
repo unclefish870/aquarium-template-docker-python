@@ -1358,6 +1358,7 @@ NEW_SCHEDULE = Command(
     changes_data=True,
     requester=True,
     confirm_target="command",
+    changes_schedules=True,  # aquarium:block external-access
 )
 
 EDIT_SCHEDULE = Command(
@@ -1380,6 +1381,7 @@ EDIT_SCHEDULE = Command(
     requester=True,
     versioned=True,
     confirm_target="command",
+    changes_schedules=True,  # aquarium:block external-access
 )
 
 # A held schedule keeps its time and command line; the clock leaves it alone until `unhold`.
@@ -1395,6 +1397,7 @@ HOLD_SCHEDULE = Command(
     idempotent=True,
     requester=True,
     versioned=True,
+    changes_schedules=True,  # aquarium:block external-access
 )
 
 UNHOLD_SCHEDULE = Command(
@@ -1409,6 +1412,7 @@ UNHOLD_SCHEDULE = Command(
     idempotent=True,
     requester=True,
     versioned=True,
+    changes_schedules=True,  # aquarium:block external-access
 )
 
 DEL_SCHEDULE = Command(
@@ -1425,6 +1429,7 @@ DEL_SCHEDULE = Command(
     confirm=True,
     requester=True,
     versioned=True,
+    changes_schedules=True,  # aquarium:block external-access
 )
 
 RUN_SCHEDULE = Command(

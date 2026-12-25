@@ -14,6 +14,7 @@ that needs it says so when it is called.
 """
 
 import re
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Literal
@@ -31,13 +32,7 @@ type SecretSource = Literal["docker", "stored", "unreadable", "missing", "none"]
 
 AUTH_KINDS: tuple[AuthKind, ...] = ("none", "bearer", "header", "basic", "password", "key")
 NEED_KINDS: tuple[NeedKind, ...] = ("http", "webdav", "sftp")
-# The ways to sign in each kind allows: HTTP's for a service and for WebDAV; a password or a
-# private key for SFTP. The key is a file and comes only as the Docker secret.
-_AUTH_OF: dict[NeedKind, frozenset[AuthKind]] = {
-    "http": frozenset({"none", "bearer", "header", "basic"}),
-    "webdav": frozenset({"none", "bearer", "header", "basic"}),
-    "sftp": frozenset({"password", "key"}),
-}
+# A private key is a file and comes only as the Docker secret.
 DOCKER_ONLY: frozenset[AuthKind] = frozenset({"key"})
 # The host key of an SFTP server, as `ssh-keyscan` and `known_hosts` write it: its type and its
 # key in base64, an optional comment after it.
@@ -325,7 +320,7 @@ def checked_need(  # noqa: PLR0913 - a need as app_config.yaml holds it
     multiple: bool = False,
     kind: str = "http",
 ) -> Need:
-    """Returns a need of app_config.yaml after its rules.
+    """Returns a need of app_config.yaml after its rules, but for `checked_ways`.
 
     Raises:
         DomainError: The name, the kind, a way to sign in or the probe path is not valid, or a
@@ -336,12 +331,27 @@ def checked_need(  # noqa: PLR0913 - a need as app_config.yaml holds it
     need_kind = next((k for k in NEED_KINDS if k == kind), None)
     if need_kind is None or (need_kind != "http" and multiple):
         raise DomainError("connection_need_invalid", connection=name, detail="kind")
-    if not auth or any(a not in _AUTH_OF[need_kind] for a in auth) or len(set(auth)) != len(auth):
+    if not auth or any(a not in AUTH_KINDS for a in auth) or len(set(auth)) != len(auth):
         raise DomainError("connection_need_invalid", connection=name, detail="auth")
     if "://" in probe or probe.startswith("//") or ".." in probe.split("/") or "?" in probe:
         raise DomainError("connection_need_invalid", connection=name, detail="probe")
     kinds = tuple(k for a in auth for k in AUTH_KINDS if k == a)
     return Need(name, purpose.strip(), kinds, probe.strip(), multiple=multiple, kind=need_kind)
+
+
+def checked_ways(need: Need, ways: Mapping[str, Collection[str]]) -> None:
+    """Checks that the kind of a need allows every way it may sign in.
+
+    Args:
+        need: The need, after `checked_need`.
+        ways: The ways each kind of service allows (the table `sign_in_way` of the reference
+            database).
+
+    Raises:
+        DomainError: It does not allow one (`connection_need_invalid`).
+    """
+    if not set(need.auth) <= set(ways.get(need.kind, ())):
+        raise DomainError("connection_need_invalid", connection=need.name, detail="auth")
 
 
 def checked_host_key(kind: NeedKind, host_key: str | None, name: str) -> str | None:

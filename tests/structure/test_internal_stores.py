@@ -126,6 +126,13 @@ STORES = (
         ("app.modules.connections.adapters.django_connections:DjangoWebhookStore.forget",),
         "modules/connections/application/use_cases/manage_webhooks.py",
     ),
+    Store(
+        "events that wait for a webhook",
+        ("webhook_event",),
+        ("constant:app.modules.connections.adapters.waiting_events:MOST",),
+        ("app.modules.connections.adapters.waiting_events:WaitingEvents.forget",),
+        BOOTSTRAP,
+    ),
     # aquarium:begin block external-access
     Store(
         "ended OAuth tokens, codes and the clients nobody used",
@@ -145,10 +152,10 @@ STORES = (
     ),
     # aquarium:end block external-access
     Store(
-        "the file cache in /config/cache",
+        "the kept results in /config/documents",
         (),
         ("setting:cache.files_max_mb",),
-        ("app.platform.file_cache:FileCache.prune",),
+        ("app.platform.results:KeptResults.prune",),
         BOOTSTRAP,
     ),
     Store(
@@ -167,7 +174,7 @@ STORES = (
     ),
     Store(
         "unfinished uploads",
-        (),
+        ("upload",),
         ("setting:transfer.unfinished_hours",),
         ("app.modules.transfer.application.use_cases.uploads:TidyUploads.__call__",),
         BOOTSTRAP,
@@ -220,6 +227,13 @@ FIXED = {
     "connection": "one row per service or named instance the program calls, until `del connection`",
     "webhook": "one row per webhook, until `del webhook`",
     "media_type": "shipped reference data, replaced with each update",
+    "schedule_form": "shipped reference data, replaced with each update",
+    "sign_in_way": "shipped reference data, replaced with each update",
+    "color_pair": "shipped reference data, replaced with each update",
+    # aquarium:begin block installable-app
+    "app_icon": "shipped reference data, replaced with each update",
+    "app_shortcut": "shipped reference data, replaced with each update",
+    # aquarium:end block installable-app
     # aquarium:begin block example
     "approval_move": "shipped reference data, replaced with each update",
     # aquarium:end block example

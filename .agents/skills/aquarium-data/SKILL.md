@@ -131,8 +131,8 @@ The full walk with code, the queries SQLite likes and the traps of the ORM:
   `tinydb_tool_directory.py` (module `system`).
 - **Reference data** (DAT-09): a model in `platform/reference/models.py` with its migration, the rows as
   `reference/seed/<table>.csv` (commas, UTF-8 with BOM, header row, FMT-08). Changed in the dev container directly in
-  the database, written back with `scripts/dev scripts/reference.py dump`. Replace the sample `media_type` with the
-  program's own.
+  the database, written back with `scripts/dev scripts/reference.py dump`. The template's own
+  tables there (`docs/data.md`) stay; the program adds its own beside them.
 - **Mirrors:** what is reviewed as a file but must be queried (the catalog, the texts) is loaded by the start into a
   table when its checksum changed, in one transaction under the migration lock (`platform/shipped.py`).
 

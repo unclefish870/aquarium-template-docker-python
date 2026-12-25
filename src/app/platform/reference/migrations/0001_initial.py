@@ -20,4 +20,83 @@ class Migration(migrations.Migration):
                 "ordering": ("extension",),
             },
         ),
+        migrations.CreateModel(
+            name="ScheduleForm",
+            fields=[
+                ("name", models.TextField(primary_key=True, serialize=False)),
+                ("cron", models.TextField()),
+            ],
+            options={
+                "db_table": "schedule_form",
+                "ordering": ("name",),
+            },
+        ),
+        migrations.CreateModel(
+            name="SignInWay",
+            fields=[
+                (
+                    "pk",
+                    models.CompositePrimaryKey(
+                        "service",
+                        "auth",
+                        blank=True,
+                        editable=False,
+                        primary_key=True,
+                        serialize=False,
+                    ),
+                ),
+                ("service", models.TextField()),
+                ("auth", models.TextField()),
+            ],
+            options={
+                "db_table": "sign_in_way",
+                "ordering": ("service", "auth"),
+            },
+        ),
+        migrations.CreateModel(
+            name="ColorPair",
+            fields=[
+                ("position", models.IntegerField(primary_key=True, serialize=False)),
+                ("front", models.TextField()),
+                ("back", models.TextField()),
+                ("minimum", models.FloatField()),
+            ],
+            options={
+                "db_table": "color_pair",
+                "ordering": ("position",),
+                "constraints": [
+                    models.CheckConstraint(
+                        condition=models.Q(("minimum__gte", 1), ("minimum__lte", 21)),
+                        name="color_pair_minimum",
+                    )
+                ],
+            },
+        ),
+        # aquarium:begin block installable-app
+        migrations.CreateModel(
+            name="AppIcon",
+            fields=[
+                ("position", models.IntegerField(primary_key=True, serialize=False)),
+                ("file", models.TextField(unique=True)),
+                ("sizes", models.TextField()),
+                ("purpose", models.TextField()),
+            ],
+            options={
+                "db_table": "app_icon",
+                "ordering": ("position",),
+            },
+        ),
+        migrations.CreateModel(
+            name="AppShortcut",
+            fields=[
+                ("position", models.IntegerField(primary_key=True, serialize=False)),
+                ("title", models.TextField()),
+                ("path", models.TextField()),
+            ],
+            options={
+                "db_table": "app_shortcut",
+                "ordering": ("position",),
+            },
+        ),
+        # aquarium:end block installable-app
     ]

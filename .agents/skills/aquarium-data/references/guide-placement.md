@@ -64,7 +64,7 @@ The test is what the data **is for**: content the program works on, or instructi
 | an export of a list | neither kept | `/config/outbox/downloads/`, five minutes | handed over, then gone (DAT-06) |
 | a backup | outside, fixed | `/data/backups/` | only the backup function writes there (BAK-05) |
 | the tool directory and the system profile | inside | document in `documents/system.tinydb` | the program's record of its environment |
-| the measured version and checksum of a tool | inside, a copy | the file cache `/config/cache` | expensive to measure, cheap to make again (DAT-18) |
+| the measured version and checksum of a tool | inside, a copy | a kept result in `documents/results.tinydb` | expensive to measure, cheap to make again (DAT-18) |
 | units, currencies, tax rates, country codes, media types the program ships | inside, read only | the reference database from seeds | shipped lookup data (DAT-09) |
 | the texts of the interface | inside | Git is the source, the start mirrors them into `core.sqlite` | the code reads them from the database |
 | a password of another service, a key | neither | a Docker secret (SEC-05); generated keys under `/config/keys/` | never in a table, a document or a setting |

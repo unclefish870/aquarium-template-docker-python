@@ -171,7 +171,8 @@ for instance, loses its newest rather than filling the memory. The processes tha
 the Stewards, the Watcher) append their events as JSON lines to a spool of their own on the tmpfs `/run/aquarium`, and
 the worker process of `serve` stores them every second. A spool holds at most 2 MiB: a full one keeps what it holds,
 which shows how it began, drops the newer entries, and once it has room again says how many with one entry
-`event_spool_dropped` (DAT-17).
+`event_spool_dropped` (DAT-17). The events a webhook may get (UI-20) take the same way, at any level, into the table
+`webhook_event`: no log call waits for the database, and none fails because of it.
 
 **Why.** With several processes (UI-02) an in-memory buffer would show each worker's own events only, and a restart
 would empty it; the table is shared by every process and survives restarts. A process that never opens a database
