@@ -93,6 +93,10 @@ deals with them sparingly:
 - **CI runs:** it never cancels a running run without the maintainer's consent, and never starts a second one beside a
   run that is going. A push to a branch whose pull request is being checked cancels that run, since the new one replaces
   it: wait for its end first.
+- **A red job does not end a run.** When a job turns red while others still run, the run goes on to its end: nobody
+  cancels it, and nothing is pushed meanwhile. Only the finished run shows whether something else is red too or all the
+  rest is green. Then every cause is found and fixed locally, with a test, and committed, and one push starts the run
+  again. No job of a matrix stops the others (`fail-fast: false`; a test keeps it so).
 - **Before every step that starts a run** the agent says which run starts and how long it takes
   ([the three stages](#a-piece-of-work-from-its-issue-to-its-merge)): opening a pull request, a push to a branch with
   an open one, a merge (the run on `main`) and a run started by hand.
@@ -167,8 +171,11 @@ Claude Code also lists the skills of the repository to the agent. A maintainer t
    skips none and follows from its changes by a [fixed table](maintaining/release.md#the-version), without an exception.
    Before the work starts, its full scope is written in the issue, every part listed; the maintainer approves, strikes
    or postpones parts there, and every decision stays in the issue or pull request that led to it, with who made it.
-   An issue keeps its full scope: a part goes only with a note in the issue. Before asking, search the issues, the
-   pull requests, the documents and the rules.
+   An issue keeps its full scope: a part goes only with a note in the issue. **Read an issue whole before planning it,
+   starting it or saying anything about it: its text and every comment** (`gh issue view <n> --json
+   title,body,comments`), since comments add to the scope. Every point found there belongs to the work and is checked
+   off one by one before the pull request. Before asking, search the issues, the pull requests, the documents and the
+   rules.
 3. **Branch.** One branch per piece of work, from `main`, named in lowercase English words with hyphens that say what
    is done (`issue-forms`, `fix-test-ports`); never a milestone or a step of a plan. A run that turns red on `main`,
    with no branch open, gets a labeled `bug` issue and a branch `fix-…` at once, automatically; the fix comes as its

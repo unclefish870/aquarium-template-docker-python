@@ -1,0 +1,1 @@
+# Keeps this folder when no package is patched: the stage `native` of the Dockerfile binds it.

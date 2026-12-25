@@ -6,10 +6,10 @@
 # kept once below as [text.<id>] (the start of its SHA-256) with the `files` it ships as.
 
 [python]
-version = "3.15.2+20261201"
+version = "3.15.3+20261215"
 license = "Python-2.0 AND CNRI-Python"
-x86_64 = "cpython-3.15.2+20261201-x86_64-unknown-linux-gnu-pgo+lto-full.tar.zst"
-aarch64 = "cpython-3.15.2+20261201-aarch64-unknown-linux-gnu-pgo+lto-full.tar.zst"
+x86_64 = "cpython-3.15.3+20261215-x86_64-unknown-linux-gnu-pgo+lto-full.tar.zst"
+aarch64 = "cpython-3.15.3+20261215-aarch64-unknown-linux-gnu-pgo+lto-full.tar.zst"
 text = '''
 A. HISTORY OF THE SOFTWARE
 ==========================
@@ -3470,10 +3470,10 @@ texts = ["50bb206be6504faf"]
 
 [[component]]
 name = "libffi"
-version = "3.8.2"
+version = "3.8.3"
 ecosystem = "native"
 license = "MIT"
-source = "https://github.com/libffi/libffi/releases/download/v3.8.2/libffi-3.8.2.tar.gz"
+source = "https://github.com/libffi/libffi/releases/download/v3.8.3/libffi-3.8.3.tar.gz"
 part_of = ["python"]
 modules = ["_ctypes"]
 architectures = ["aarch64", "x86_64"]
@@ -3534,10 +3534,10 @@ texts = ["be6b16de6a2fd56c"]
 
 [[component]]
 name = "sqlite"
-version = "3540100"
+version = "3550000"
 ecosystem = "native"
 license = "LicenseRef-public-domain"
-source = "https://www.sqlite.org/2026/sqlite-autoconf-3540100.tar.gz"
+source = "https://www.sqlite.org/2026/sqlite-autoconf-3550000.tar.gz"
 part_of = ["python"]
 modules = ["_sqlite3"]
 architectures = ["aarch64", "x86_64"]
@@ -3556,10 +3556,10 @@ texts = ["3bfba7cf4d17bdab"]
 
 [[component]]
 name = "xz"
-version = "5.8.4"
+version = "5.8.5"
 ecosystem = "native"
 license = "0BSD"
-source = "https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.gz"
+source = "https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.gz"
 part_of = ["python"]
 modules = ["_lzma"]
 architectures = ["aarch64", "x86_64"]

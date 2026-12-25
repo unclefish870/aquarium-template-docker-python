@@ -2149,7 +2149,7 @@ Only these options have short forms. There are no commands `help` or `ver` and n
 exception to "also after the command" is `manage` (UI-04): every word after it goes to Django unchanged, so the
 program's own options stand before it.
 
-`--version` prints the version line `myprog 1.4.2 (Aquarium 1.0.0, Python 3.15.2)`, the Aquarium version from
+`--version` prints the version line `myprog 1.4.2 (Aquarium 1.0.0, Python 3.15.3)`, the Aquarium version from
 `[standards]` (REL-12). In a terminal the program's banner `src/app/banner.txt` stands above it, and the line speaks
 in the Aquarium tone (`myprog Version 1.4.2 (…)`, CLI-12); never with `--json` or `-q`, in a pipe or in a log. The banner is printable ASCII, LF, no tabs or trailing spaces, at most 60 columns and
 10 lines: a picture or the program's name, no other words, and below it the line `><(((o> built with Aquarium`,
@@ -4302,10 +4302,14 @@ halves (`platform/restore_handover.py`):
   not ended after two minutes, `serve` gives the switch up, starts them again, and the data stays as it was. The log
   says `restore_switch` at each step.
 - **The switch itself** takes multiwriter's lock of every database exclusively, so that it runs only while no process,
-  no other thread of its own either, has one open; one that opens meanwhile waits and starts on fresh shared files.
-  After 30 seconds it gives up (`database_in_use`). It holds `locks/documents.lock` exclusively while it moves
-  `documents/`, so that no write of the Scribe lands between the two moves (DAT-07). A connection that still finds a
-  replaced file opens the new one at its next use (DAT-14), a net beside the rule.
+  no other thread of its own either, has one open. A connection opens the file before it takes that lock, so every
+  opening holds a lock of Aquarium's own around both (`multiwriter.opening()`), which the switch takes as well: one
+  that opens meanwhile waits, then starts on the new file and on fresh shared files, the first process alone, because
+  it switches the restored file to WAL. The switch takes the locks of all databases at once and holds none while it
+  waits, since a process with one database open may need another one to end. After 30 seconds it gives up
+  (`database_in_use`). It holds `locks/documents.lock` exclusively while it moves `documents/`, so that no write of the
+  Scribe lands between the two moves (DAT-07). A connection that still finds a replaced file opens the new one at its
+  next use (DAT-14), a net beside the rule.
 
 The handover lives in memory: a restart of the container forgets it, and the staging folders it names on `/config` are
 removed as left over. A restore without a job, such as the way back of a failed update (DAT-04), switches at once in
@@ -5190,8 +5194,10 @@ fails with `SQLITE_BUSY_SNAPSHOT`, and the whole transaction runs again:
   process that ended for 30 seconds, long enough for the Steward to read which requests it ran.
 
 Structural tests hold these rules (`test_transactions.py`): Django's `atomic()` only in `platform/orm.py`, no
-`BEGIN IMMEDIATE`, no `return` or `yield` inside a try, no open cursor (`QuerySet.iterator()`), and no step-wise copy
-through SQLite's backup API (BAK-02); a test of the backend shows that no table gets `AUTOINCREMENT`.
+`BEGIN IMMEDIATE`, no `return` or `yield` inside a try, no open cursor (`QuerySet.iterator()`), no step-wise copy
+through SQLite's backup API (BAK-02), and every connection through multiwriter opened in `multiwriter.opening()`, the
+lock that keeps a restore's switch away and lets the first process open a new or restored database alone (BAK-04); a
+test of the backend shows that no table gets `AUTOINCREMENT`.
 
 How a job runs its items in parallel is chosen in this order:
 

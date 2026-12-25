@@ -248,7 +248,8 @@ def reading(path: Path, *, timeout: float = _BUSY_TIMEOUT_MS / 1000) -> sqlite3.
         ConfigError: The extension is missing or does not load.
     """
     multiwriter.load()
-    return sqlite3.connect(uri(path, created=True), uri=True, timeout=timeout)
+    with multiwriter.opening(path):
+        return sqlite3.connect(uri(path, created=True), uri=True, timeout=timeout)
 
 
 def read_only_uri(path: Path) -> str:
@@ -336,17 +337,18 @@ class Database:
     def _open(self) -> sqlite3.Connection:
         timeout = _BUSY_TIMEOUT_MS / 1000
         if self._plain:
-            name = read_only_uri(self.path)
-            return sqlite3.connect(name, uri=True, autocommit=True, timeout=timeout)
+            plain = read_only_uri(self.path)
+            return sqlite3.connect(plain, uri=True, autocommit=True, timeout=timeout)
         multiwriter.load()
-        if not self._opened:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            check_sidecars(self.path)
-        if not self._shared:  # once per process
-            shared_file(self.path)
-            self._shared = True
-        name = uri(self.path, created=self._opened)
-        connection = sqlite3.connect(name, uri=True, autocommit=True, timeout=timeout)
+        with multiwriter.opening(self.path):
+            if not self._opened:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                check_sidecars(self.path)
+            if not self._shared:  # once per process
+                shared_file(self.path)
+                self._shared = True
+            name = uri(self.path, created=self._opened)
+            connection = sqlite3.connect(name, uri=True, autocommit=True, timeout=timeout)
         self._opened = True
         return connection
 

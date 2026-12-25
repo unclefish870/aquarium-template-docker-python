@@ -850,6 +850,12 @@ def collect_bundled(root: Path, targets: dict[str, Any]) -> list[Component]:
     return items
 
 
+def _changes(name: str, version: str) -> str:
+    """What Aquarium changed in a component: its patch, when the version has its label (STK-08)."""
+    upstream, _, label = version.partition("+patched.")
+    return f"changed: config/build/patches/{name}-{upstream}.patch" if label else "unchanged"
+
+
 def collect_targets(root: Path, targets: dict[str, Any]) -> list[Component]:
     """Collects runtime tools, bundled Python, native extensions, vendored JS and Aquarium."""
     items: list[Component] = []
@@ -912,6 +918,7 @@ def collect_targets(root: Path, targets: dict[str, Any]) -> list[Component]:
                 inclusion="compiled SQLite extension (/opt/aquarium/lib/multiwriter.so)",
                 source=str(mw_entry.get("source", "")),
                 kind="extension",
+                changes=_changes("sqlite-multiwriter", str(mw.get("version", ""))),
                 notice=mw_notice,
                 license_text=mw_lic,
             )

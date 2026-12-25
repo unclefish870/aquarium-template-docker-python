@@ -12,21 +12,21 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 | Component | Version | Ecosystem | License (SPDX) | Inclusion | Source | Changes |
 | --- | --- | --- | --- | --- | --- | --- |
 | Aquarium template | 1.4.0 | aquarium | MIT | project template (LIC-01) | https://github.com/unclefish870/aquarium-template-docker-python | unchanged |
-| CPython (python-build-standalone) | 3.15.2+20261201 | tool | Python-2.0 AND CNRI-Python | bundled Python runtime | https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.15.2%2B20261201-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz (x86-64), https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.15.2%2B20261201-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz (ARM64) | unchanged |
-| sqlite-multiwriter | 0.6.5 | tool | Apache-2.0 | compiled SQLite extension (/opt/aquarium/lib/multiwriter.so) | https://github.com/sqliteai/sqlite-multiwriter/archive/refs/tags/0.6.5.tar.gz | unchanged |
+| CPython (python-build-standalone) | 3.15.3+20261215 | tool | Python-2.0 AND CNRI-Python | bundled Python runtime | https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.15.3%2B20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz (x86-64), https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.15.3%2B20261215-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz (ARM64) | unchanged |
+| sqlite-multiwriter | 0.7.0+patched.1 | tool | Apache-2.0 | compiled SQLite extension (/opt/aquarium/lib/multiwriter.so) | https://github.com/sqliteai/sqlite-multiwriter/archive/refs/tags/0.7.0.tar.gz | changed: config/build/patches/sqlite-multiwriter-0.7.0.patch |
 | bzip2 | 1.0.8 | native | bzip2-1.0.6 | library compiled into CPython (_bz2) | https://astral-sh.github.io/mirror/files/bzip2-1.0.8.tar.gz | unchanged |
 | expat | 2.11.0 | native | MIT | library compiled into CPython (pyexpat) | https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.xz | unchanged |
 | libedit | 20260512-3.1 | native | BSD-3-Clause | library compiled into CPython (readline) | https://thrysoee.dk/editline/libedit-20260512-3.1.tar.gz | unchanged |
 | libffi | 3.4.6 | native | MIT | library compiled into cffi | https://github.com/libffi/libffi/releases/tag/v3.4.6 | unchanged |
-| libffi | 3.8.2 | native | MIT | library compiled into CPython (_ctypes) | https://github.com/libffi/libffi/releases/download/v3.8.2/libffi-3.8.2.tar.gz | unchanged |
+| libffi | 3.8.3 | native | MIT | library compiled into CPython (_ctypes) | https://github.com/libffi/libffi/releases/download/v3.8.3/libffi-3.8.3.tar.gz | unchanged |
 | libyaml | 0.2.6 | native | MIT | library compiled into pyyaml | https://github.com/yaml/libyaml/releases/tag/0.2.6 | unchanged |
 | mpdecimal | 4.0.0 | native | BSD-2-Clause | library compiled into CPython (_decimal) | https://astral-sh.github.io/mirror/files/mpdecimal-4.0.0.tar.gz | unchanged |
 | ncurses | 6.5 | native | X11 | library compiled into CPython (_curses, _curses_panel, readline) | https://astral-sh.github.io/mirror/files/ncurses-6.5.tar.gz | unchanged |
 | openssl | 3.5.10 | native | Apache-2.0 | library compiled into CPython (_hashlib, _ssl) | https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz | unchanged |
 | openssl | 4.1.1 | native | Apache-2.0 | library compiled into cryptography | https://github.com/openssl/openssl/releases/tag/openssl-4.1.1 | unchanged |
-| sqlite | 3540100 | native | LicenseRef-public-domain | library compiled into CPython (_sqlite3) | https://www.sqlite.org/2026/sqlite-autoconf-3540100.tar.gz | unchanged |
+| sqlite | 3550000 | native | LicenseRef-public-domain | library compiled into CPython (_sqlite3) | https://www.sqlite.org/2026/sqlite-autoconf-3550000.tar.gz | unchanged |
 | uuid | 1.0.3 | native | BSD-3-Clause | library compiled into CPython (_uuid) | https://sourceforge.net/projects/libuuid/files/libuuid-1.0.3.tar.gz | unchanged |
-| xz | 5.8.4 | native | 0BSD | library compiled into CPython (_lzma) | https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.gz | unchanged |
+| xz | 5.8.5 | native | 0BSD | library compiled into CPython (_lzma) | https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.gz | unchanged |
 | zlib | 1.4 | native | Zlib | library compiled into CPython (binascii, zlib) | https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.gz | unchanged |
 | zlib-ng | 2.2.4 | native | Zlib | library compiled into CPython (binascii, zlib) | https://github.com/python/cpython-source-deps/archive/refs/tags/zlib-ng-2.2.4.tar.gz | unchanged |
 | zstd | 1.6.0 | native | BSD-3-Clause | library compiled into CPython (_remote_debugging, _zstd) | https://github.com/meta/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz | unchanged |
@@ -674,7 +674,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### CPython (python-build-standalone) 3.15.2+20261201 (Python-2.0 AND CNRI-Python)
+### CPython (python-build-standalone) 3.15.3+20261215 (Python-2.0 AND CNRI-Python)
 
 ```text
 A. HISTORY OF THE SOFTWARE
@@ -1450,7 +1450,7 @@ https://www.w3.org/TR/xml-c14n2-testcases/ and is distributed under the
    OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### sqlite-multiwriter 0.6.5 (Apache-2.0)
+### sqlite-multiwriter 0.7.0+patched.1 (Apache-2.0)
 
 ```text
 sqlite-multiwriter
@@ -1725,7 +1725,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### Text 75b0ebff80ea0a1e (LICENSE.libffi.txt)
 
-Shipped by: libffi 3.8.2
+Shipped by: libffi 3.8.3
 
 ```text
 libffi - Copyright (c) 1996-2019  Anthony Green, Red Hat, Inc and others.
@@ -2030,7 +2030,7 @@ Apache License
 
 ### Text 5bc15a727021b2de (LICENSE.sqlite.txt)
 
-Shipped by: sqlite 3540100
+Shipped by: sqlite 3550000
 
 ```text
 All of the code and documentation in SQLite has been dedicated to the public
@@ -2094,7 +2094,7 @@ DAMAGE.
 
 ### Text 5e6bae1c7349584d (LICENSE.liblzma.txt)
 
-Shipped by: xz 5.8.4
+Shipped by: xz 5.8.5
 
 ```text
 Copyright (C) The XZ Utils authors and contributors

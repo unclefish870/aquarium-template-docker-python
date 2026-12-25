@@ -3911,7 +3911,7 @@ provide it.
 | `toolchain` | the local toolchain folder as a build context (`additional_contexts`), from which `fetch` takes the files without a dependable source (REL-01) |
 | `fetch` | the only stage with network: loads Python and the tools from their vendors and checks each SHA-256, installs the Python packages of `uv.lock` with uv into two copies of the runtime (without and with the dev group), installs the npm packages of `package-lock.json` with `npm ci`, loads the Debian packages from the fixed snapshot with apt, and takes the few files without a dependable source from the local toolchain (REL-01), which `scripts/dev` fills before every build; very large packages and model files come from their source (REL-03) |
 | `system` | the base image with the Debian runtime packages, installed with `dpkg` (CTR-05) |
-| `native` | `system` with the C compiler, which builds the SQLite extensions for the target architecture, without network: sqlite-multiwriter (DAT-11) from its source archive, Aquarium's own scratchvfs (DAT-08) from `src/native/`; only the extensions, the license and NOTICE of sqlite-multiwriter and an SPDX SBOM of each go on, the compiler never reaches the image or the dev stage, and an extension may need nothing but the C library (ldd gate, CTR-10) |
+| `native` | `system` with the C compiler, which builds the SQLite extensions for the target architecture, without network: sqlite-multiwriter (DAT-11) from its source archive with the patch in `config/build/patches/` (STK-08), Aquarium's own scratchvfs (DAT-08) from `src/native/`; only the extensions, the license, NOTICE and note of the change of sqlite-multiwriter and an SPDX SBOM of each go on, the compiler never reaches the image or the dev stage, and an extension may need nothing but the C library (ldd gate, CTR-10) |
 | `deps` | `system` with the runtime and the runtime packages from `fetch` |
 | `frontend` | builds the Vue app, the stylesheet and `icons.svg` with Node.js and the npm packages from `fetch`; only the built files with hashed names and the manifest go on (UI-10) |
 | `build` | precompiles bytecode, builds the reference database, takes the built frontend files and the extensions from `native`, and removes pip |
@@ -5846,7 +5846,9 @@ start time, so that a process ID used again is never taken for it. The Watcher w
 
 A hard end has its stacks logged and the database probed at once; a probe that gets no answer means a frozen
 database, and the Watcher ends every registered process (multiwriter finishes the commits of dead processes itself)
-for their owners to start again. A web worker whose Granian answers no more is ended, but never one that has not
+for their owners to start again. A slow answer is no freeze: while the kernel shows that the probe waits for a core, or
+that it or a registered process waits for the disk, the Watcher waits on, 15 seconds at most; a stopped process excuses
+nothing, as it may hold a lock for ever. A web worker whose Granian answers no more is ended, but never one that has not
 answered once since its start, nor one `serve` drains. As a last net it ends a web worker that ran for 25 hours, also
 while its answers flow: the regulator renews workers after a day, but only while the load lets it. The marks of a
 process that ended stay 30 seconds, so that the Steward reads which requests it ran. Five freezes within ten minutes
@@ -5993,6 +5995,7 @@ step is `aquarium-debugging`.
 | --- | --- | --- |
 | `watcher_request_stuck` with stacks in a module's code, `halted` false | a request or call ran past its ten seconds (or a `long` command's 600) | read the stacks: the line they stand on is the slow part; make it cheap or a job (guide-runtime §3); measure (guide-performance) |
 | `watcher_request_stuck` with `halted` true, `watcher_frozen`, `watcher_recovered` | the process or the database froze; not the request's fault | look at the memory pressure and the disk of `/config` at that time (`status`, `docker stats`); repeated freezes with `watcher_failed` end `serve` |
+| `watcher_probe_late` | the database answered late, or not at all this once with `memory_pressure`, but did not freeze: `detail` names the disk or the processor, `memory_pressure` the memory | during a first start on a slow disk nothing; when it stays, the disk of `/config` and the load at that time, and with `memory_pressure` the memory: §4 |
 | `steward_poison_request` | the same request ended a worker twice: a crash, not a slow answer | the stacks and `process_restarted` of both ends; a crash in a native library, a recursion, memory taken at once by one request |
 | `steward_gave_up` `why=deadline` | no worker answered within a minute | workers busy or restarting: `capacity_limited`, `process_restarted`, `watcher_*` around that time |
 | `steward_gave_up` `why=memory`, `watcher_process_ended` with `memory` | the kernel's OOM killer ended workers | the memory: §4; never a fault of the request |
@@ -8017,7 +8020,9 @@ of the bundled Python: `[sqlite_multiwriter] sqlite` in `targets.toml`. Every st
 `sqlite3.sqlite_version` and refuses to start on a difference (`platform/multiwriter.py`). A new Python build that
 brings another SQLite therefore stops the program; there is no fallback to plain SQLite. Stay on the build whose
 SQLite matches, or take the pair from a standards update that tested it. Changing `sqlite` or the extension's
-`version` in a project is a change of the data's core: only with the user's yes and a green `scripts/gates full`.
+`version` in a project is a change of the data's core: only with the user's yes and a green `scripts/gates full`. A
+version with a label such as `+patched.1` is built with the patch of its name in `config/build/patches/`: for a newer
+one, check first whether it still needs the patch (the exit condition in `docs/build.md`, STK-08).
 
 **Node.js, actionlint, gitleaks, syft, zizmor, oasdiff, the browser.** The version in `[tools]` (the browser follows the Playwright pin in
 `uv.lock`), then `scripts/update_toolchain update`. A Node.js major also raises what the npm packages may require;
@@ -9860,6 +9865,9 @@ with native GitHub-hosted runners for each chosen architecture (x86-64 and ARM64
   `debug` opens, in a failed job, a terminal on the runner for 15 minutes, for the one who started it and only with
   their SSH keys on GitHub. The agent reproduces a red job locally first and asks the user before a run with `debug`
   (`docs/development.md`).
+- **A red job does not end a run:** when a job turns red while others still run, the agent lets the run go on to its end
+  and pushes nothing meanwhile. Only the finished run shows whether something else is red too or all the rest is green;
+  then the agent fixes every cause, commits, and pushes once. No job of a matrix stops the others (`fail-fast: false`).
 
 Without GitHub CI the agent runs the same gates locally and names any architecture it could not check (REV-03).
 

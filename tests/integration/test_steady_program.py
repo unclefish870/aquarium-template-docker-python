@@ -25,6 +25,7 @@ from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import closing, suppress
 from dataclasses import dataclass, field
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -60,11 +61,10 @@ ZOMBIE = -1  # the threads of a process that ended and was not waited for
 # A database or a shard of a cache: each thread opens its own connection the first time it needs
 # one, at most two to a database (DAT-14), so their count grows to a bound and stays there.
 DATABASE = re.compile(r"\.(sqlite|db)(-wal|-shm|-journal)?$")
-# A segment of multiwriter's log. Only the process that folds the log into the database lets go of
-# the folded segments, which are deleted by then; every other one keeps them open until it folds
-# itself or needs their slot for a later segment. So their count grows to a bound as well.
-SEGMENT = re.compile(r"^(?P<log>.+-mw)\.\d+( \(deleted\))?$")
-MOST_SEGMENTS = 128  # the slots of a process for one database (MW_SEG_MAPS)
+# A segment of multiwriter's log; how many there are follows the load. A folded one is deleted, and
+# every process lets go of it within about a second (docs/build.md, "Self-provided packages"): one
+# that is still open at the next sample would keep its disk space.
+SEGMENT = re.compile(r"^.+-mw\.\d+(?P<folded> \(deleted\))?$")
 STEADY = ROOT / "tests" / "steady"
 KINDS = {
     **EXPECTED,
@@ -553,11 +553,11 @@ def _grown_processes(first: list[Sample], last: list[Sample], every: list[Sample
             for target, n in last[-1].opened[pid].items()
             if DATABASE.search(target) and n > most
         ]
-        grown += [
-            f"{n} segments of {log} open in {pid} {command}, more than {MOST_SEGMENTS}"
-            for log, n in _segments(last[-1].opened[pid]).items()
-            if n > MOST_SEGMENTS
-        ]
+        kept = set[str]()
+        for earlier, later in pairwise(every):
+            kept |= _folded(earlier.opened[pid]) & _folded(later.opened[pid])
+        if kept:
+            grown.append(f"{len(kept)} folded segments kept by {pid} {command}: {sorted(kept)[:3]}")
     processes = (max(len(s.processes) for s in first), min(len(s.processes) for s in last))
     if processes[1] > processes[0] + MORE_PROCESSES:
         grown.append(f"processes: {processes[0]} -> {processes[1]}")
@@ -581,13 +581,9 @@ def _others(opened: Counter[str]) -> int:
     return _counted(opened).total()
 
 
-def _segments(opened: Counter[str]) -> Counter[str]:
-    """How many segments of each database's log are open."""
-    found: Counter[str] = Counter()
-    for target, n in opened.items():
-        if segment := SEGMENT.match(target):
-            found[segment["log"]] += n
-    return found
+def _folded(opened: Counter[str]) -> set[str]:
+    """The open segments of the log that were folded into the database and deleted."""
+    return {name for name in opened if (found := SEGMENT.match(name)) and found["folded"]}
 
 
 def _holding(opened: dict[str, int]) -> list[Sample]:
@@ -596,16 +592,15 @@ def _holding(opened: dict[str, int]) -> list[Sample]:
     return [Sample(process, {7: Counter(opened)}, {}, {}, 0, 0)]
 
 
-def test_segments_of_the_log_count_against_their_bound_and_other_files_as_a_leak() -> None:
-    before = _holding({"/config/core.sqlite": 4, "socket": 3})
-    log = {f"/config/core.sqlite-mw.{n} (deleted)": 1 for n in range(MOST_SEGMENTS - 1)}
-    log["/config/core.sqlite-mw.900"] = 1
+def test_a_folded_segment_kept_open_is_found_and_other_files_count_as_a_leak() -> None:
+    before = _holding({"/config/core.sqlite": 4, "socket": 3, "/config/core.sqlite-mw.1": 1})
+    live = {f"/config/core.sqlite-mw.{n}": 1 for n in range(2, 12)}
+    log = {"/config/core.sqlite-mw.1 (deleted)": 1, **live}  # deleted since the last sample
     after = _holding({"/config/core.sqlite": 9, "socket": 3, **log})
     assert _grown_processes(before, after, before + after) == []
 
-    after = _holding({"socket": 3, **log, "/config/core.sqlite-mw.901": 1})
-    assert _grown_processes(before, after, before + after) == [
-        "129 segments of /config/core.sqlite-mw open in 7 web, more than 128"
+    assert _grown_processes(before, after, before + after + after) == [
+        "1 folded segments kept by 7 web: ['/config/core.sqlite-mw.1 (deleted)']"
     ]
 
     after = _holding({"/config/core.sqlite": 9, "socket": 3 + MORE_FILES + 1, **log})

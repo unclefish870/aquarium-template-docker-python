@@ -57,7 +57,7 @@ _RUNNERS = {
     "x86_64": {"arch": "x86_64", "runner": "ubuntu-24.04", "platform": "linux/amd64"},
     "aarch64": {"arch": "aarch64", "runner": "ubuntu-24.04-arm", "platform": "linux/arm64"},
 }
-# What the dev image is built from: a change of any of them builds it anew (the cache's scope).
+# What the dev image is built from, as globs: a change of any builds it anew (the cache's scope).
 _IMAGE_INPUTS = (
     "Dockerfile",
     "config/build/targets.toml",
@@ -65,6 +65,7 @@ _IMAGE_INPUTS = (
     "frontend/package-lock.json",
     "frontend/.npmrc",
     "src/native/scratchvfs.c",
+    "config/build/patches/*.patch",
 )
 # The template's whole mutation suite in shards side by side (MAINTAINING.md).
 _MUTATION_SHARDS = [
@@ -232,9 +233,8 @@ def _check_parts(
 def _lock_hash() -> str:
     digest = hashlib.sha256()
     for rel in _IMAGE_INPUTS:
-        path = Path(rel)
-        if path.is_file():
-            digest.update(rel.encode())
+        for path in sorted(Path().glob(rel)):
+            digest.update(path.as_posix().encode())
             digest.update(path.read_bytes())
     return digest.hexdigest()[:16]
 

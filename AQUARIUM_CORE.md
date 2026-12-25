@@ -71,12 +71,15 @@ command line. That works through [sqlite-multiwriter](https://github.com/sqlitea
 for SQLite. Each transaction works on a snapshot of its own. If two of them touch the same page, the one that commits
 later fails and simply runs again as a whole.
 
-The extension itself is used as its authors publish it. Where it had a limit or a problem for this kind of program, I
-solved that with code of my own around it and tested the result: a database backend that runs a whole transaction again
-after a conflict, a version check on every startup, and the Steward and the Watcher around it. I have done the same for
-the other packages. Where a package falls short, Aquarium's own code around it closes the gap, with tests. That is what
-the label Aquarium Edition in the tech stack stands for. Only where that is not enough do I change the package itself,
-if its license allows it.
+The extension itself is used as its authors publish it, but for [one small patch](docs/build.md#self-provided-packages):
+with it, every process gives back the disk space of the extension's old log files, a reader cannot take one of these
+files for another, the extension works with SQLite 3.55.0, a small change no longer writes hundreds of kilobytes to the
+disk, and a database opens again after a process was killed at the wrong moment. Every other limit or problem it had for
+this kind of program I solved with code of my own around it and tested the result: a database backend that runs a whole
+transaction again after a conflict, a version check on every startup, and the Steward and the Watcher around it. I have
+done the same for the other packages. Where a package falls short, Aquarium's own code around it closes the gap, with
+tests. That is what the label Aquarium Edition in the tech stack stands for. Only where that is not enough do I change
+the package itself, if its license allows it.
 
 SQLite with several writers in continuous operation is a fair thing to doubt, so the verify and full gates run a load
 test against the finished image: 16 users on two web workers, with reads, writes and backups mixed, for 10 seconds with

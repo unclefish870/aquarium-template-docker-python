@@ -11,6 +11,9 @@ no query keeps its cursor open while the program works on its rows (`QuerySet.it
 list is read page by page, each page a query of its own. For the same reason a copy through
 SQLite's backup API runs in one step (BAK-02): a step-wise one begins anew at every commit of
 another connection and never ends while the program writes (`backup(..., pages=...)`).
+
+Every connection through multiwriter is opened in `multiwriter.opening()` (BAK-04): past this lock
+one could go on with a file that a restore replaced, and spoil the new one with its first commit.
 """
 
 import ast
@@ -46,16 +49,20 @@ def _atomic(source: str) -> list[int]:
     return sorted(set(found))
 
 
+def _called(node: ast.AST) -> str:
+    """The name of the function a call calls, without its module; empty for anything else."""
+    if not isinstance(node, ast.Call):
+        return ""
+    called = node.func
+    return called.attr if isinstance(called, ast.Attribute) else getattr(called, "id", "")
+
+
 def _yield_in_tries(source: str) -> list[int]:
     """The lines of a `yield` inside a loop over the tries: a `with` cannot run its block again,
     so the second try would end the context manager with "generator didn't stop"."""
     found: list[int] = []
     for node in ast.walk(ast.parse(source)):
-        if not isinstance(node, ast.For) or not isinstance(node.iter, ast.Call):
-            continue
-        called = node.iter.func
-        name = called.attr if isinstance(called, ast.Attribute) else getattr(called, "id", "")
-        if name in _TRIES:
+        if isinstance(node, ast.For) and _called(node.iter) in _TRIES:
             found.extend(
                 inner.lineno
                 for statement in node.body
@@ -224,3 +231,70 @@ def test_the_step_check_finds_pages() -> None:
     assert _stepwise("source.backup(target, pages=-1)\n") == []
     assert _stepwise("source.backup(target, pages=4096)\n") == [1]
     assert _stepwise("source.backup(target, 100)\n") == [1]
+
+
+def _names(node: ast.AST) -> bool:
+    """Whether the code names a database for multiwriter."""
+    return any(_called(inner) == "uri" for inner in ast.walk(node))
+
+
+def _past_the_lock(source: str) -> list[int]:
+    """The lines outside `opening()` that name a database for multiwriter, or use such a name."""
+    tree = ast.parse(source)
+    held = {
+        inner
+        for node in ast.walk(tree)
+        if isinstance(node, ast.With)
+        and any(_called(item.context_expr) == "opening" for item in node.items)
+        for inner in ast.walk(node)
+    }
+    found = {
+        node.lineno
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and _called(node) == "uri" and node not in held
+    }
+    for function in ast.walk(tree):
+        if not isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef):
+            continue
+        inside = list(ast.walk(function))
+        names = {
+            target.id
+            for node in inside
+            if isinstance(node, ast.Assign) and _names(node.value)
+            for target in node.targets
+            if isinstance(target, ast.Name)
+        }
+        found |= {
+            node.lineno
+            for node in inside
+            if isinstance(node, ast.Name) and node.id in names and node not in held
+        }
+    return sorted(found)
+
+
+def test_every_connection_through_multiwriter_is_opened_in_its_lock() -> None:
+    """BAK-04: only `database.uri()` names multiwriter's VFS, and only in `opening()`."""
+    sources = {str(path.relative_to(ROOT)): path.read_text(encoding="utf-8") for path in _sources()}
+    naming = [name for name, source in sources.items() if "vfs=multiwriter" in source]
+    assert naming == ["src/app/platform/database.py"]
+    found = [
+        f"{name}:{line}" for name, source in sources.items() for line in _past_the_lock(source)
+    ]
+    assert found == []
+
+
+def test_the_lock_check_finds_a_connection_past_it() -> None:
+    source = (
+        "def reading(path):\n"
+        "    with multiwriter.opening(path):\n"
+        "        connect(uri(path, created=True))\n"
+        "        name = uri(path, created=True)\n"
+        "        connect(name)\n"
+        "    return connect(name)\n"
+        "def other(name):\n"
+        "    connect(name)\n"
+        "connect(uri(path, created=True))\n"
+        "with closing(connect(database.uri(path, created=True))):\n"
+        "    pass\n"
+    )
+    assert _past_the_lock(source) == [6, 9, 10]

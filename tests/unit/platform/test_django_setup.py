@@ -456,3 +456,30 @@ def test_a_restore_closes_the_idle_connection_of_another_thread_which_connects_a
     again.set()
     thread.join(10)
     assert seen == [1, 1]
+
+
+def test_a_thread_that_connects_during_the_switch_works_with_the_new_file(tmp_path: Path) -> None:
+    """BAK-04: a connection to the old file would spoil the new one, and the identity guard would
+    take it for one to the new file, which is in its place once the connection is there.
+    """
+    from django.db import connections  # noqa: PLC0415 - after setup
+
+    database = tmp_path / "core.sqlite"
+    _write(database, 1)
+    restored = tmp_path / "restored.sqlite"
+    _write(restored, 2)
+    _set_up(database)
+    seen: list[object] = []
+
+    def work() -> None:
+        seen.append(_value("SELECT value FROM probe"))
+        connections.close_all()
+
+    thread = threading.Thread(target=work)
+    with multiwriter.exclusive([database], wait=1):
+        thread.start()
+        thread.join(1)
+        assert thread.is_alive()  # it waits
+        restored.replace(database)
+    thread.join(10)
+    assert seen == [2]

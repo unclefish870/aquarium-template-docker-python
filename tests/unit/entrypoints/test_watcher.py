@@ -13,7 +13,8 @@ import sys
 import threading
 import time
 import warnings
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
 from pathlib import Path
 
@@ -22,12 +23,15 @@ import pytest
 from app.entrypoints import watcher as watching
 from app.entrypoints.watcher import (
     Gauges,
+    Held,
     ProbeProcess,
     System,
     Verdict,
     Watcher,
     WatchPlaces,
+    _awaited,
     _Beat,
+    _Holdup,
 )
 from app.entrypoints.web.steward_state import Counts
 from app.kernel.events import Event
@@ -64,6 +68,7 @@ class Kernel(System):
         self.refused: set[int] = set()
         self.oom: int | None = 0  # the processes the kernel's OOM killer ended
         self.halted: set[int] = set()  # stopped by a signal
+        self.threads: dict[int, str] = {}  # the states of a process's threads
 
     def start_time(self, pid: int) -> int | None:
         return self.started.get(pid)
@@ -90,6 +95,9 @@ class Kernel(System):
     def stopped(self, pid: int) -> bool:
         return pid in self.halted
 
+    def states(self, pid: int) -> str:
+        return self.threads.get(pid, "S")
+
     def waits_in(self, pid: int) -> str:
         return f"thread {pid}: S futex_wait"
 
@@ -101,7 +109,7 @@ class Probe:
         self.verdicts: list[tuple[Verdict, str]] = []
         self.restarts = 0
 
-    def check(self, timeout: float) -> tuple[Verdict, str]:  # noqa: ARG002 - the port's signature
+    def check(self, timeout: float, held: Held | None = None) -> tuple[Verdict, str]:  # noqa: ARG002 - the port's signature
         return self.verdicts.pop(0) if self.verdicts else (Verdict.OK, "")
 
     def restart(self) -> None:
@@ -409,6 +417,31 @@ def test_without_pressure_on_the_memory_one_late_probe_is_a_freeze(
     _meter(watcher).memory_psi = watching.MEMORY_PRESSURE_LATE
     _beat(watcher, (Verdict.FROZEN, "no answer within 1 s"))
     assert kernel.killed == [201]
+
+
+def test_an_answer_something_held_back_is_no_freeze_and_logged_once_in_a_row(
+    watcher: Watcher, places: WatchPlaces, kernel: Kernel, events: pytest.LogCaptureFixture
+) -> None:
+    _register(places, kernel, 201)
+    watcher.round(0)
+    late = "answered after 2.3 s, a process waited for the disk"
+    for detail in (late, late, "", late):
+        _beat(watcher, (Verdict.OK, detail))
+    assert kernel.killed == []
+    assert watcher.state.counts.probe_failures == {}
+    said = [r for r in events.records if r.msg is Event.WATCHER_PROBE_LATE]
+    assert [context_fields(r) for r in said] == [{"detail": late}] * 2
+
+
+def test_a_probe_given_up_for_a_restore_s_switch_is_no_freeze(
+    watcher: Watcher, places: WatchPlaces, kernel: Kernel
+) -> None:
+    """The switch begins while the probe waits: its child is registered and must run."""
+    _register(places, kernel, 302, "python -m app.processes switch-restore")
+    ServeState(pids={}, restoring="switching").write(places.serve_state)
+    _beat(watcher, (Verdict.FROZEN, "no answer within 1 s"))
+    assert kernel.killed == []
+    assert watcher.state.counts.freezes == 0
 
 
 def test_too_many_freezes_make_the_watcher_give_up(
@@ -1003,15 +1036,19 @@ def test_a_web_worker_whose_granian_was_killed_is_ended_as_an_orphan(
 
 
 def test_while_serve_stops_the_watcher_ends_nothing(
-    watcher: Watcher, places: WatchPlaces, kernel: Kernel
+    watcher: Watcher, places: WatchPlaces, kernel: Kernel, events: pytest.LogCaptureFixture
 ) -> None:
     ServeState(pids={"web-1": 501}, workers=1, stopping=True).write(places.serve_state)
     _register(places, kernel, 601)
     watcher.round(0)
     _mark(places, "601-1-r9", age=watching.REQUEST_SECONDS + 5)
+    _meter(watcher).memory_psi = 35.0
     _beat(watcher, (Verdict.FROZEN, "no answer"), {("web-1", 501): False})
     watcher.round(0)
     assert kernel.killed == []
+    # Nobody waited for the probe's answer any more: it is neither late nor a failure.
+    assert not [r for r in events.records if r.msg is Event.WATCHER_PROBE_LATE]
+    assert watcher.state.counts.probe_failures == {}
 
 
 def test_a_complaint_of_a_steward_has_the_watcher_probe_at_once(
@@ -1150,6 +1187,223 @@ def test_the_probe_process_answers_and_a_silent_one_counts_as_frozen(tmp_path: P
         assert hanging._process is None  # ended; the next check starts a new one
     finally:
         hanging.close()
+
+
+SLOW = """
+import sys, time
+print("ready", flush=True)
+for line in sys.stdin:
+    time.sleep({seconds})
+    print("ok", flush=True)
+"""
+
+
+def _slow_probe(tmp_path: Path, seconds: float) -> ProbeProcess:
+    script = tmp_path / "slow.py"
+    script.write_text(SLOW.format(seconds=seconds))
+    return ProbeProcess([sys.executable, str(script)], dict(os.environ))
+
+
+DISK = "a process waited for the disk"
+CORE = "the probe waited for a core"
+
+
+def test_a_probe_something_holds_back_is_waited_for(tmp_path: Path) -> None:
+    probe = _slow_probe(tmp_path, 1.2)
+    asked: list[int] = []
+
+    def held(pid: int) -> str:
+        asked.append(pid)
+        return DISK
+
+    try:
+        verdict, detail = probe.check(0.3, held)
+        assert probe._process is not None  # the same process goes on
+        assert set(asked) == {probe._process.pid}
+        assert verdict is Verdict.OK
+        assert detail.startswith("answered after ")
+        assert detail.endswith(f" s, {DISK}")
+        assert probe.check(10, held) == (Verdict.OK, "")  # in time: nothing to say
+    finally:
+        probe.close()
+
+
+def test_a_probe_held_back_for_too_long_counts_as_frozen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(watching, "HELD_SECONDS", 0.5)
+    probe = _probe_process(tmp_path, hang="yes")
+    try:
+        verdict, detail = probe.check(0.2, lambda _pid: CORE)
+        assert verdict is Verdict.FROZEN
+        assert detail.startswith("no answer within ")
+        assert detail.endswith(f" s, {CORE}")
+        assert probe._process is None
+    finally:
+        probe.close()
+
+
+def _silent(timeout: float, look: Callable[[], str]) -> tuple[str | None, float, str]:
+    """Waits for the answer of a probe that never comes."""
+    reading, writing = os.pipe()
+    with os.fdopen(reading, "rb") as stream, os.fdopen(writing, "wb"):
+        return _awaited(stream, timeout, look)
+
+
+def test_a_probe_is_waited_for_no_longer_than_the_most(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(watching, "HELD_SECONDS", 1.0)
+    line, waited, why = _silent(0.3, lambda: CORE)
+    assert (line, why) == (None, CORE)
+    assert 1.0 <= waited < 5.0
+
+
+def test_the_time_begins_anew_with_each_reason_and_ends_without_one() -> None:
+    """A database that freezes while something else held the probe back is found all the same."""
+    reasons = iter((DISK,))
+    line, waited, why = _silent(0.6, lambda: next(reasons, ""))
+    assert (line, why) == (None, DISK)
+    assert 0.8 <= waited < 5.0  # the first look, then the time from there
+
+
+def test_what_holds_a_probe_back_as_its_time_ends_counts_too() -> None:
+    reasons = iter((DISK,))
+    timeout = watching.HELD_LOOK_SECONDS * 0.8  # over before the first of the usual looks
+    line, waited, why = _silent(timeout, lambda: next(reasons, ""))
+    assert (line, why) == (None, DISK)
+    assert 2 * timeout <= waited < 5.0
+
+
+def test_a_probe_nothing_holds_back_gets_its_time_and_no_more() -> None:
+    assert _silent(0.3, lambda: "") == (None, 0.3, "")
+
+
+# -- what holds a probe back ----------------------------------------------------------------------
+
+PROBING = 900  # the process ID of the probe
+
+
+class Late:
+    """A probe that does not answer, beside two registered processes, right after its question."""
+
+    def __init__(self, kernel: Kernel, clock: Clock) -> None:
+        self.kernel = kernel
+        self.clock = clock
+        self.meter = Meter()
+        self.holdup = _Holdup(kernel, self.meter, clock, lambda: (201, 202))
+        kernel.threads[201] = "DS"  # not judged yet: the probe only begins
+        assert self.holdup(PROBING) == ""
+        kernel.threads[201] = "SS"
+
+    def look(self, states: str, ran: float) -> str:
+        """A look after the usual time, in which the probe ran that many seconds."""
+        self.clock.advance(watching.HELD_LOOK_SECONDS)
+        before = self.meter.used.get(PROBING, Usage(0, 0.0))
+        self.meter.used[PROBING] = Usage(0, before.cpu_seconds + ran)
+        self.kernel.threads[PROBING] = states
+        return self.holdup(PROBING)
+
+
+@pytest.fixture
+def late(kernel: Kernel, clock: Clock) -> Late:
+    return Late(kernel, clock)
+
+
+@pytest.mark.parametrize(
+    ("probe", "registered", "ran", "expected"),
+    [
+        pytest.param("SS", "SSD", 0.0, DISK, id="a thread of a registered process"),
+        pytest.param("DS", "SS", 0.0, DISK, id="the probe itself"),
+        pytest.param("RS", "SSD", 0.25, DISK, id="the probe loops behind the one that waits"),
+        pytest.param("RS", "RR", 0.01, CORE, id="the probe hardly ran"),
+        pytest.param("RS", "RR", 0.1, "", id="the probe loops: it waits for a lock"),
+        pytest.param("SS", "RR", 0.0, "", id="the probe sleeps: it waits for a lock"),
+        pytest.param("", "", 0.0, "", id="nobody runs any more"),
+    ],
+)
+def test_the_states_of_the_processes_tell_what_holds_a_probe_back(
+    late: Late, probe: str, registered: str, ran: float, expected: str
+) -> None:
+    late.kernel.threads[202] = registered
+    assert late.look(probe, ran) == expected
+
+
+def test_a_stopped_process_excuses_nothing(late: Late) -> None:
+    """It may hold a lock of multiwriter for ever, whatever the others wait for."""
+    late.kernel.threads[201] = "D"
+    late.kernel.halted.add(202)
+    assert late.look("RS", 0.0) == ""
+    late.kernel.halted.clear()
+    assert late.look("RS", 0.0) == DISK
+
+
+def test_a_probe_waits_for_a_core_only_when_it_was_ready_at_two_looks_in_a_row(late: Late) -> None:
+    assert late.look("S", 0.0) == ""
+    assert late.look("R", 0.0) == ""  # it slept until now
+    assert late.look("R", 0.0) == CORE
+    late.clock.advance(watching.HELD_LOOK_SECONDS / 10)
+    assert late.holdup(PROBING) == ""  # too short a time to tell
+
+
+def test_nothing_holds_a_probe_back_once_the_watcher_waits_for_none(
+    watcher: Watcher, places: WatchPlaces, kernel: Kernel
+) -> None:
+    """`serve` stops or a restore needs the databases closed: a late probe is given up."""
+    _register(places, kernel, 201)
+    assert list(watcher._waited_for() or ()) == [201]
+    for state in (ServeState(pids={}, stopping=True), ServeState(pids={}, restoring="stopping")):
+        state.write(places.serve_state)
+        watcher.round(0)
+        assert watcher._waited_for() is None
+    ServeState(pids={}).write(places.serve_state)
+    watcher.round(0)
+    assert watcher._waited_for() is not None
+    watcher._over = True
+    assert watcher._waited_for() is None
+    holdup = _Holdup(kernel, Meter(), Clock(), watcher._waited_for)
+    kernel.threads[201] = "D"
+    assert [holdup(PROBING), holdup(PROBING)] == ["", ""]
+
+
+@pytest.mark.parametrize(
+    ("threads", "halted", "killed"),
+    [
+        pytest.param("SD", False, [], id="its commit waits for the disk"),
+        pytest.param("SS", False, [201], id="it hangs"),
+        pytest.param("SD", True, [201], id="it is stopped"),
+    ],
+)
+def test_a_late_probe_ends_the_processes_only_when_the_database_froze(  # noqa: PLR0913, PLR0917 - a case and the stand-ins
+    tmp_path: Path,
+    places: WatchPlaces,
+    kernel: Kernel,
+    monkeypatch: pytest.MonkeyPatch,
+    events: pytest.LogCaptureFixture,
+    threads: str,
+    halted: bool,
+    killed: list[int],
+) -> None:
+    """The first start on a slow disk (#112): the commits of the migrations take their time."""
+    monkeypatch.setattr(watching, "DATABASE_SECONDS", 0.5)
+    found = _watcher(places, kernel, Clock())
+    found._probe = _probe_process(tmp_path, hang="yes") if killed else _slow_probe(tmp_path, 1.2)
+    _register(places, kernel, 201, "python -m app.processes prepare")
+    kernel.threads[201] = threads
+    if halted:
+        kernel.halted.add(201)
+    try:
+        with ThreadPoolExecutor(1) as pool:
+            found._beat(pool)
+        found.round(0)
+    finally:
+        found._probe.close()
+    assert kernel.killed == killed
+    said = {r.msg for r in events.records}
+    if killed:
+        assert logged(events, Event.WATCHER_FROZEN)["reason"] == "no answer within 0.5 s"
+    assert (Event.WATCHER_PROBE_LATE in said, Event.WATCHER_FROZEN in said) == (
+        not killed,
+        bool(killed),
+    )
 
 
 def test_an_error_of_the_probe_is_a_failure_and_no_freeze(tmp_path: Path) -> None:
@@ -1297,6 +1551,39 @@ def test_the_real_kernel_side_sees_a_process_stopped_by_a_signal() -> None:
         child.kill()
         child.wait(10)
     assert not system.stopped(child.pid)  # gone: nothing stopped
+    assert system.states(child.pid) == ""
+
+
+def test_the_real_kernel_side_names_the_state_of_each_thread() -> None:
+    system = System()
+    done = threading.Event()
+    sleeping = threading.Thread(target=done.wait)
+    sleeping.start()
+    deadline = time.monotonic() + 10
+    try:
+        states = system.states(os.getpid())
+        while "S" not in states[1:]:  # it only just began
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+            states = system.states(os.getpid())
+        assert states[0] == "R"  # the main thread, which asks
+    finally:
+        done.set()
+        sleeping.join()
+
+
+def test_the_first_thread_comes_first_also_with_the_highest_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The kernel's IDs begin anew from below once they reach their highest."""
+    tasks = []
+    for thread, stat in (("12", "12 (a) b) S 1"), ("4100", "4100 (x) R 1"), ("13", "")):
+        tasks.append(tmp_path / thread)
+        tasks[-1].mkdir()
+        (tasks[-1] / "stat").write_text(stat)
+    tasks.append(tmp_path / "14")  # it ended meanwhile
+    monkeypatch.setattr(Path, "iterdir", lambda _self: iter(tasks))
+    assert System().states(4100) == "RS"
 
 
 # -- the capacity regulator ---------------------------------------------------------------------

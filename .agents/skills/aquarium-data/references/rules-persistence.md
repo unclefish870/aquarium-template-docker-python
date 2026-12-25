@@ -405,8 +405,10 @@ fails with `SQLITE_BUSY_SNAPSHOT`, and the whole transaction runs again:
   process that ended for 30 seconds, long enough for the Steward to read which requests it ran.
 
 Structural tests hold these rules (`test_transactions.py`): Django's `atomic()` only in `platform/orm.py`, no
-`BEGIN IMMEDIATE`, no `return` or `yield` inside a try, no open cursor (`QuerySet.iterator()`), and no step-wise copy
-through SQLite's backup API (BAK-02); a test of the backend shows that no table gets `AUTOINCREMENT`.
+`BEGIN IMMEDIATE`, no `return` or `yield` inside a try, no open cursor (`QuerySet.iterator()`), no step-wise copy
+through SQLite's backup API (BAK-02), and every connection through multiwriter opened in `multiwriter.opening()`, the
+lock that keeps a restore's switch away and lets the first process open a new or restored database alone (BAK-04); a
+test of the backend shows that no table gets `AUTOINCREMENT`.
 
 How a job runs its items in parallel is chosen in this order:
 
