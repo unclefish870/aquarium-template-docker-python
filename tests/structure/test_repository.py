@@ -1,6 +1,7 @@
 """Rules about the repository itself (QUA-13): blocks, paths, pointer and rule files, parity."""
 
 import ast
+import functools
 import hashlib
 import json
 import os
@@ -90,11 +91,8 @@ POINTER = (
 def test_every_file_has_exactly_one_owner() -> None:
     by_owner = owners()
     for name in files():
-        path = PurePosixPath(name)
-        matches = [
-            owner for owner, globs in by_owner.items() for glob in globs if path.full_match(glob)
-        ]
-        assert len(set(matches)) == 1, f"{name}: {matches or 'no owner'} (BLK-03)"
+        matches = [owner for owner, globs in by_owner.items() if prune.matches_any(name, globs)]
+        assert len(matches) == 1, f"{name}: {matches or 'no owner'} (BLK-03)"
 
 
 def test_every_glob_matches_a_file() -> None:
@@ -1020,7 +1018,10 @@ def test_no_file_names_the_gateways_by_a_second_word() -> None:
             continue
         content = text(name)
         if content is not None:
-            found += [f"{name}:{number}" for number in _second_word(content.splitlines())]
+            lines = content.splitlines()
+            if name.endswith(".patch"):
+                lines = _own_lines_of_a_patch(lines)
+            found += [f"{name}:{number}" for number in _second_word(lines)]
     assert found == []
 
 
@@ -1256,9 +1257,22 @@ _OTHERS_TEXTS = (
 )
 
 
+@functools.cache
+def _british_in(letters: str) -> tuple[str, ...]:
+    return tuple(word for word in _BRITISH if word in letters)
+
+
 def _british(lines: list[str]) -> list[str]:
+    # The pattern tries every word at every letter; most files hold no such word at all, which their
+    # different runs of letters say much faster.
+    whole = "\n".join(lines).lower()
+    here = {word for letters in set(re.findall("[a-z]+", whole)) for word in _british_in(letters)}
+    here |= {phrase for phrase in _BRITISH if " " in phrase and phrase in whole}
     found = []
-    for number, line in enumerate(lines, 1):
+    for number, line in enumerate(lines, 1) if here else ():
+        lower = line.lower()
+        if not any(word in lower for word in here):
+            continue
         own = _OTHERS_SPELLING.sub(lambda other: "_" * len(other[0]), line)
         found += [
             f"{number}: {match[0]}"

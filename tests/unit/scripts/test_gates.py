@@ -225,8 +225,8 @@ def test_only_a_green_verify_or_full_records_the_last_green_state_of_aquarium_co
     branches = dict(re.findall(r"^  ([a-z-]+)\)(.*?);;$", cases, re.M | re.S))
 
     assert "CORE_GREEN" not in _function("check_code")
-    recorded = 'if ((core_ran)); then record "$CORE_GREEN.pending" "$tree"; fi'
-    assert recorded in _function("full_code")
+    recorded = 'if ((CORE_RAN)); then record "$CORE_GREEN.pending" "$TREE"; fi'
+    assert _function("full_last").rstrip("}\n").endswith(recorded)
     assert "commit_core_green" in _function("whole_run").rsplit("exit 3", 1)[1]
     assert [name for name, body in branches.items() if "whole_run" in body] == ["verify", "full"]
     assert "commit_core_green" not in cases
@@ -270,21 +270,40 @@ def test_gates_rejects_invalid_options(args: list[str], expected_error: str) -> 
     assert expected_error in done.stderr
 
 
-def test_full_parts_cover_every_stage_of_full_code_and_never_record_green() -> None:
-    """REL-06, QUA-14: CI slices cover `full_code` + `image_gates` without writing green state."""
+_FULL_PARTS = ("checks", "tests", "browser")
+
+
+def test_full_parts_cover_every_part_of_full_and_never_record_green(tmp_path: Path) -> None:
+    """REL-06, QUA-14: the parts of the CI run every part of the lanes of `full`, each once.
+
+    None writes the green state of a level.
+    """
     gates = GATES.read_text(encoding="utf-8")
     cases = gates.split("\ncase ${1:-} in\n", 1)[1]
     branches = dict(re.findall(r"^  ([a-z-]+)\)(.*?);;$", cases, re.M | re.S))
+    names = ["choose_core_tests", "all_quick_tests", "parallel_groups", "browser_group"]
+    names += ["full_side", "full_code", "full_last", "full_part_inside"]
+    stubs = "part() { echo $1; }\ngroup() { echo $1; }\ncoverage_limit() { :; }\nrecord() { :; }\n"
+    stubs += "core_tests_needed() { return $WITHOUT_CORE; }\nCORE_RAN=1\nLEVEL_RANK=2\n"
+    script = stubs + "\n".join(_function(name) for name in names)
+    env = GIT_ENV | dict.fromkeys(("TEST_WORKERS", "HEAVY_WORKERS", "PACKAGE"), "2")
+    env |= {"CORE_GREEN": "core-green", "TREE": "tree"}
+    (tmp_path / "tests" / "template").mkdir(parents=True)
 
-    assert "fast" in _function("full_checks")
-    assert "scripts/vue.py test" in _function("full_checks")
-    assert "scripts/python_audit.py" in _function("full_checks")
-    assert "scripts/vue.py audit" in _function("full_checks")
-    assert "scripts/licenses.py audit" in _function("full_checks")
-    assert "gitleaks git" in _function("full_checks")
-    assert "git check-ignore --quiet .secrets/" in _function("full_checks")
-    assert "full_pytest" in _function("full_code")
-    assert "tests/browser" in _function("full_browser")
+    def ran(call: str, without_core: str) -> list[str]:
+        here = env | {"WITHOUT_CORE": without_core}
+        return _bash(f"{script}\n{call}", cwd=tmp_path, env=here).split()
+
+    for without_core in ("0", "1"):
+        whole = ran("full_code; full_side; full_last", without_core)
+        parts = [ran(f"full_part_inside {part}", without_core) for part in _FULL_PARTS]
+        assert all(parts)
+        # The tests that run alone are two halves in the CI: those of the browser and the others.
+        assert "serial" in whole
+        expected = sorted([*(p for p in whole if p != "serial"), "serial:tests", "serial:browser"])
+        assert sorted(name for found in parts for name in found) == expected
+        # With Core's tests left out, those of the fast gate run whole all the same.
+        assert whole.count("quick") == (2 if without_core == "1" else 1)
     assert "record " not in branches["full-part"]
     assert "commit_core_green" not in branches["full-part"]
 
@@ -303,8 +322,14 @@ def test_check_parts_cover_all_of_check_and_never_record_green() -> None:
     assert "check_code" not in image
     assert image.rstrip().endswith("exit 0")
     code, whole = rest.split("if [[ -n $PART ]]; then", 1)
-    assert 'check-code --package "$PACKAGE" ${PART:+--part "$PART"}' in code
-    assert "check_code" in code
+    assert '"$code" --package "$PACKAGE" ${PART:+--part "$PART"}' in code
+    assert "code=check-code" in code
+    # Beside the image run no tests that need the machine for themselves: they follow, then serve.
+    lanes, ended = code.split("end_lanes", 1)
+    assert "code=check-beside" in lanes
+    assert "check-serial" not in lanes
+    assert ended.index("gates check-serial") < ended.index("image_gates check alone")
+    assert "check_code" in code + cases
     assert whole.split("\n    fi\n", 1)[0].rstrip().endswith("exit 0")
     assert 'record "$GREEN"' in whole.split("\n    fi\n", 1)[1]
     assert 'record "$GREEN"' not in image + code
@@ -320,13 +345,21 @@ scripts/mirror_images() { :; }
 docker() {
   if [[ ${1:-} == compose ]]; then echo app-image; else return 0; fi
 }
+part_is_green() { return 1; }
+part() { shift; "$@"; }
+build_image() { :; }
+begin_lane() { shift; "$@"; }
+end_lanes() { :; }
 ldd_gate() { echo "step: ldd $2"; }
 tests/e2e/run() { echo "step: run"; }
 tests/e2e/serve() { echo "step: serve"; }
 tests/e2e/storage() { echo "step: storage"; }
 tests/e2e/database() { echo "step: database"; }
 """
-    functions = f"{_function('load_seconds')}\n{_function('image_gates')}"
+    (tmp_path / "tests" / "e2e").mkdir(parents=True)
+    (tmp_path / "tests" / "e2e" / "database").touch()
+    names = ("load_seconds", "image_step", "image_gates")
+    functions = "\n".join(_function(name) for name in names)
     script = f'{stubs}\n{functions}\nimage_gates check "$1"'
     env = {**GIT_ENV, "AQUARIUM_APP_NO_BUILD": "1", "PACKAGE": "complete"}
 
@@ -340,6 +373,9 @@ tests/e2e/database() { echo "step: database"; }
     assert app and gateways
     assert sorted(app + gateways) == sorted(whole)
     assert set(app).isdisjoint(gateways)
+    beside, alone = steps("beside"), steps("alone")
+    assert sorted(beside + alone) == sorted(whole)
+    assert alone == ["step: serve"]  # the load test measures the machine
 
 
 def test_every_merge_part_of_the_ci_is_a_part_the_gates_take() -> None:
@@ -359,7 +395,7 @@ def test_the_code_parts_of_check_run_every_step_of_it_exactly_once(tmp_path: Pat
     in_part = re.search(r"^in_part\(\) .*$", GATES.read_text(encoding="utf-8"), re.M)
     assert in_part
     stubs = """
-fast() { echo "== fast"; }
+part() { if [[ $1 == static || $1 == quick ]]; then echo "== $1"; fi; }
 core_tests_needed() { return 0; }
 touches() { return 0; }
 marked() { return 0; }
@@ -368,29 +404,47 @@ deep() { echo "$1"; }
 selected_tests() { :; }
 python3() { :; }
 """
-    script = f'{stubs}\n{in_part.group(0)}\n{_function("check_code")}\nPART=$1\ncheck_code "*" tree'
-    names = ("PYTHON", "FRONTEND", "WEB", "BUNDLES", "PRUNE", "SCRATCH", "WORKERS", "HEAVY_WORKERS")
+    functions = f"{_function('check_code')}\n{_function('check_serial')}"
+    script = f"{stubs}\n{in_part.group(0)}\n{functions}\nPART=$1\n"
+    names = ["PYTHON", "FRONTEND", "WEB", "BUNDLES", "PRUNE", "SCRATCH", "WORKERS"]
+    names += ["HEAVY_WORKERS", "TEST_WORKERS"]
     env = {**GIT_ENV, **dict.fromkeys(names, "x")}
 
-    def steps(part: str) -> list[str]:
-        out = _bash(script, part, cwd=tmp_path, env=env)
+    def steps(part: str, run: str = 'SERIAL_LATER=0; check_code "*" tree') -> list[str]:
+        out = _bash(script + run, part, cwd=tmp_path, env=env)
         return [line for line in out.splitlines() if line.startswith("==")]
 
     whole = steps("")
+    beside, later = steps("", 'SERIAL_LATER=1; check_code "*" tree'), steps("", 'check_serial "*"')
+    assert len(later) == 1 and "for themselves" in later[0]
+    assert beside + later == whole
     parts = {part: steps(part) for part in ("unit", "integration", "pruned")}
     assert all(parts.values())
     assert sorted(step for found in parts.values() for step in found) == sorted(whole)
-    assert "== fast" in parts["unit"]
+    assert {"== static", "== quick"} <= set(parts["unit"])
 
 
 @pytest.mark.parametrize(
-    ("cpus", "expected"),
-    [(1, "1"), (2, "1"), (3, "1"), (4, "2"), (6, "3"), (8, "4"), (16, "4")],
+    ("cpus", "memory", "tests", "heavy"),
+    [
+        (1, 2, "1", "1"),
+        (2, 8, "2", "1"),
+        (4, 8, "4", "2"),  # the smallest computer the gates are made for
+        (4, 16, "4", "2"),
+        (12, 16, "10", "5"),
+        (16, 32, "16", "8"),
+        (16, 8, "5", "2"),  # many threads, little memory
+        (64, 256, "64", "8"),
+    ],
 )
-def test_heavy_workers_scales_with_cpu_count(tmp_path: Path, cpus: int, expected: str) -> None:
-    """QUA-09: heavy browser/process workers stay at 1 on 2-CPU runners and cap at 4 locally."""
-    script = f'{_function("heavy_workers")}\nheavy_workers "$1"'
-    assert _bash(script, str(cpus), cwd=tmp_path, env=GIT_ENV).strip() == expected
+def test_the_tests_use_the_threads_the_memory_has_room_for(
+    tmp_path: Path, cpus: int, memory: int, tests: str, heavy: str
+) -> None:
+    """QUA-09: one test per thread with 1.5 GB each, half as many with a browser, 3 GB each."""
+    script = f"{_function('test_workers')}\n{_function('heavy_workers')}\n"
+    script += 'echo "$(test_workers "$1" "$2") $(heavy_workers "$1" "$2")"'
+    ran = _bash(script, str(cpus), str(memory), cwd=tmp_path, env=GIT_ENV)
+    assert ran.split() == [tests, heavy]
 
 
 def _project(tmp_path: Path, gates_toml: str, *, setup: bool) -> Path:
@@ -534,14 +588,18 @@ def test_a_green_verify_or_full_records_its_state_for_the_next_run(
     script = (
         "inside() { false; }\nimage_gates() { echo image; }\ncommit_core_green() { echo core; }\n"
         'record() { echo "record $1 $2"; }\ntouches() { false; }\nchanged_since() { :; }\n'
-        "tested_with_less() { false; }\n"
+        "tested_with_less() { false; }\nside_by_side() { false; }\n"
         "mkdir scripts\nprintf '#!/bin/sh\necho \"dev $*\"\n' >scripts/dev\nchmod +x scripts/dev\n"
         f"{_function('image_due')}\n{_function('whole_run')}\nwhole_run {level} tree"
     )
     env = GIT_ENV | {"FAILED": "0", "PART": "", "PACKAGE": "standard", "IMAGE": ""}
     env |= {"GREEN": "green", "VERIFY_GREEN": "verify-green", "FULL_GREEN": "full-green"}
     lines = _bash(script, cwd=tmp_path, env=env).splitlines()
-    assert lines[0] == "dev scripts/gates full-code --package standard tree"
+    lanes = [line for line in lines if line.startswith("dev ")]
+    assert lanes == [
+        f"dev scripts/gates full-{lane} --package standard tree"
+        for lane in ("code", "side", "last")
+    ]
     assert ("image" in lines) is image
     assert lines[lines.index("record green tree") :] == [
         "record green tree",
@@ -644,7 +702,7 @@ def test_full_failed_runs_only_the_tests_that_failed_in_the_groups_of_full(tmp_p
     """QUA-14: after a red `full` and its fix, only what failed runs again, each in its group."""
     script = (
         'profile() { echo standard; }\ndeep() { echo "$1"; }\nHEAVY_WORKERS=2\n'
-        'selected_tests() { shift; echo "pytest ${*:2}"; }\n'
+        'TEST_WORKERS=4\nselected_tests() { shift; echo "pytest ${*:2}"; }\n'
         f"{_function('failed_tests')}\nfailed_tests"
     )
     assert _bash(script, cwd=tmp_path, env=GIT_ENV) == "== no test failed on its last run\n"
@@ -662,7 +720,7 @@ def test_full_failed_runs_only_the_tests_that_failed_in_the_groups_of_full(tmp_p
     ids = "tests/test_a.py::test_x[1] tests/test_a.py::test_y"
     assert lines == [
         "== the 2 tests that failed on their last run: in parallel",
-        f"pytest -n auto -m not serial and not heavy {ids}",
+        f"pytest -n 4 -m not serial and not heavy {ids}",
         "== ... those with their own serve and browser or a build of the interface, 2 at a time",
         f"pytest -n 2 -m heavy and not serial {ids}",
         "== ... those that need the machine or a shared file for themselves, one at a time",
@@ -744,7 +802,7 @@ def test_a_heavy_run_checks_the_room_once_and_stops_without_it(
     assert done.stdout == expected
     assert (done.returncode == 0) is (status == 0 or bool(ci))
     text = GATES.read_text(encoding="utf-8")
-    assert "  room\n" in text.split("image_gates() {", 1)[1].split("\n}\n", 1)[0]
+    assert _function("build_image").splitlines()[1] == "  room"
     for level in ("verify", "full"):
         branch = text.split(f"\n  {level})\n", 1)[1].split(";;", 1)[0]
         assert "one_heavy_run && room" in branch

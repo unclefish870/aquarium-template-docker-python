@@ -179,12 +179,28 @@ container; the image gates need Docker and run on the host.
 
 The budgets are measured on the maintainers' machines; on another machine a level can take more or less time.
 
-After a red `verify` or `full` and its fix, `scripts/gates verify --failed` runs the fast gates and then only the Python
-and browser tests that failed on their last run, in the groups of `verify`; it records no green state, so the next
-`check` tests every change since the last green `check`, `verify` or `full`. One `check`, `verify`, `full` or `mutation`
-runs on a machine at a time: a second one, from another agent, worktree or project, waits until the first has ended
-(with `flock`, which Linux and WSL have); a `check` or `verify` with nothing changed ends at once, unless `--package`
-now asks for more than the last green run tested.
+**Nothing runs twice on the same files.** Each level consists of parts, which end with a table of their times: the
+hooks, the unit, contract and structural tests, the integration tests, the tests with programs of their own, the browser
+tests, those that run alone, Vitest, the audits, the history, and each test of the image. A green part keeps its state
+in `.git/aquarium/parts/`: a hash of every file it can depend on, with the level and the test package. While these are
+the same, no level and no commit hook runs it again, and a level whose parts are all green on one state is a whole
+green run. Files that a part does not read are named in `leaves_out` in `scripts/gates`, such as `docs/` for the
+integration tests; any other file, also a new one, runs the part again, and a test that reads a file its part leaves out
+fails. pip-audit and npm audit count for a day, as their sources change without the project.
+
+After a red level and its fix, run the same command again: it goes on with the red part, those not reached yet and those
+the fix concerns. While fixing, `scripts/gates verify --failed` runs the fast gates and then only the Python and browser
+tests that failed on their last run; it records no green state.
+
+**Side by side.** With 8 threads and 15 GB of memory (as Docker sees them) `verify` and `full` run three lanes at the
+same time: the tests; Vitest with the audits; the image with its tests. On a smaller computer they run one after the
+other. The tests that need the machine for themselves and the load test come last, alone. How many tests run at a time
+follows the threads and the memory: one per thread with 1.5 GB each, those with a browser one per two threads with 3 GB
+each, at most 8.
+
+One `check`, `verify`, `full` or `mutation` runs on a machine at a time: a second one, from another agent, worktree or
+project, waits until the first has ended (with `flock`, which Linux and WSL have); a `check` or `verify` with nothing
+changed ends at once, unless `--package` now asks for more than the last green run tested.
 
 `config/build/gates.toml` holds one choice of the project, its test package, asked at setup and changed at any time
 (QUA-14); `scripts/gates full --package heavy` takes another one for one run:
@@ -269,7 +285,7 @@ interface without each of its blocks and the program without German.
 | the Dockerfile, Compose, the packages, the entry points, the processes of `serve`, `tests/e2e/` | the image build, the ldd gate and the end-to-end tests (on the host) |
 
 **`scripts/gates verify`**, at the end of a milestone, and **`scripts/gates full`**, before a release and in the
-closing milestone, run the fast gates and then, in this order, the stages below. The image gates, from the image build
+closing milestone, run the fast gates and the stages below. The image gates, from the image build
 on, always run in `full`; in `verify` they run when the change since the last green `verify` or `full` (a Git tree in
 `.git/aquarium/verify-green`) reaches the image, and without such a state. A `verify` with nothing changed since then
 ends at once. A green `full` also keeps its state in `.git/aquarium/full-green`. `check` runs the image gates without
@@ -277,7 +293,7 @@ the load test.
 
 | Stage | What it checks |
 | --- | --- |
-| every test with coverage, Hypothesis with the examples of the test package | in parallel and in a random order; then the tests marked `heavy` (their own `serve` and browser, or a build of the interface), one per two CPUs and at most four at a time; then the tests marked `serial` one at a time |
+| every test with coverage, Hypothesis with the examples of the test package | in parallel and in a random order; the tests marked `heavy` (their own `serve` and browser, or a build of the interface) fewer at a time; the tests marked `serial` at the end, one at a time |
 | coverage | at least 90% of the kernel and of the domain and application layers (QUA-10), with the package `light` shown only; while Aquarium Core's tests are left out, of the project's modules |
 | Vitest with coverage | the Vue components and modules, with the limits in `vite.config.ts`, except with `light` |
 | pip-audit, npm audit | known vulnerabilities of every locked package (SEC-13, [security.md](security.md)) |
@@ -323,7 +339,7 @@ connection except to the computer itself (QUA-09).
 | Command | What it does |
 | --- | --- |
 | `scripts/dev pytest tests/unit` | runs a folder, a file or one test |
-| `scripts/dev pytest -n auto -m "not serial and not heavy"` | runs the tests in parallel, as the gates do |
+| `scripts/dev pytest -n 8 -m "not serial and not heavy"` | runs the tests in parallel, as the gates do |
 | `scripts/dev pytest -n 4 -m heavy` | runs the tests with their own `serve` and browser or a build of the interface, four at a time; the interface is built once for all of them |
 | `scripts/dev pytest -m serial` | runs the tests that need the machine or a shared file for themselves, one at a time: web workers under load, the build into the interface's folder, the changed `sw.js`, the line of the temporary databases in `/dev/shm` |
 | `scripts/dev pytest --randomly-seed=<seed> …` | repeats the order of an earlier run, which names its seed in its first lines |

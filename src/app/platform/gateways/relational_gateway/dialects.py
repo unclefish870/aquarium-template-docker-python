@@ -69,6 +69,8 @@ _PASSING_STATES = frozenset({"55P03"})
 _PASSING_MYSQL = frozenset(
     {1020, 1021, 1037, 1038, 1041, 1203, 1205, 1226, 1290, 1317, 1836, 1969, 3024, 4031}
 )
+# ... and a table another process creates or changes at this very moment.
+_CHANGING_MYSQL = frozenset({1412, 1684})
 _CLIENT_ERRORS = range(2000, 3000)  # the client's own: the connection is gone or was not made
 # SQLite's result codes BUSY, LOCKED, NOMEM, INTERRUPT, IOERR, FULL and PROTOCOL (a race for the
 # locks), without their extensions.
@@ -178,8 +180,22 @@ def may_pass(error: BaseException) -> bool:
         number = error.args[0] if error.args else 0
         if not isinstance(number, int) or number == 0:  # the driver lost track of the connection
             return True
-        return number in _PASSING_MYSQL or number in _CLIENT_ERRORS
+        return number in _PASSING_MYSQL | _CHANGING_MYSQL or number in _CLIENT_ERRORS
     return not state
+
+
+def being_changed(error: BaseException) -> bool:
+    """Whether the server refused to read a table because another process just changes it.
+
+    MariaDB and MySQL do so for the moment a migration creates a table; the next look finds it.
+
+    Args:
+        error: SQLAlchemy's error, whose `orig` is the driver's, or any other.
+    """
+    original = getattr(error, "orig", None)
+    if original is None or not type(original).__module__.startswith("pymysql"):
+        return False
+    return bool(original.args) and original.args[0] in _CHANGING_MYSQL
 
 
 def require_server(connection: Connection) -> None:

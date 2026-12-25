@@ -7,7 +7,7 @@ import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConnectionList, WebhookList, WebhookReport } from "../../src/api/generated";
 import type { Connection, OfferedNeed, Webhook } from "../../src/connections/connections";
-import { mountApp as mounted, shown, typeInto, unmountAll } from "../app/mount";
+import { fill, mountApp as mounted, shown, typeInto, unmountAll } from "../app/mount";
 import { server } from "../server";
 
 async function mountApp() {
@@ -109,7 +109,7 @@ function listing(
 /** The confirmation of the app: its own password where the command asks for it, then its action. */
 async function confirmWith(label: string, password = true): Promise<void> {
   if (password) {
-    typeInto(await shown<HTMLInputElement>(".modal input[autocomplete=current-password]"), "mine");
+    await fill(".modal input[autocomplete=current-password]", "mine");
   }
   (await shown<HTMLButtonElement>(".modal-footer button:not(:disabled)", label)).click();
   await flushPromises();
@@ -170,7 +170,7 @@ describe("the services", () => {
     await button(wrapper, "Set")?.trigger("click");
     const url = await shown<HTMLInputElement>(".modal input[type=url]");
     expect(url.value).toBe("https://ha.lan/api/");
-    typeInto(url, "http://192.168.1.20:8123/api/");
+    await fill(".modal input[type=url]", "http://192.168.1.20:8123/api/");
     await vi.waitFor(() => expect(editDialog()?.textContent).toContain("Without TLS"));
     const select = editDialog()?.querySelector("select") as HTMLSelectElement;
     select.value = "header";
@@ -244,8 +244,8 @@ describe("the services", () => {
     expect(editDialog()?.textContent).toContain(
       "/ alone is the server's root, nothing after the host the user's home.",
     );
-    typeInto(
-      editDialog()?.querySelector<HTMLInputElement>("input[spellcheck=false]") as HTMLInputElement,
+    await fill(
+      ".modal form[novalidate] input[spellcheck=false]",
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA",
     );
     await flushPromises();
@@ -280,7 +280,7 @@ describe("the services", () => {
     );
     const { wrapper } = await mountApp();
     await button(wrapper, "Secret")?.trigger("click");
-    typeInto(await shown<HTMLInputElement>(".modal input[autocomplete=off][type=password]"), "tok");
+    await fill(".modal input[autocomplete=off][type=password]", "tok");
     (editDialog()?.querySelector("form") as HTMLFormElement).requestSubmit();
     await confirmWith("Save");
     await vi.waitFor(() => expect(sent).toEqual([{ name: "home_assistant", secret: "tok" }]));
@@ -359,12 +359,8 @@ describe("the services", () => {
     const { wrapper } = await mountApp();
     expect(wrapper.text()).toContain("No connections are set up yet.");
     await button(wrapper, "New connection")?.trigger("click");
-    const nameInput = await shown<HTMLInputElement>(
-      ".modal input[autocomplete=off]:not([type=url])",
-    );
-    typeInto(nameInput, "station_b");
-    const urlInput = await shown<HTMLInputElement>(".modal input[type=url]");
-    typeInto(urlInput, "https://feed.station-b.example/");
+    await fill(".modal input[autocomplete=off]:not([type=url])", "station_b");
+    await fill(".modal input[type=url]", "https://feed.station-b.example/");
     (editDialog()?.querySelector("form") as HTMLFormElement).requestSubmit();
     await confirmWith("Create");
     await vi.waitFor(() => expect(created).toHaveLength(1));

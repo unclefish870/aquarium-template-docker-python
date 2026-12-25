@@ -38,13 +38,14 @@ After a change to a skill, in this order: the index first, since it is one of th
 | `session_start.py` | the start hook of Claude Code, Gemini CLI and Antigravity: tells the agent whether it develops Aquarium or builds a program with it, and which rules apply, from `origin` and the account's rights on GitHub | host |
 | `traces.py` | what does not belong in the repository: decision and session numbers, how the template came about, a line crediting an AI tool, German in English text; `--file` checks files, where German counts only as prose | host |
 
-## The pictures, the Tabler reference and the probe project
+## The pictures, the Tabler reference, the probe project and the patched extension
 
 | Tool | What it does | Runs |
 | --- | --- | --- |
 | `readme_pictures.py` | the pictures of the README in `.github/readme/`, always the same way | host |
 | `tabler_reference.py` | the offline reference `docs/reference/tabler/` of the Tabler version in the lock, from `tabler_reference.toml`, after every update of `@tabler/core` | host |
 | `probe_project.py` | a throwaway project from the working tree, set up as a user would; before a release it runs the full gates | host |
+| `test_multiwriter` | the test suite of sqlite-multiwriter with Aquarium's patch (ADR 0019): plain, with AddressSanitizer and with ThreadSanitizer; after every change of the patch, of the extension or of SQLite | host |
 
 The lists a person edits are data beside their tool: `rule_outline.toml`, `path_hints.toml`, `tabler_reference.toml`.
 `ruff.toml` holds the oldest Python each tool may meet.

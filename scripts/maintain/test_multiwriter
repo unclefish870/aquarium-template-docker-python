@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# Runs the tests of sqlite-multiwriter itself, with Aquarium's patch and the SQLite of the program (STK-08): as they
+# are, with the address and undefined behavior sanitizers, and with the thread sanitizer. After every change of the
+# patch and before a new version of the extension or of SQLite, on x86-64 and natively on ARM64.
+#
+#   scripts/maintain/test_multiwriter [plain] [asan] [tsan] [--only TEST]... [--repeat N]
+#
+# On the host, with Docker and the network. All three take about 20 minutes on 12 threads. The output of a red test
+# stays in the folder the last line names. --only runs single tests, --repeat each of them N times.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+
+SQLITE_URL=https://sqlite.org/2026/sqlite-amalgamation-3550000.zip
+SQLITE_SHA3=d1ae05ff834bde94ce8d795034d3727ea12fae09711b96703539ba580b824214  # as sqlite.org/download.html gives it
+
+kinds=() only=() repeat=1
+while (($#)); do
+  case $1 in
+    plain | asan | tsan) kinds+=("$1") ;;
+    --only) only+=("${2:?--only needs the name of a test}"); shift ;;
+    --repeat) repeat=${2:?--repeat needs a number}; shift ;;
+    *) sed -n '2,/^set /{/^#/p}' "$0" >&2; exit 2 ;;
+  esac
+  shift
+done
+((${#kinds[@]})) || kinds=(plain asan tsan)
+
+value() {  # $1 = section, $2 = key of config/build/targets.toml
+  awk -v section="[$1]" -v key="$2" '/^\[/ { inside = ($0 == section) }
+    inside && $1 == key { gsub(/"/, "", $3); print $3; exit }' config/build/targets.toml
+}
+upstream=$(value sqlite_multiwriter version)
+upstream=${upstream%%+*}
+sqlite=$(value sqlite_multiwriter sqlite)
+[[ $SQLITE_URL == *"$(printf '%d%02d%02d00' ${sqlite//./ })"* ]] || {
+  echo "test_multiwriter: SQLITE_URL is not SQLite $sqlite of targets.toml: set it with its checksum" >&2
+  exit 1
+}
+base=$(sed -n 's/^ARG BASE_IMAGE=//p' Dockerfile)
+work=$(mktemp -d)
+out=$(mktemp -d "${TMPDIR:-/tmp}/multiwriter-tests.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+cp "toolchain/tools/sqlite-multiwriter-$upstream.tar.gz" "$work/extension.tar.gz"
+cp "config/build/patches/sqlite-multiwriter-$upstream.patch" "$work/extension.patch"
+curl --fail --silent --show-error --location --output "$work/sqlite.zip" "$SQLITE_URL"
+
+cat >"$work/tests.sh" <<'TESTS'
+#!/bin/bash
+# tests.sh KIND K N REPEAT [TEST...]: every N-th test from the K-th, or those named.
+cd /src || exit 9
+kind=$1 k=$2 n=$3 repeat=$4
+shift 4
+export TMPDIR=/tmp
+one() {  # $1 = test, $2 = a setting for it, $3 = its number among all, for a log of its own
+  local log="/out/$kind-$1${2:+-$2}-$3.txt" status=0 reports begin=$SECONDS prefix=()
+  if [[ $kind == tsan ]]; then
+    export TSAN_OPTIONS="die_after_fork=0 detect_deadlocks=0"
+    # The suppressions of the makers, for the two tests they name.
+    case $1 in mw_identity | mw_multiproc) TSAN_OPTIONS+=" suppressions=/src/test/tsan.supp" ;; esac
+    prefix=(setarch -R)
+  fi
+  timeout 1800 env ${2:+"$2"} "${prefix[@]}" "./dist/$1" >"$log" 2>&1 || status=$?
+  reports=$(grep -cE 'runtime error:|ERROR: AddressSanitizer|WARNING: ThreadSanitizer' "$log")
+  if ((status == 0 && reports == 0)); then
+    echo "ok $kind $1 $2 $((SECONDS - begin))s"
+    rm -f "$log"
+  else
+    echo "RED $kind $1 $2 status=$status reports=$reports"
+  fi
+}
+jobs=()
+if (($#)); then
+  for ((i = 0; i < repeat; i++)); do for test in "$@"; do jobs+=("$test"); done; done
+elif [[ $kind == tsan ]]; then
+  read -ra jobs </names-tsan
+else
+  read -ra jobs </names
+  jobs+=(mw_ioerr mw_diskfull mw_rebase:MW_TEST_WR=1)
+  # Those that also run with several processes.
+  several=(strictany rebasepolicy rebase rebasefk rebasefkstress rebasenoop rebaseskew rebasewr relocprep shared serial)
+  for test in "${several[@]}"; do jobs+=("mw_$test:MW_TEST_MP=1"); done
+fi
+for i in "${!jobs[@]}"; do
+  job=${jobs[$i]}
+  if ((i % n == k)); then if [[ $job == *:* ]]; then one "${job%%:*}" "${job#*:}" "$i"; else one "$job" "" "$i"; fi; fi
+done
+echo "END $kind $k"
+TESTS
+
+cat >"$work/Dockerfile" <<DOCKERFILE
+FROM $base
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends gcc make libc6-dev patch unzip libasan8 \
+    libubsan1 libtsan2 binutils openssl >/dev/null
+COPY . /in
+RUN [ "\$(openssl dgst -sha3-256 -r /in/sqlite.zip | cut -d' ' -f1)" = "$SQLITE_SHA3" ]
+RUN mkdir /src && tar -xzf /in/extension.tar.gz -C /src --strip-components=1 && cd /src \
+ && patch --strip=1 --fuzz=0 --forward --batch --input=/in/extension.patch \
+ && unzip -q -j /in/sqlite.zip '*/sqlite3.c' '*/sqlite3.h' '*/sqlite3ext.h' -d /sqlite \
+ && cp /sqlite/* third_party/sqlite/ \
+ && printf 'names:\n\t@echo \$(notdir \$(FAST_BIN))\nnames-tsan:\n\t@echo \$(TSAN_TESTS)\n' >/names.mk \
+ && for list in names names-tsan; do make -s -f Makefile -f /names.mk \$list >/\$list || exit 1; done
+ARG FLAGS=""
+RUN cd /src && CFLAGS="\${FLAGS:+-fno-omit-frame-pointer}" make -j6 CC="cc \$FLAGS" \
+    \$(sed 's,[^ ]*,dist/&,g' /names) dist/mw_ioerr dist/mw_diskfull >/build.log 2>&1 || (tail -30 /build.log; exit 1)
+DOCKERFILE
+
+threads=$(docker info --format '{{.NCPU}}')
+parts=$((threads / 2 > 0 ? threads / 2 : 1))
+((${#only[@]} == 0 || repeat > 1)) || parts=1
+for kind in "${kinds[@]}"; do
+  case $kind in
+    plain) flags="" ;;
+    asan) flags="-fsanitize=address,undefined" ;;
+    tsan) flags="-fsanitize=thread" ;;
+  esac
+  image="multiwriter-tests-$kind:local"
+  docker build --quiet --build-arg FLAGS="$flags" --tag "$image" "$work" >/dev/null
+  for ((k = 0; k < parts; k++)); do
+    # The thread sanitizer needs the addresses in their usual places (setarch), which Docker's filter refuses.
+    docker run --rm --network none --cpus "$((threads < 2 ? threads : 2))" --shm-size 1g \
+      --security-opt seccomp=unconfined --user "$(id -u):$(id -g)" --env UBSAN_OPTIONS=print_stacktrace=1 \
+      --env ASAN_OPTIONS=detect_leaks=0 --volume "$out:/out" "$image" \
+      bash /in/tests.sh "$kind" "$k" "$parts" "$repeat" ${only[@]+"${only[@]}"} >"$out/$kind-part-$k.log" 2>&1 &
+  done
+  wait
+  docker image rm "$image" >/dev/null
+  echo "$kind: $(cat "$out/$kind-part-"*.log | grep -c '^ok ' || true) green"
+done
+grep -h '^RED ' "$out"/*-part-*.log || true
+ended=$(cat "$out"/*-part-*.log | grep -c '^END ' || true)
+if ((ended != parts * ${#kinds[@]})) || grep -q '^RED ' "$out"/*-part-*.log; then
+  echo "test_multiwriter: not green, $ended of $((parts * ${#kinds[@]})) parts ran to their end; see $out" >&2
+  exit 1
+fi
+rm -rf "$out"
+echo "test_multiwriter: all green ($(uname -m))"

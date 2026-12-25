@@ -84,6 +84,22 @@ export function typeInto(field: HTMLInputElement, value: string): void {
   field.dispatchEvent(new Event("input"));
 }
 
+/**
+ * Types `value` into the field under `selector` once it is shown, and again if the modal drew its content once more at
+ * that moment: what was typed into the field that went is lost.
+ */
+export async function fill(selector: string, value: string): Promise<void> {
+  await vi.waitFor(
+    async () => {
+      typeInto(await shown<HTMLInputElement>(selector), value);
+      if ((await shown<HTMLInputElement>(selector)).value !== value) {
+        throw new Error(`the field under ${selector} was drawn again while the test typed`);
+      }
+    },
+    { timeout: 5000 },
+  );
+}
+
 /** One component with the texts App.vue would provide; with the app's router for a link to a view. */
 export async function mountPart<C extends Component>(
   component: C,

@@ -3485,7 +3485,7 @@
       "part_of": "",
       "source": "https://github.com/sqliteai/sqlite-multiwriter/archive/refs/tags/0.7.0.tar.gz",
       "texts": [],
-      "version": "0.7.0+patched.1"
+      "version": "0.7.0+patched.2"
     },
     "30": {
       "changes": "unchanged",

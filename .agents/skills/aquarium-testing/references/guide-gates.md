@@ -13,7 +13,7 @@ how it offers checks beyond the minimum. The binding rules are QUA-10, QUA-11 an
 | every commit | `scripts/gates fast`, run by the pre-commit hook | never `--no-verify` |
 | a milestone ends | `scripts/gates verify`, then `scripts/gates mutation` when the test package is `heavy` or `complete` | the milestone report names both results, or that the package has no mutation testing |
 | a release, the closing milestone | tell the user that it takes long (up to 15 minutes, more when Aquarium Core changed), then `scripts/gates full`, and `mutation` as above | the readiness check or the final report names both |
-| `verify` or `full` was red and the failure is fixed | `scripts/gates verify --failed`, or the failed stage's own command | only what failed runs again, never the whole level for one fix |
+| a level was red and the failure is fixed | the one test, or `scripts/gates verify --failed`; then the same level again | the level skips every part that was green on the same files; it says so and names the time of each part |
 | a helper agent works beside the main agent | only `scripts/gates fast`, through the commit hook | the main agent merges and runs `verify` once at the milestone end (QUA-14, AUT-12) |
 
 Run the gates on the host. In the dev container `check`, `verify` and `full` run the code part only and end with exit
@@ -28,6 +28,16 @@ tests after a change of the Dockerfile, the packages or the entry points (about 
 state, after work on another machine for one, it runs everything; that takes longer and is expected. `verify` runs all
 tests with coverage and the audits, and compares with its own last green state (`.git/aquarium/verify-green`, which a
 green `full` writes too) to decide about the image gates; `full` always runs them.
+
+A level consists of parts: the hooks (`static`), the unit, contract and structural tests (`quick`), the integration
+tests, the tests with programs of their own (`programs`), the browser tests, those that run alone (`serial`), Vitest,
+the audits, the history, and each test of the image. Each records its green state in `.git/aquarium/parts/`: a hash of
+every file the part can depend on, with the level and the package. The same part on the same files is not run again,
+neither by the next level nor by the commit hook. So a commit right after a green `check` takes only the hooks, a red
+`full` goes on where it stopped, and after a change of one test of the image only that test runs. What a part leaves
+out stands in `leaves_out` in `scripts/gates`; every other file, a new one too, runs it again, and a test that reads a
+file its part leaves out fails. The audits of the packages count for a day. `rm -r .git/aquarium/parts` makes every
+part run again; that is needed only when the computer itself is in doubt (a damaged image, a full disk).
 
 With every test package `check`, `verify` and `full` also compare the files of Aquarium Core (`core`, `block.*` and
 `language.*` in `config/build/blocks.toml`) with `.git/aquarium/core-green`. While Aquarium Core has not changed since

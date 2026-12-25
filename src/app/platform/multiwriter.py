@@ -92,7 +92,7 @@ def load(extension: Path = EXTENSION) -> str:
     """Loads the extension into this process, once; later calls only return its version.
 
     Returns:
-        The version the extension reports, for example `0.7.0+patched.1`.
+        The version the extension reports, for example `0.7.0+patched.2`.
 
     Raises:
         ConfigError: The file is missing, or SQLite cannot load it, or the folder of its sidecars

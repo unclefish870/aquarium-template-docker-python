@@ -6,7 +6,7 @@ import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { UserSecretReport } from "../../src/api/generated";
 import type { UserSecret } from "../../src/user-secrets/user-secrets";
-import { enabled, mountApp as mounted, shown, typeInto, unmountAll } from "../app/mount";
+import { enabled, fill, mountApp as mounted, shown, unmountAll } from "../app/mount";
 import { answers, server, TEXTS } from "../server";
 
 afterEach(unmountAll);
@@ -59,7 +59,7 @@ const field = (page: Page, type: string) =>
 
 /** Confirms the dialog with the signed-in user's password. */
 async function confirmWith(label: string): Promise<void> {
-  typeInto(await shown<HTMLInputElement>(".modal input[type=password]"), "mine");
+  await fill(".modal input[type=password]", "mine");
   (await enabled(".modal button", label)).click();
   await flushPromises();
 }

@@ -19,7 +19,7 @@ run_id=aquarium-e2e-db-$$
 network=$run_id
 kinds=(postgres mariadb mysql sqlite)
 secrets=$(mktemp -d)
-failures=0
+results=$(mktemp -d)  # what each side by side run printed; `failed` has a line for every check that failed
 cleanup() {
   local kind
   for kind in "${kinds[@]}"; do
@@ -28,7 +28,7 @@ cleanup() {
       true
   done
   docker network rm "$network" >/dev/null 2>&1 || true
-  rm -rf "$secrets"
+  rm -rf "$secrets" "$results"
 }
 trap cleanup EXIT
 
@@ -114,7 +114,7 @@ check() {  # name expected-exit-code expected-output-pattern command…
   else
     echo "FAIL  $name: exit $code (expected $expected), output:" >&2
     echo "$output" | sed 's/^/      /' >&2
-    failures=$((failures + 1))
+    echo "$name" >>"$results/failed"
   fi
 }
 
@@ -139,40 +139,8 @@ checksum_kept() {  # the run of `run checksum` lands in the external database
 }
 # aquarium:end block example-db
 
-nothing_in_the_log() {  # LOG-11: the log files were written and name neither password nor user
-  docker run --rm --network none -v "$run_id-$kind-config:/config:ro" --entrypoint sh "$image" -c \
-    'test -s /config/logs/app.log && ! grep -rqF -e "$1" -e "$2" /config/logs' check "$password" "$user"
-}
-
-suite() {  # the tests of the suite against the three servers, none skipped
-  # What runs on a SQLite file alone is in the other gates too and stays out; a backup that moves between a file and a
-  # server runs only here.
-  local output tests=(
-    tests/contract/test_relational_gateway_contract.py tests/contract/test_external_backup_contract.py
-    # aquarium:begin block example-db
-    tests/contract/test_foreign_catalog_contract.py
-    # aquarium:end block example-db
-    tests/integration/test_external_db_backup.py
-  )
-  output=$(docker run --rm --network "$network" --user "$(id -u):$(id -g)" -e AQUARIUM_DEV_CONTAINER=1 \
-    -e HOME=/home/dev -e AQUARIUM_TEST_POSTGRES="postgresql+psycopg://$user:$password@postgres/postgres" \
-    -e AQUARIUM_TEST_MARIADB="mariadb+pymysql://$user:$password@mariadb/aquarium" \
-    -e AQUARIUM_TEST_MYSQL="mysql+pymysql://$user:$password@mysql/aquarium" \
-    -v "$PWD:/app" --tmpfs /app/.secrets:mode=0700 --shm-size 1g -w /app \
-    "$(docker compose -f compose.dev.yaml config --images dev)" \
-    pytest -q -rs -p no:randomly -p no:cacheprovider --allow-hosts=127.0.0.1,::1,postgres,mariadb,mysql \
-    -k "postgresql or mariadb or mysql or not sqlite" "${tests[@]}" 2>&1) || {
-    echo "$output"
-    return 1
-  }
-  echo "$output" | tail -1
-  ! grep -q SKIPPED <<<"$output"
-}
-
-# A folder of the host's for the file belongs to the program's user, as docs/installation.md says.
-docker run --rm --network none --user 0:0 -v "$run_id-sqlite-database:/database" --entrypoint sh "$image" -c \
-  'chown "$(stat -c %u:%g /data)" /database'
-for kind in "${kinds[@]}"; do
+program_with() {  # $1 = postgres, mariadb, mysql or sqlite
+  local kind=$1
   check "$kind: log files on" 0 "" app set log.files true
   case $kind in
     postgres | sqlite)
@@ -190,11 +158,57 @@ for kind in "${kinds[@]}"; do
   check "$kind: the restore brings the kept run back" 0 "/data/few" app dir checksum-run --lang en
   # aquarium:end block example-db
   check "$kind: the log names neither password nor user" 0 "" nothing_in_the_log
+}
+
+nothing_in_the_log() {  # LOG-11: the log files were written and name neither password nor user
+  docker run --rm --network none -v "$run_id-$kind-config:/config:ro" --entrypoint sh "$image" -c \
+    'test -s /config/logs/app.log && ! grep -rqF -e "$1" -e "$2" /config/logs' check "$password" "$user"
+}
+
+suite() {  # the tests of the suite against the three servers, none skipped; each makes a database of its own
+  # What runs on a SQLite file alone is in the other gates too and stays out; a backup that moves between a file and a
+  # server runs only here.
+  local output tests=(
+    tests/contract/test_relational_gateway_contract.py tests/contract/test_external_backup_contract.py
+    # aquarium:begin block example-db
+    tests/contract/test_foreign_catalog_contract.py
+    # aquarium:end block example-db
+    tests/integration/test_external_db_backup.py
+  )
+  output=$(docker run --rm --network "$network" --user "$(id -u):$(id -g)" -e AQUARIUM_DEV_CONTAINER=1 \
+    -e HOME=/home/dev -e AQUARIUM_TEST_POSTGRES="postgresql+psycopg://$user:$password@postgres/postgres" \
+    -e AQUARIUM_TEST_MARIADB="mariadb+pymysql://$user:$password@mariadb/aquarium" \
+    -e AQUARIUM_TEST_MYSQL="mysql+pymysql://$user:$password@mysql/aquarium" \
+    -v "$PWD:/app" --tmpfs /app/.secrets:mode=0700 --shm-size 1g -w /app \
+    "$(docker compose -f compose.dev.yaml config --images dev)" \
+    pytest -q -rs -n "$workers" -p no:randomly -p no:cacheprovider --allow-hosts=127.0.0.1,::1,postgres,mariadb,mysql \
+    -k "postgresql or mariadb or mysql or not sqlite" "${tests[@]}" 2>&1) || {
+    echo "$output"
+    return 1
+  }
+  echo "$output" | tail -1
+  ! grep -q SKIPPED <<<"$output"
+}
+
+# A folder of the host's for the file belongs to the program's user, as docs/installation.md says.
+docker run --rm --network none --user 0:0 -v "$run_id-sqlite-database:/database" --entrypoint sh "$image" -c \
+  'chown "$(stat -c %u:%g /data)" /database'
+# One run for each kind of database, side by side: each has volumes of its own and its own server.
+for kind in "${kinds[@]}"; do
+  { program_with "$kind"; : >"$results/$kind.ended"; } >"$results/$kind" 2>&1 &  # no `&&`: it would switch `set -e` off
 done
+wait
+for kind in "${kinds[@]}"; do
+  cat "$results/$kind"
+  [[ -e $results/$kind.ended ]] || echo "$kind: stopped before its last check" >>"$results/failed"
+done
+threads=$(docker info --format '{{.NCPU}}')
+workers=$((threads < 8 ? (threads + 1) / 2 : 4))
 check "the tests of the suite pass against the three servers" 0 "[0-9]+ passed" suite
 
-if ((failures > 0)); then
-  echo "e2e database: $failures failed" >&2
+if [[ -s $results/failed ]]; then
+  echo "e2e database: not all passed:" >&2
+  cat "$results/failed" >&2
   exit 1
 fi
 echo "e2e database: all passed"

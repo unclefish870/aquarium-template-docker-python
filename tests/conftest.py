@@ -1,5 +1,6 @@
 """Shared test setup: Hypothesis profiles (QUA-12) and a program wired against temporary volumes."""
 
+import fnmatch
 import io
 import logging
 import multiprocessing.util
@@ -9,9 +10,11 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Generator, Iterator, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
+from types import FrameType
+from typing import Any
 
 import pytest
 from hypothesis import settings
@@ -157,6 +160,91 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     if deselected:
         config.hook.pytest_deselected(items=deselected)
         items[:] = kept
+
+
+# The files the part of the gates that runs leaves out of its state, and those it keeps of them
+# (`leaves_out` and `keeps` in scripts/gates). A change of such a file does not run the part again.
+_LEFT_OUT = tuple(os.environ.get("AQUARIUM_PART_LEAVES_OUT", "").split())
+_KEPT = tuple(os.environ.get("AQUARIUM_PART_KEEPS", "").split())
+_read_although_left_out: list[str] = []  # by the running test and the fixtures made for it
+_read_by_import: dict[str, list[str]] = {}  # by a test module while it is collected
+_read_by_helpers: list[str] = []  # by a module that several test modules may import
+_collected: list[str] = []  # the module that is collected now
+_all_collected: list[bool] = []
+
+
+def _imported_by_a_helper() -> bool:
+    """Whether the module that runs its top level just now is not the test module itself.
+
+    Only the first test module that imports a helper runs it, so what it reads counts for all.
+    """
+    frame: FrameType | None = sys._getframe(1)
+    while frame is not None:
+        source = frame.f_code.co_filename
+        if frame.f_code.co_name == "<module>" and source.startswith(f"{ROOT}/"):
+            return source != _collected[-1]
+        frame = frame.f_back
+    return False
+
+
+def _watch_reads(event: str, arguments: tuple[object, ...]) -> None:
+    if event != "open" or not isinstance(arguments[0], (str, os.PathLike)):
+        return
+    path = os.fspath(arguments[0])
+    if not isinstance(path, str) or not (_collected or _all_collected):
+        return
+    name = os.path.abspath(path).removeprefix(f"{ROOT}/")  # noqa: PTH100 - fast, without touching the file
+    if name.startswith("/") or not any(fnmatch.fnmatchcase(name, one) for one in _LEFT_OUT):
+        return
+    if (ROOT / name).is_file() and not any(fnmatch.fnmatchcase(name, one) for one in _KEPT):
+        if _collected and _imported_by_a_helper():
+            _read_by_helpers.append(name)
+            return
+        by = (
+            _read_by_import.setdefault(_collected[-1], [])
+            if _collected
+            else _read_although_left_out
+        )
+        by.append(name)
+
+
+if _LEFT_OUT:
+    sys.addaudithook(_watch_reads)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_make_collect_report(collector: pytest.Collector) -> Generator[None, Any, Any]:
+    """Notes what a test module reads while it is imported."""
+    if not isinstance(collector, pytest.Module):
+        return (yield)
+    _collected.append(str(collector.path))
+    try:
+        return (yield)
+    finally:
+        _collected.pop()
+
+
+def pytest_collection_finish() -> None:
+    """From here on, what is read belongs to the tests."""
+    _all_collected.append(True)
+
+
+@pytest.fixture(autouse=True)
+def _the_part_reads_only_what_its_state_holds(request: pytest.FixtureRequest) -> Iterator[None]:
+    """QUA-14: fails the test that reads a file whose change would not run it again.
+
+    What its module read on import and what a fixture for several tests read counts as well.
+    """
+    yield
+    read = {
+        *_read_although_left_out,
+        *_read_by_helpers,
+        *_read_by_import.get(str(request.path), ()),
+    }
+    _read_although_left_out.clear()
+    if read:
+        names = ", ".join(sorted(read))
+        pytest.fail(f"the test reads {names}, which its part of scripts/gates leaves out (QUA-14)")
 
 
 @pytest.fixture(autouse=True)
