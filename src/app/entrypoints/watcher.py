@@ -371,10 +371,12 @@ class System:
         """
         found = ""
         with contextlib.suppress(OSError):
-            for task in sorted(Path(f"/proc/{pid}/task").iterdir(), key=lambda p: int(p.name)):
+            tasks = Path(f"/proc/{pid}/task").iterdir()
+            # The first one has the process's ID; the others may have a lower one.
+            for task in sorted(tasks, key=lambda p: (p.name != str(pid), p.name)):
                 with contextlib.suppress(OSError):
                     stat = (task / "stat").read_text(encoding="ascii", errors="replace")
-                    found += stat.rsplit(")", 1)[-1].split()[0]
+                    found += "".join(stat.rsplit(")", 1)[-1].split()[:1])
         return found
 
     def waits_in(self, pid: int) -> str:
@@ -850,6 +852,8 @@ class Watcher:
         of a row.
         """
         if verdict is Verdict.FROZEN:
+            if self._stopping():
+                return False  # `serve` ends its processes itself, and nobody waited for the answer
             self._count_failure("database")
             if not self._late and not self.state.recovering:
                 pressure = self._gauges.memory_pressure()
@@ -965,8 +969,6 @@ class Watcher:
 
     def _recover(self, reason: str) -> None:
         """The database froze: every registered process ends, their owners start them again."""
-        if self._stopping():
-            return
         now = self._clock()
         counts = self.state.counts
         counts.freezes += 1
@@ -1819,17 +1821,20 @@ def _awaited(
         how long it was waited for and what held it back, else the plain time and nothing.
     """
     began = last = time.monotonic()
+    end = began + max(timeout, HELD_SECONDS)
     why = ""
     while True:
-        left = min(last + timeout, began + max(timeout, HELD_SECONDS)) - time.monotonic()
-        line = _line(stream, max(0.0, left if look is None else min(left, HELD_LOOK_SECONDS)))
+        until = min(last + timeout, end)
+        left = max(0.0, until - time.monotonic())
+        line = _line(stream, left if look is None else min(left, HELD_LOOK_SECONDS))
         now = time.monotonic()
-        if line is not None or left <= 0:
-            longer = bool(why) and now - began > timeout
-            return line, round(now - began, 1) if longer else timeout, why if longer else ""
-        found = "" if look is None else look()
+        # The last look comes when the time is over: what holds the probe back then counts too.
+        found = look() if look is not None and line is None and now < end else ""
         if found:
             last, why = now, found
+        elif line is not None or now >= until:
+            longer = bool(why) and now - began > timeout
+            return line, round(now - began, 1) if longer else timeout, why if longer else ""
 
 
 def _line(stream: IO[bytes], timeout: float) -> str | None:

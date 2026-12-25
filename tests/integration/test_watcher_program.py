@@ -22,6 +22,7 @@ from app.entrypoints.watcher import DATABASE_SECONDS, HEARTBEAT_SECONDS, System
 from app.entrypoints.web.steward_state import STEWARD_VARIABLE, watcher_spool
 from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.platform import request_ids, watched
+from app.platform.database import Database
 from app.platform.watcher_state import STUCK, read_watcher_state, state_file
 
 # A process with a database, as every child of `serve` is: it registers itself, then waits.
@@ -190,19 +191,18 @@ def _until(true: Callable[[], object], seconds: float = 15.0) -> None:
 
 
 def _stopped_probe(watcher: subprocess.Popen[bytes]) -> int:
-    """Stops the watcher's probe once it waits for questions; its process ID."""
+    """Stops the watcher's probe once it answers questions; its process ID."""
     system = System()
+    found: list[int] = []
 
-    def ready() -> bool:
-        """It loads multiwriter last, then it sleeps until it is asked."""
-        return any(
-            "multiwriter" in Path(f"/proc/{pid}/maps").read_text(encoding="utf-8")
-            and system.states(pid).startswith("S")
-            for pid in system.descendants(watcher.pid)
-        )
+    def asked() -> list[int]:
+        """It says that it is ready, then it reads the first question from its pipe."""
+        children = system.descendants(watcher.pid)
+        found[:] = [pid for pid in children if "pipe_read" in system.waits_in(pid)]
+        return found
 
-    _until(ready)
-    (probe,) = system.descendants(watcher.pid)
+    _until(asked, 30)
+    (probe,) = found
     os.kill(probe, signal.SIGSTOP)
     return probe
 
@@ -211,7 +211,8 @@ def test_a_late_probe_is_waited_for_while_a_process_waits_for_the_disk(
     paths: AppPaths, watcher: subprocess.Popen[bytes], waiting: subprocess.Popen[str]
 ) -> None:
     probe = _stopped_probe(watcher)
-    time.sleep(HEARTBEAT_SECONDS + 2 * DATABASE_SECONDS)  # beyond the time of an answer
+    # The next question comes within a heartbeat; then far beyond the time of an answer.
+    time.sleep(HEARTBEAT_SECONDS + 4 * DATABASE_SECONDS)
     os.kill(probe, signal.SIGCONT)
     (entry,) = _events(paths, "watcher_probe_late")
     fields = entry["fields"]
@@ -230,6 +231,7 @@ def test_a_stopped_process_makes_a_late_probe_a_freeze_at_once(
     """It may hold a lock for ever: that another process waits for the disk excuses nothing."""
     halted = _registered(paths)
     os.kill(halted.pid, signal.SIGSTOP)
+    _until(lambda: System().stopped(halted.pid))
     _stopped_probe(watcher)
     (entry,) = _events(paths, "watcher_frozen")
     fields = entry["fields"]
@@ -248,7 +250,9 @@ def test_the_watcher_ends_with_sigterm_and_leaves_no_state(
     assert not state_file(paths.watcher).exists()
 
 
-def test_the_probe_reads_the_databases_through_multiwriter(paths: AppPaths) -> None:
+def test_the_probe_reads_the_databases_that_are_there(paths: AppPaths) -> None:
+    """An empty file is a database the program is making just now: opened a second time at that
+    moment, it could be refused to the program as locked, so the probe leaves it as it is."""
     probe = subprocess.Popen(
         [sys.executable, "-m", "app.watching", "probe"],
         env=_environ(paths),
@@ -258,9 +262,22 @@ def test_the_probe_reads_the_databases_through_multiwriter(paths: AppPaths) -> N
     )
     assert probe.stdin is not None and probe.stdout is not None
     assert probe.stdout.readline().strip() == "ready"
-    probe.stdin.write("?\n")
-    probe.stdin.flush()
-    assert probe.stdout.readline().strip() == "ok"  # no database yet: nothing to read
+
+    def asked() -> str:
+        assert probe.stdin is not None and probe.stdout is not None
+        probe.stdin.write("?\n")
+        probe.stdin.flush()
+        return probe.stdout.readline().strip()
+
+    assert asked() == "ok"  # no database yet: nothing to read
+    with Database(paths.program_db, paths.locks).connect() as connection:
+        connection.execute("CREATE TABLE probe (id INTEGER PRIMARY KEY)")
+        assert asked() == "ok"
+    paths.core_db.touch()
+    assert asked() == "ok"
+    assert paths.core_db.stat().st_size == 0
+    paths.core_db.write_bytes(b"no database" * 100)
+    assert asked().startswith("error ")
     probe.stdin.close()
     assert probe.wait(10) == 0
     probe.stdout.close()

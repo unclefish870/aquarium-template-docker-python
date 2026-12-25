@@ -119,9 +119,12 @@ def _answer(line: str) -> None:
 
 
 def _probed(databases: tuple[Path, ...]) -> str:
-    """Reads each database that exists through multiwriter: `ok`, or `error` with why."""
+    """Reads each database that exists through multiwriter: `ok`, or `error` with why.
+
+    One the program is making just now is not there yet: to open it would wait for the program.
+    """
     try:
-        for database in (d for d in databases if d.exists()):
+        for database in filter(multiwriter.made, databases):
             with closing(reading(database, timeout=PROBE_BUSY_SECONDS)) as connection:
                 connection.execute("SELECT count(*) FROM sqlite_schema").fetchone()
     except sqlite3.Error as error:
