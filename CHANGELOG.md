@@ -18,8 +18,9 @@ Python 3.15.3 brings the newest security fixes, and a slow start no longer looks
 
 ### Added
 
-- **Locks in Aquarium's own repository:** no push, no new run on GitHub and no release command goes through before
-  everything is green locally. A project made from the template has none of them.
+- **Locks in Aquarium's own repository:** no push, no new pull request and no manual run on GitHub goes through before
+  everything is green locally, and manual release commands are refused. A project made from the template has none of
+  them.
 
 ### Changed
 
@@ -49,11 +50,13 @@ Python 3.15.3 brings the newest security fixes, and a slow start no longer looks
 
 Carry these steps out in a project built with 1.4.0 (one built with an older version carries out the steps of each
 version in between first). The files come from the tag `v1.5.0-rc.1` of the template (`git -C <template checkout> show
-v1.5.0-rc.1:<path>`, or the release's source archive). What a file marks for a block the project does not have stays
-out: everything from `aquarium:begin block <name>` to `aquarium:end block <name>`, and each line with `aquarium:block
-<name>`. A file the project changed itself: merge the change in, never overwrite it. The steps belong together, since
-every start refuses any pair of extension and SQLite but the tested one: all of them are one step (`fix(core): apply
-the code changes of Aquarium 1.5.0-rc.1`).
+v1.5.0-rc.1:<path>`, or the release's source archive). What a file marks for something the project does not have stays
+out: everything from `aquarium:begin block <name>` to `aquarium:end block <name>` and each line with `aquarium:block
+<name>`, the same with `language <code>` for a language it does not have, and in Markdown what stands between
+`aquarium:begin template` and `aquarium:end template`, for that is about the template alone. A file the project changed
+itself: merge the change in, never overwrite it. The steps belong together, since every start refuses any pair of
+extension and SQLite but the tested one: all of them are one step (`fix(core): apply the code changes of Aquarium
+1.5.0-rc.1`).
 
 1. **Security and safe data: the extension and Python.**
    - Take the stage `native` of the `Dockerfile` and the folder `config/build/patches/`, with
@@ -62,16 +65,25 @@ the code changes of Aquarium 1.5.0-rc.1`).
      group `native` of `[debian_packages]`, and the `[[file]]` entry of `sqlite-multiwriter-0.7.0.tar.gz` in place of
      the one of 0.6.5.
    - Load the archive from the address in `source` of that entry to `toolchain/tools/sqlite-multiwriter-0.7.0.tar.gz`,
-     and keep it where the project keeps the one of 0.6.5: in Git, or in a release of the project
-     (`scripts/update_toolchain upload`, with the user's permission).
+     delete the one of 0.6.5, and check the new one with `scripts/update_toolchain verify`.
+   - Keep it where the project keeps the one of 0.6.5. In Git: write 0.7.0 instead of 0.6.5 in its line in `.gitignore`
+     and in its path under `[project]` in `config/build/blocks.toml`. In a release of the project, with the user's
+     permission: `scripts/update_toolchain upload`, or `scripts/update_toolchain stage` when the project publishes
+     releases, where it waits for the next one.
 2. **The files of Aquarium Core.** `git -C <template checkout> diff --name-status v1.4.0 v1.5.0-rc.1 -- src tests
    scripts docs` lists them: take each changed (`M`) and new (`A`) file whose owner in `config/build/blocks.toml` is
    Aquarium Core or a building block the project has; leave template-only files such as `scripts/maintain/`,
-   `tests/template/` and `docs/decisions/` out. Among them are `src/app/platform/multiwriter.py` with the lock for
-   opening a database, `src/app/entrypoints/watcher.py` and `scripts/hooks/pre-push`, which checks nothing itself in a
-   project. In `config/build/blocks.toml` only the list of template-only settings changed: a project leaves it as it is.
+   `tests/template/` and `docs/decisions/` out, and `docs/openapi.json`, which step 3 writes. Among them are
+   `src/app/platform/multiwriter.py` with the lock for opening a database, `src/app/entrypoints/watcher.py` and
+   `scripts/hooks/pre-push`, which checks nothing itself in a project.
+   - The changed pages in `docs/` name the project's own command and hold its own entries: merge the changes in, also
+     in each further language the project's documentation has.
+   - The other changes in the template's own `config/build/blocks.toml` are about its template-only files; a project
+     has none of them.
 3. **What is written from them:** `scripts/update_toolchain update` (it loads Python 3.15.3 and writes its entries and
-   `config/build/bundled_runtime.toml`), `scripts/licenses generate` and `scripts/dev python scripts/generate_docs.py`.
+   `config/build/bundled_runtime.toml`), `scripts/licenses generate`, `scripts/dev python scripts/generate_docs.py`, and
+   `scripts/dev bash -c 'ruff check --fix-only --select I src tests scripts && ruff format src tests scripts'`, which
+   puts the imports and the blank lines in order.
 4. **The project's own code:** whatever opens one of the program's databases itself, past `app.platform.database`, holds
    `multiwriter.opening()` around it; `tests/structure/test_transactions.py` names such a place.
 5. `scripts/gates full`, since this changes the foundation the data is stored on, then the commit with "Current state"
