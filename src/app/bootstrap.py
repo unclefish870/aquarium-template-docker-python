@@ -152,13 +152,14 @@ from app.modules.connections import (
     ShowWebhook,
     Webhooks,
     checked_need,
+    checked_ways,
 )
-from app.modules.connections.adapters import spool
 from app.modules.connections.adapters.django_connections import (
     DjangoConnectionStore,
     DjangoWebhookStore,
 )
 from app.modules.connections.adapters.http_outside import HttpOutside, caller_of, sftp_target
+from app.modules.connections.adapters.waiting_events import EventStore, WaitingEvents
 
 # aquarium:begin block dashboard
 from app.modules.dashboard import AccountLayouts, DeleteLayout, EditLayout, ShowLayout
@@ -287,6 +288,7 @@ from app.modules.transfer.adapters.config_exports import FOLDER as EXPORTS
 from app.modules.transfer.adapters.config_exports import ConfigExports
 from app.modules.transfer.adapters.config_uploads import FOLDER as UPLOADS
 from app.modules.transfer.adapters.config_uploads import ConfigUploads
+from app.modules.transfer.adapters.django_uploads import DjangoUploadRecords
 
 # aquarium:begin block user-secrets
 from app.modules.vault import (
@@ -333,12 +335,12 @@ from app.platform.encryption import AesGcmCipher  # aquarium:block backup-encryp
 from app.platform.event_table import (
     KEPT_EVENTS,
     LEFT_OUT_EVENTS,
+    EventSink,
     EventSpool,
     EventTable,
     EventTableHandler,
     EventWriter,
 )
-from app.platform.file_cache import FileCache
 from app.platform.files import Document, parse_json, read_yaml
 from app.platform.gateways.file_gateway import Area, StagedToolFiles, StaleParts
 from app.platform.gateways.file_gateway import areas as file_areas
@@ -368,7 +370,10 @@ from app.platform.notify import NotificationHandler, apprise_sender, notificatio
 from app.platform.outbox import OUTBOX, Outbox
 from app.platform.parallel import PoolWorkers
 from app.platform.qr import path as qr_path  # aquarium:block two-factor
+from app.platform.reference import facts
 from app.platform.restore_handover import CALLER
+from app.platform.results import FILE as RESULTS_FILE
+from app.platform.results import KeptResults
 from app.platform.scribe import DocumentFiles, writer_of, writers_lock
 from app.platform.sealed import Sealer
 from app.platform.secrets import SecretRegistry, SecretsReader
@@ -389,6 +394,9 @@ from app.stewards import children_paths
 
 logger = logging.getLogger(__name__)
 
+# What `KeptResults` keeps was one JSON file each in this folder of /config up to version 1.4.0.
+_OLD_RESULTS = "cache"
+
 
 @dataclass(slots=True)
 class _Wired:
@@ -407,6 +415,11 @@ class _Wired:
             travels with their preferences and goes with a deleted account.
         account_cleanups: What goes with a deleted account (DAT-03).
         restore_checks: What compares /data with a restored backup's data (BAK-08).
+        at_this_version: What a start checks once the databases are at this version, since it
+            needs their facts; each raises a `ConfigError`.
+        take_overs: What moves the files an older version kept into the databases, at a start and
+            after the restore of an older backup.
+        waiting_events: The events that wait for a webhook (UI-20), once the connections are wired.
     """
 
     app: Application | None = None
@@ -419,6 +432,9 @@ class _Wired:
     account_documents: list[AccountDocuments] = field(default_factory=list)
     account_cleanups: list[AccountCleanup] = field(default_factory=list)
     restore_checks: list[RestoreCheck] = field(default_factory=list)
+    at_this_version: list[Callable[[], object]] = field(default_factory=list)
+    take_overs: list[Callable[[], object]] = field(default_factory=list)
+    waiting_events: WaitingEvents | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -477,6 +493,7 @@ def kept_out_of_backups(paths: AppPaths, settings: Settings) -> tuple[str, ...]:
     # or after `--internal-only`, the next start has to look at the database itself.
     own += (EXTERNAL_DB_STAMP,)
     # aquarium:end block external-db
+    own += (str(RESULTS_FILE),)  # computed again; a restore keeps this installation's (DAT-18)
     return own + (() if settings.web.backup_key else ("web/secret_key",))
 
 
@@ -639,10 +656,10 @@ class Bootstrap:
         self._wire_blocks(actions, sessions, parts)
         audit: AuditLog | None = None
         if options.prepare_data and options.django:  # migrated now; `serve` after its child
-            repository.reconcile()
+            _at_this_version(repository, wired, database.migration_lock)
             translator = Translator(_shipped(database, texts), settings.ui.language)
-            _record_events(parts)
             audit = AuditLog(_now, paused=_restoring(parts))
+        _record_events(parts)
         wired.app = Application(
             program=program,
             paths=paths,
@@ -823,14 +840,17 @@ class Bootstrap:
         cipher: tar_archives.StreamCipher | None = None
         cipher = _cipher(parts)  # aquarium:block backup-encryption
         config_files = parts.files
-        file_cache = FileCache(
-            config_files.below(config_files.relative(paths.file_cache)), settings.cache.files_max_mb
+        results = KeptResults(
+            paths.documents,
+            write_documents,
+            DocumentFiles(paths.documents, config_files, paths.locks).discard_damaged,
+            settings.cache.files_max_mb,
         )
         record_tools = _recording(
             RecordToolDirectory(
                 MeasuredToolDirectory(
                     wrappers,
-                    file_cache,
+                    results,
                     parts.program,
                     paths.shipped_config / "build" / "targets.toml",
                 ),
@@ -846,7 +866,7 @@ class Bootstrap:
             parts.program.name,
             cipher,
             signer=signing_key,
-            checks=file_cache,
+            checks=results,
             now=_now,
             shown=paths.backups,
             areas=parts.areas,
@@ -873,6 +893,7 @@ class Bootstrap:
         )
         if parts.options.prepare_data:
             data.recover()  # before anything reads the data
+            config_files.remove_tree(_OLD_RESULTS)  # before the update's backup would hold it
             signing_key.prepare()  # at the first start, so that no reading call writes it
         # The program's own external database is the second part of every backup (BAK-02).
         external: ExternalData | None = None
@@ -890,6 +911,7 @@ class Bootstrap:
         )
         after_restore: list[Callable[[], object]] = [
             lambda: django_setup.migrate_restored(database.migration_lock),
+            lambda: _take_over(parts.wired, database.migration_lock),  # files of an older version
             jobs.stop_restored,
             # What the processes keep in memory belonged to the data before (DAT-18).
             versions.jump,
@@ -981,7 +1003,7 @@ class Bootstrap:
                     *DeliverBackups(archives, settings.backup.keep, _now, external)(),
                     *parts.exports.deliver_waiting(),
                 ),
-                more={"uploads": transfer[1], **project.cleanups},
+                more={"uploads": transfer[1], "results": results.prune, **project.cleanups},
             ),
             tidy_exports=TidyExports(exports, _now),
             deliver_webhooks=deliver_webhooks,
@@ -1296,6 +1318,7 @@ DJANGO_APPS: tuple[str, ...] = (
     "app.modules.jobs.adapters.apps.JobsConfig",
     "app.modules.schedules.adapters.apps.SchedulesConfig",
     "app.modules.system.adapters.apps.SystemConfig",
+    "app.modules.transfer.adapters.apps.TransferConfig",
     "app.modules.protection.adapters.apps.ProtectionConfig",
     "app.modules.vault.adapters.apps.VaultConfig",  # aquarium:block user-secrets
     *wiring.DJANGO_APPS,
@@ -1673,9 +1696,45 @@ def _shipped(
     return read_texts()
 
 
-def _event_store(parts: _Parts) -> EventTable | EventWriter:
-    """The event table: through the ORM, or with a writer of its own in `serve` (no Django)."""
-    return EventTable() if parts.options.django else EventWriter(parts.database)
+def _at_this_version(repository: DjangoSettingsRepository, wired: _Wired, lock: Path) -> None:
+    """What follows the migrations of a start: the settings file, checks, and old files.
+
+    Raises:
+        ConfigError: A value of app_config.yaml does not fit the facts in the databases.
+    """
+    repository.reconcile()
+    for step in wired.at_this_version:
+        step()
+    _take_over(wired, lock)
+
+
+def _take_over(wired: _Wired, lock: Path) -> None:
+    """Moves what an older version kept as files into the databases, one process at a time.
+
+    The processes of `serve` start side by side: without the lock each of them would take over the
+    same files.
+    """
+    with locks.held(lock):
+        for step in wired.take_overs:
+            step()
+
+
+def _event_store(parts: _Parts) -> EventSink:
+    """Where the events go: the event table, and to a webhook's waiting events those it may get.
+
+    `serve` loads no Django: a writer of its own fills the event table, and what it logs once it
+    started goes through a spool (`_spool_events`).
+    """
+    waiting = parts.wired.waiting_events
+    if not parts.options.django or waiting is None:
+        return EventWriter(parts.database)
+    return EventStore(EventTable(), waiting)
+
+
+def _stored_events(parts: _Parts) -> tuple[Event, ...]:
+    """The events stored at any level: those of the event table, and those a webhook may get."""
+    offered = parts.settings.modules.of(ConnectionsSettings).webhook_events
+    return (*KEPT_EVENTS, *(Event(name) for name in offered))
 
 
 def _finish_restore(wired: _Wired, by: str) -> int | None:
@@ -1714,10 +1773,21 @@ def _restoring(parts: _Parts) -> Callable[[], bool]:
 
 
 def _record_events(parts: _Parts) -> None:
-    """Adds the event table to the root logger, masked like the log (LOG-09, LOG-11)."""
+    """Adds the event table to the root logger, masked like the log (LOG-09, LOG-11).
+
+    Not in `serve`, which hands its events over (`_spool_events`), nor in a call that only peeks.
+    A command that works on data of any version, such as `backup`, changes no data to store its
+    events: it does so where the databases are at this version.
+    """
+    options, paths = parts.options, parts.paths
+    if options.peek_settings or not options.django:
+        return
+    if not options.prepare_data and not _databases_ready(paths.core_db, paths.program_db):
+        return  # a damaged one neither: `restore` is what mends it
     restoring = _restoring(parts)
-    # `serve` loads no Django: it adds its few events with a writer of its own.
-    handler = EventTableHandler(_event_store(parts), KEPT_EVENTS, LEFT_OUT_EVENTS, paused=restoring)
+    handler = EventTableHandler(
+        _event_store(parts), _stored_events(parts), LEFT_OUT_EVENTS, paused=restoring
+    )
     handler.addFilter(log.ErrorIdFilter())
     handler.addFilter(log.SecretFilter(parts.registry))
     logging.getLogger().addHandler(handler)
@@ -1729,7 +1799,9 @@ def _spool_events(parts: _Parts) -> None:
     `serve` (PID 1) opens no database once it started, so that the watcher may end every process
     that does (CTR-15); the worker process adds the spool to the event table.
     """
-    handler = EventTableHandler(EventSpool(serve_spool(parts.paths)), KEPT_EVENTS, LEFT_OUT_EVENTS)
+    handler = EventTableHandler(
+        EventSpool(serve_spool(parts.paths)), _stored_events(parts), LEFT_OUT_EVENTS
+    )
     handler.addFilter(log.ErrorIdFilter())
     handler.addFilter(log.SecretFilter(parts.registry))
     logging.getLogger().addHandler(handler)
@@ -1760,13 +1832,13 @@ def _clean_up(
 
     Old events, audit entries and answers of requests by their ID (DAT-11), ended jobs (with
     their items, attempts, output, lock files and copies of `undo job`) and before them the output
-    of ended jobs, temporary files a killed process left in /config, and the oldest entries of the
-    file cache beyond `cache.files_max_mb` (DAT-18), and uploads that got no piece for
-    `transfer.unfinished_hours`. `jobs` is the pair of how ended jobs go, by their age and by
-    their number. Before that, the backups and exports that wait on /config for the
-    data volume are delivered (the outbox). From the working data it removes one thing only, once
-    a day: the file gateway's own part files that killed writes left behind a day ago. `more`
-    adds the uploads and what the program's own modules remove (`ProjectParts.cleanups`).
+    of ended jobs, and temporary files a killed process left in /config. `jobs` is the pair of
+    how ended jobs go, by their age and by their number. Before that, the backups and exports
+    that wait on /config for the data volume are delivered (the outbox). From the working data it
+    removes one thing only, once a day: the file gateway's own part files that killed writes left
+    behind a day ago. `more` adds the uploads that got no piece for `transfer.unfinished_hours`,
+    the oldest kept results beyond `cache.files_max_mb` (DAT-18) and what the program's own
+    modules remove (`ProjectParts.cleanups`).
 
     Events, audit entries and ended jobs have a second bound beside their age, their number
     (`log.events_keep_max`, `log.audit_keep_max`, `jobs.keep_max`): beyond it the oldest go, and
@@ -1803,10 +1875,6 @@ def _clean_up(
             "leftovers": remove_leftovers(parts.files),
             "part_files": part_files(),
             "scratch": scratch.remove_unheld(scratch.places(parts.paths)),
-            "file_cache": FileCache(
-                parts.files.below(parts.files.relative(parts.paths.file_cache)),
-                parts.settings.cache.files_max_mb,
-            ).prune(),
         }
         removed |= {name: count() for name, count in more.items()}
         capped("event", EventTable().cap(log.events_keep_max), log.events_keep_max)
@@ -1819,7 +1887,10 @@ def _clean_up(
 
 def _transfer(parts: _Parts, purposes: Purposes) -> tuple[TransferParts, Callable[[], int]]:
     """The use cases of uploads and downloads, and the clean-up of resting uploads."""
-    store = ConfigUploads(parts.files.below(UPLOADS))
+    store = ConfigUploads(
+        parts.files.below(UPLOADS), DjangoUploadRecords(_django_ready(parts)), _now
+    )
+    parts.wired.take_overs.append(store.take_over)
     settings = parts.settings.transfer
 
     def most() -> int:  # read at each upload: the setting takes effect at once
@@ -2153,12 +2224,13 @@ def _wire_connections(
     And the connections, from which the adapters of the program's modules reach their needs.
 
     Every single need and every named instance of a `multiple` need is a connection of the status
-    and of /metrics. Every process spools the events a webhook may get; the worker process turns
-    them into deliveries.
+    and of /metrics. Every process stores the events a webhook may get with its other events
+    (`_event_store`); the worker process turns them into deliveries.
     """
     settings = parts.settings.modules.of(ConnectionsSettings)
     needs = _needs(settings, parts.translator)
-    secrets, files = parts.secrets, parts.files
+    parts.wired.at_this_version.append(lambda: _check_sign_in(needs))
+    secrets = parts.secrets
     ready = _django_ready(parts)
     sealer = parts.sealer("connections")
     outside = HttpOutside()
@@ -2187,16 +2259,10 @@ def _wire_connections(
         "del_webhook": DeleteWebhook(webhooks),
         "run_webhook": RunWebhook(webhooks),
     }
-    folder = files.below(spool.SPOOL)
-    handler = spool.SpoolHandler(folder, settings.webhook_events)
-    handler.addFilter(log.SecretFilter(parts.registry))
-    logging.getLogger().addHandler(handler)
+    waiting = parts.wired.waiting_events = WaitingEvents(ready, settings.webhook_events)
+    parts.wired.take_overs.append(lambda: waiting.take_over(parts.files))
     deliver = DeliverWebhooks(
-        webhooks,
-        QueueEvents(
-            webhooks, lambda: spool.take(folder), lambda events: spool.forget(folder, events)
-        ),
-        settings.deliveries_keep_days,
+        webhooks, QueueEvents(webhooks, waiting.take, waiting.forget), settings.deliveries_keep_days
     )
 
     def round_of_webhooks() -> None:
@@ -2263,6 +2329,20 @@ def _needs(settings: ConnectionsSettings, translator: Translator) -> dict[str, N
     if unknown:
         raise _invalid("connections.webhook_events", f"names no event: {unknown[0]}")
     return needs
+
+
+def _check_sign_in(needs: Mapping[str, Need]) -> None:
+    """The ways each need may sign in, against those its kind of service allows (UI-20).
+
+    Raises:
+        ConfigError: A need names one that its kind does not allow.
+    """
+    ways = facts.sign_in_ways() if needs else {}
+    for name, need in needs.items():
+        try:
+            checked_ways(need, ways)
+        except AppError as error:
+            raise _invalid(f"connections.needs.{name}", str(error.params.get("detail"))) from None
 
 
 class _ConnectionStatus:
@@ -2424,7 +2504,7 @@ def _wire_schedules(
     The clock checks the owners' accounts, which live in Django; `_wire_web` has them.
     """
     store = DjangoScheduleStore(_now)
-    cron = LocalCron(local_zone())
+    cron = LocalCron(local_zone(), facts.schedule_forms)
     lines = CatalogLines(lambda: _app(parts))
     actions |= {
         "dir_schedule": ListSchedules(store, runs, cron, _now),

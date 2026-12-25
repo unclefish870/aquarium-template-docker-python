@@ -794,6 +794,24 @@ def test_every_section_of_core_is_a_module_of_core_or_named_in_core_sections() -
     assert outside == set()
 
 
+@pytest.mark.parametrize(
+    ("path", "more", "counts"),
+    [
+        ("src/app/modules/invoices/domain/rates.py", "", False),
+        ("src/app/wiring.py", "", False),
+        ("src/app/catalog/commands.py", "", False),
+        ("src/app/catalog/commands.py", 'adr = "docs/decisions/0004-x.md"\n', True),
+        ("src/app/platform/sizes.py", "", True),
+    ],
+)
+def test_facts_in_code_count_only_beyond_the_project_s_own(
+    path: str, more: str, counts: bool
+) -> None:
+    """QUA-14, DAT-15: an entry of the project's own module leaves Core's tests out."""
+    register = "config/build/facts_in_code.toml"
+    assert _changed(register, "", f'[[fact]]\npath = "{path}"\n{more}') is counts
+
+
 def test_data_map_counts_beyond_its_places() -> None:
     """QUA-14: a key of data_map.toml other than the places counts."""
     after = "version = 2\n\n" + _DATA_MAP.format(own="")

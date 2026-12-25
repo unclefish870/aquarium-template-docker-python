@@ -1309,6 +1309,10 @@
     "log_hint_container": "The details are in the container log (docker logs <container>).",
     "log_hint_files": "The details are in {folder}/error.log and in the container log.",
     "manage_instead": "manage {command} is not available: users are managed with the program's commands, which check and log every change. Use: {instead}",
+    "manage_use": {
+      "createsuperuser": "new user <name> --role admin",
+      "changepassword": "edit password <user>"
+    },
     "manage_refused": "manage {command} is not available. manage runs only the maintenance commands {allowed}.",
     "manage_server": "manage {command} would start Django's own server, which the program does not use; start the web interface with serve.",
     "migration_failed": "The database migration {file} failed and was rolled back: {detail}",
@@ -1676,6 +1680,21 @@
       "deny": "Deny",
       "invalid": "This sign-in request cannot be answered: {reason}",
       "confirm_first": "The confirmation of your password ran out meanwhile. Go back to the client and start the connection again."
+    },
+    "answer": {
+      "bad_request": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+      "unauthorized": "Not signed in.",
+      "forbidden": "Not allowed: a command the role does not grant, another user's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+      "not_found": "The object the call names does not exist.",
+      "conflict": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+      "precondition_failed": "The record changed since it was read: `If-Match` names an older version.",
+      "unprocessable_content": "The input is refused by a rule of the program (exit code 5).",
+      "precondition_required": "`If-Match` with the version of the record is missing.",
+      "too_many_requests": "Too many calls of this command; `Retry-After` says when to try again.",
+      "internal_server_error": "An unexpected error; `error_id` names it in the log.",
+      "bad_gateway": "An external tool or another system boundary failed (exit code 4).",
+      "service_unavailable": "A restore runs; `Retry-After` says when to try again.",
+      "csrf_refused": "The CSRF token of the cookie is missing or wrong."
     }
   },
   "vue": {
@@ -3005,7 +3024,11 @@
     "secret_line": "Client secret: {secret}",
     "token_url": "The client gets its tokens with client credentials from /o/token/.",
     "connection": "MCP connection",
-    "origin": "from {origin}"
+    "origin": "from {origin}",
+    "scope": {
+      "read": "The commands of the level `read`.",
+      "operate": "The commands of the levels `read` and `operate`."
+    }
   },
   "user_secrets": {
     "none": "The program asks its users for no access data.",

@@ -221,6 +221,9 @@ over the repository, and a check that the rule finds a breach in a small made-up
 (`test_the_mirror_check_finds_a_folder_without_its_source`), so that a check that finds nothing is not mistaken for a
 clean repository.
 
+`test_facts_in_code.py` reads the code the module adds: when it names a new collection or a file the module reads, the
+facts move into the database; only for logic does `config/build/facts_in_code.toml` get an entry (DAT-15).
+
 ## 9. A regression test
 
 A bug gets its test before its fix: at the lowest level that shows the symptom, named for the behavior that must

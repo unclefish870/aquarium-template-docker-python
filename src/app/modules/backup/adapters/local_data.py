@@ -25,7 +25,7 @@ from app.platform.database import reading
 from app.platform.files import parse_json
 
 # Never backed up or replaced: lock files belong to the running processes (`serve` holds
-# .instance.lock), the file cache holds nothing that cannot be computed again (DAT-14).
+# .instance.lock).
 # The outbox and inbox hold archives on their way; a backup of them would hold itself. The
 # update's folders belong to an update of this installation: restored, `update/` would put its
 # old copies over the restored databases at the next start (platform/update.py).
@@ -33,7 +33,6 @@ ALWAYS_EXCLUDED = frozenset(
     {
         ".instance.lock",
         "locks",
-        "cache",
         "outbox",
         "inbox",
         "update",

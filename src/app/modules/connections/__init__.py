@@ -45,6 +45,7 @@ from app.modules.connections.domain.connection import (
     NeedOffer,
     checked_connection_name,
     checked_need,
+    checked_ways,
 )
 from app.modules.connections.domain.webhook import (
     DeliverySummary,
@@ -99,6 +100,7 @@ __all__ = [
     "Webhooks",
     "checked_connection_name",
     "checked_need",
+    "checked_ways",
     "docker_name",
     "signature",
 ]

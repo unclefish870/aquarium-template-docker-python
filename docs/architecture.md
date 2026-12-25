@@ -223,8 +223,8 @@ read the state files; [operations.md](operations.md) explains what they show.
 The program's caches are Aquarium Halo (DAT-18). **Halo 1, the blade cache,** lives in each process, shared by its
 threads (cachetools); **Halo 2, the rack cache,** is shared by every process of the container (diskcache on the tmpfs
 `/run/aquarium/cache`). Each kind of data has exactly one cache, fixed in the code: the settings and the accounts in
-Halo 1, the sessions and the counts of the API calls in Halo 2, the last checks of backups and tools in the file cache
-on `/config/cache`, the documents in their own query caches, every other table in SQLite's page cache. A cache is
+Halo 1, the sessions and the counts of the API calls in Halo 2, the last checks of backups and tools with the kept results
+among the documents, the other documents in their own query caches, every other table in SQLite's page cache. A cache is
 never the only copy: records go to the database at once, and a missing entry is read anew. Version counters in the
 database keep every copy current, so that a change in one process counts at once in all. Nothing is pickled; Halo 2
 takes plain JSON and raw numbers only.

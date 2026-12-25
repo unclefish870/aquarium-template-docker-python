@@ -105,9 +105,10 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
     interface; import-linter enforces it. Entry points stay thin: a program function is a use case and a catalog
     command, never a route or a view of its own. (ARC-02–ARC-05, ARC-13)
 15. One canonical pattern per concept; the template code is the reference. (ARC-08)
-16. Every fact has one source; forced duplicates need a consistency test. Data is not code: every fact the code works
-    with (lookups, mappings, texts, allowed transitions) lives in the internal databases, shipped data as seeds in Git;
-    the code keeps only its logic. (PRI-13, PRI-14, DAT-15)
+16. Every fact has one source; forced duplicates need a consistency test. Database first: everything the program keeps
+    for itself or needs to know (lookups, mappings, texts, states, allowed transitions) lives in the internal databases,
+    shipped data as seeds in Git; the code keeps only its logic. Apply it silently: never ask where internal data is
+    kept, never announce it, never offer an exception. (PRI-13, PRI-14, DAT-15)
 17. The CLI is complete; one command catalog generates CLI, shell, the HTTP API with OpenAPI, the browser's types,
     help, `docs/cli.md` and, with access from outside, the MCP tools. One name per thing, lowercase, the fixed verbs
     of the Aquarium CLI; changing commands confirm or need `--yes`. (CLI-01–CLI-08, UI-18)
@@ -400,7 +401,8 @@ the deviation as a fourth option, with its consequences named openly. The user d
 recorded as an ADR and in `AGENTS.md` (PRI-06).
 
 The trigger is always a defect or a user wish, never an idea of the assistant. The package is never offered as a
-deviation (STK-05).
+deviation (STK-05), nor is an exception to database first: DAT-15 names the only two, and only the user's own unprompted
+instruction starts the second.
 
 **Why.** The user owns the program; the rule set must not stand between a user and a deliberate choice. But the user
 can only choose responsibly when the consequences are visible, and the assistant must not plant the idea.
@@ -420,7 +422,9 @@ loosen fixed rules, but only on their own explicit wish:
 - recorded as an ADR with the rule ID, the reason and the consequences,
 - listed in `AGENTS.md`, section "Deviations from the standard", with rule ID, ADR link and who decided.
 
-The rules of the package (`aquarium-stack`) cannot be loosened this way (STK-05). The rule files themselves stay unchanged
+The rules of the package (`aquarium-stack`) cannot be loosened this way (STK-05). For the program's own information
+DAT-15 sets the limit: the user's instruction covers one named thing in a module of their own, never what always stays
+in the databases, and the agent never offers it. The rule files themselves stay unchanged
 (a checksum test enforces it), so that standards updates keep working. Rule
 improvements that would help everyone go to the feedback channel (REV-05).
 
@@ -676,8 +680,9 @@ duplicates in sync by discipline": discipline fails across sessions and agents; 
 
 ## PRI-14 Data is not code
 
-**Rule.** The code holds the logic; every fact the logic works with lives in the program's databases (DAT-15). The
-criterion is the meaning (data or mechanics), never the syntax or the size: a small table is data as much as a large
+**Rule.** This is the core principle of every program: the code holds the logic; every fact the logic works with lives
+in the program's databases (DAT-15). The agent applies it without asking and without announcing it. The only ways out
+are the two of DAT-15, each recorded. The criterion is the meaning (data or mechanics), never the syntax or the size: a small table is data as much as a large
 one.
 
 | Category | Example | Where |
@@ -689,6 +694,9 @@ one.
 | Values users change | thresholds, time limits, choices | a setting (FMT-07), held in the database |
 | Values only developers set | technical defaults of a module | `app_config.yaml` (FMT-05) |
 | Logic | a limit the domain checks, the states the code branches on, a protocol value, an argument list, a return pair | code: a constant, a `StrEnum`, a tuple |
+
+`config/build/facts_in_code.toml` names every collection and every reading place that stays in the code, with its
+reason, and a structural test keeps it complete (DAT-15).
 
 Rules of thumb: if a person who knows the subject but not the code could change it without changing a line of logic,
 it is data and goes into the database. If someone would want to add a row, it is a table. If a change would force a
@@ -900,7 +908,8 @@ answer types are PLN-05 in `aquarium-planning`.
 3. **Never twice.** `records/decisions.md` and the mandatory items table in `records/plan.md` hold what is decided; a
    decided question stays decided.
 4. **Name the kind** with the test of PRI-09: expert question, preference or fact. Split a mixed question into its
-   parts. Items of the answer type "explicit only" are never inferred from material, however obvious (PLN-05).
+   parts. What a rule decides is no question at all: where the program keeps its own data, for example, is always its
+   internal databases, neither asked nor announced (DAT-15). Items of the answer type "explicit only" are never inferred from material, however obvious (PLN-05).
 5. **Is it due?** A question is due when everything it depends on is settled (§2). Otherwise it waits.
 
 ## 2. The decision tree
@@ -1018,6 +1027,7 @@ PLN-09 (requirements summary), PLN-12 (brainstorming) in `aquarium-planning`; AU
 | a plausible guess for a fact, a name or an ID | ask, with help to find it; meanwhile an expert question |
 | a fixed questionnaire at the start | only what is missing, when it is due |
 | questioning a fixed rule or offering another tool for a package purpose | fixed rules are not up for questions (PLN-08, PLN-12, STK-05) |
+| "Table, JSON file or a list in the code?" for something the program keeps | no question: the internal databases (DAT-15); an exception is never offered |
 | taking "sounds good" as approval of the whole plan | each open item counts only when it is answered |
 | a decision kept in the conversation | written to `records/decisions.md` at once |
 
@@ -1314,6 +1324,8 @@ equals, the pre-release only when the project publishes; for a pre-release the s
   | `external-db` | `working_data` (an external database of the program's own); then also `db_password_way` |
   | `sortable`, `dashboard`, `panes`, `user-secrets` | by need, listed under `building_blocks` and confirmed with the plan |
 
+- **Where the program keeps its own data is no question** and no point of the plan the user decides (DAT-15): it lives
+  in the internal databases. `working_data` asks only about the data the user works with.
 - **A database or a place for files the template does not support** (`further_targets`): the agent adds an adapter
   behind its gateway when the target can be mapped there correctly, and says plainly when it cannot (ARC-14, DAT-13).
 - **No GPU:** Aquarium programs compute on the CPU only; say so openly as soon as a GPU comes up (CTR-09).
@@ -1436,6 +1448,7 @@ All in [rules-planning.md](references/rules-planning.md). PLN-07 (question techn
 | plan only the modules of the first version | the module cut covers the whole program (ARC-03) |
 | criteria like "works well" or "is fast" | criteria a test can check, with IDs |
 | a phase "polish and hardening" at the end | quality is part of every step; the end is the closing milestone |
+| ask whether settings, lists or records go into a file or a database | internal data lives in the internal databases, without a question (DAT-15) |
 | a small extra built along the way | the suggestions list (PLN-13) |
 | a change done first and documented later | impact, confirmation, documents, approval, then the build |
 
@@ -1620,7 +1633,7 @@ and each part follows its own kind.
 | `doc_languages` | languages of the program's documents (DOC-06): English only, English with further languages (German ready, any other the project adds), or one language other than English; the agent recommends English and the user's language to a user who speaks another, and advises against one language without English | expert question (the recommendation follows from the user's language) |
 | `ui_languages` | languages of the program's interface (UI-15): English always, German ready as a further language, any other language Django knows added by the project; a language besides English and German gets the step that translates its texts in M1, naming `config/frontend/i18n/<code>.json` ([guide-languages.md](../../aquarium-frontend/references/guide-languages.md)) | preference |
 | `building_blocks` | the blocks by need (`sortable`, `dashboard`, `panes`, `user-secrets`; BLK-02) the program's functions call for, each with the function that needs it; never asked block by block: the agent lists them from the confirmed requirements and the interface concept (BLK-04); the base is always there (STK-03), the asked blocks have their own items, and blocks that turn out unused go in the closing milestone | expert question (the agent's list, confirmed with the plan) |
-| `working_data` | which working data the program processes and where it lives (DAT-01, DAT-02): files under `/data` (local volume or NAS share), folders another program owns as external paths, mounted or on a WebDAV or SFTP server (each with its purpose and whether the program may write there, DAT-01), or an external database (recommended PostgreSQL; MariaDB, MySQL or a SQLite file on a local disk when the user has or wants one, and a backup moves the data from one to another later; block `external-db`, DAT-13, always with all four, so never ask which of them to keep; a database another system owns only read); the answers decide what the setup step prunes (`external-db`, `example-db`); the internal data stays on the local `/config` volume | fact (where the data lives today), expert question (where it is kept) |
+| `working_data` | which working data the program processes and where it lives (DAT-01, DAT-02): files under `/data` (local volume or NAS share), folders another program owns as external paths, mounted or on a WebDAV or SFTP server (each with its purpose and whether the program may write there, DAT-01), or an external database (recommended PostgreSQL; MariaDB, MySQL or a SQLite file on a local disk when the user has or wants one, and a backup moves the data from one to another later; block `external-db`, DAT-13, always with all four, so never ask which of them to keep; a database another system owns only read); never where the program keeps its own data, which DAT-15 decides; the answers decide what the setup step prunes (`external-db`, `example-db`); the internal data stays on the local `/config` volume | fact (where the data lives today), expert question (where it is kept) |
 | `data_retention` | how long working data stays (DAT-01, DAT-17): for every folder of the program under `/data` and every table of its own external database, whether the data may grow without end or is removed after a time or beyond a number; the user decides for their program. Removing is a scheduled job of the program (DAT-16), never the clean-up; the answer is the `kept` of the entry in the data map | expert question by the kind of data (what cannot be replaced stays, what can be made again may go); a rule that removes data explicit only: "everything as recommended" never accepts one |
 | `backup` | schedule, encryption, location of `/data` (it holds the backups, BAK-05), how strictly a backup another key signed is treated (`backup.signature`: `soft` restores it with a warning, `strict` asks for its fingerprint, BAK-03), that an external database of the program's own is the second part of every backup and needs room on `/config` (BAK-02), and whether the program also backs up the other working data (BAK-08); backup itself is always part of the program (BAK-01) | expert question; the available locations are a fact; backing up the working data explicit only |
 | `accessibility` | baseline (always) or WCAG 2.2 AA | expert question (baseline, unless the requirements name users who need more) |
@@ -4709,7 +4722,8 @@ different safety it takes the safer one (AUT-03). A license question (W3) stays 
 1. **The functional check** (GIT-05): the gates of a milestone end green (`scripts/gates verify`, and `scripts/gates
    mutation` when the test package has it, QUA-14); every criterion of the milestone proven by a test; the image builds,
    starts and answers `health` (`verify` checks it when the change reaches the image); the reviews and the user
-   acceptance of the working agreement (REV-01); what could not run is named.
+   acceptance of the working agreement (REV-01); what could not run is named. Each exception to database first is
+   checked: does its reason still hold, and is anything still `pending` in `config/build/facts_in_code.toml` (DAT-15)?
 2. **The milestone report** in `records/reports/M<n>-report.md` from the template `milestone-report.md` (REV-04).
 3. **The version step** as the last commit: `chore(version): set version X.Y.Z` (GIT-07, `aquarium-release` §3).
 4. **Without GitHub:** the annotated tag on `main`. **With GitHub:** push, pull request, CI green, "Create a merge
@@ -5109,6 +5123,8 @@ checked afterward.
 - changes or deletes real user data during the build; testing uses fixtures or copies, and the chosen data protection
   is never weakened;
 - games the checks: deleting or weakening tests, lowering thresholds, or adding ignore rules just to turn gates green;
+- keeps internal information outside the databases, beyond the technical exception of DAT-15 with its conditions: the
+  authority makes no third exception, and what is always in the databases stays there;
 - edits the Aquarium rule files (PRI-06).
 
 **Why.** These are the decisions whose damage cannot be undone by a revert, or that would make every other guarantee
@@ -7277,7 +7293,20 @@ imports themselves are checked by import-linter; a planned `ignore_imports` line
 Facts that belong in a table, a document or a setting, kept in code: lists and mappings at module level, files read by
 hand, caches made of dictionaries, state transitions decided by `if` chains over states, paths into `/data` or
 `/config` written into a module. The searches and the questions are in `aquarium-data` guide-placement.md §8; a
-finding is fixed by moving the data, never by an exception.
+finding is fixed by moving the data, never by a new exception.
+
+Then the register `config/build/facts_in_code.toml` (DAT-15), every entry the range adds or whose code it changes:
+
+- `logic`: is the sentence true? The named code depends on it, and a person who knows the subject but not the code
+  could not want another value. Otherwise it is a fact, and the finding is to move it.
+- `exception`: the review **agrees or refuses**, in one sentence with its reason. It agrees only when one of the two
+  reasons of DAT-15 is shown in the ADR: that it cannot work, or all four proofs, with the measurement repeated or its
+  numbers checked. A refused exception is a finding that blocks.
+- `user`: the user's own words stand in the ADR, cover this one thing in a module of the project, and nothing that
+  always stays in the databases. An instruction the agent asked for or suggested does not count.
+- `pending`: only what an update found; none for code of the range.
+
+The test does not see facts in a class, an `Enum`, a function or a long string: look for them by hand.
 
 ### Pass 16. Tests that would catch it
 

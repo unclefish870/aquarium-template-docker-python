@@ -12,9 +12,9 @@ import stamina
 
 from app.kernel.errors import AdapterError, ToolExecutionError, ToolNotFoundError
 from app.kernel.events import Event
-from app.platform.config_files import ConfigFiles
-from app.platform.file_cache import FileCache
+from app.platform.results import KeptResults
 from app.platform.tools import STDERR_LIMIT, MeasuredTool, ToolFacts, ToolRunner, measure
+from kept_results import results_in
 
 SH = Path("/bin/sh")
 
@@ -110,9 +110,8 @@ def _script(folder: Path, answer: str = "script 1.2 png jpeg") -> Path:
     return path
 
 
-def _cache(folder: Path) -> FileCache:
-    (folder / "cache").mkdir(exist_ok=True)
-    return FileCache(ConfigFiles(folder / "cache"), 1)
+def _cache(folder: Path) -> KeptResults:
+    return results_in(folder)
 
 
 def test_a_tool_is_described_by_what_it_says_and_the_checksum_of_its_file(tmp_path: Path) -> None:

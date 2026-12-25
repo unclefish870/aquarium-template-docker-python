@@ -18,8 +18,10 @@ catalog, keeps its source in Git and is loaded into the database at the start.
 What stays code is logic only: a limit the domain checks, the states the code branches on, a protocol value, a
 technical constant of the platform.
 
-The rule holds in principle and allows exceptions. An exception needs a reason, and it is recorded: in a program, as a
-deviation with its ADR (PRI-06); in Aquarium Core, in [ADR 0004](0004-exceptions-of-aquarium-core-to-database-first.md).
+There are two exceptions and no third (DAT-15): a technical one, where the database cannot work or is measured to be out
+of proportion, and the user's own instruction for one named thing in a module of their own. Accounts, rights, sessions,
+settings, schedules, jobs, events, the audit and whatever several processes write stay in the databases in any case. An
+exception is recorded: in a program, as a deviation with its ADR (PRI-06); in Aquarium Core, in [ADR 0004](0004-exceptions-of-aquarium-core-to-database-first.md).
 
 ## Why
 
@@ -34,8 +36,12 @@ read a table and say what is wrong with it.
 - The database as the only source: shipped data would bypass review and the history of Git.
 - No exceptions at all: some information must exist before any database does, and some must never change without a
   review; a rule that forbids every reason would be broken quietly instead of openly.
+- An exception for any good reason: a good reason is found for every list. Two ways with fixed conditions leave nothing
+  to argue about.
 
 ## Consequences
 
-Every module ships its facts as seeds or tables and reads them through its store. The structural tests and the rules
-of the skills look for facts in the code. An exception is visible: it has a record with its reason.
+Every module ships its facts as seeds or tables and reads them through its store. A structural test finds every
+collection at module level and every function that reads a file of data, and `config/build/facts_in_code.toml` gives the
+reason of each; what the test cannot see, facts in a class or a function, the review looks for. An exception is visible:
+it has a record with its reason, and an entry in the register.

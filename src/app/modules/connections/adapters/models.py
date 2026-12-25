@@ -8,10 +8,9 @@ from datetime import datetime
 
 from django.db import models
 
-from app.modules.connections.domain.connection import TIMEOUT_MOST
+from app.modules.connections.domain.connection import AUTH_KINDS, TIMEOUT_MOST
 from app.platform.constraints import between, one_of
 
-AUTH_KINDS = ("none", "bearer", "header", "basic", "password", "key")
 STATES = ("waiting", "delivered", "failed")
 
 
@@ -85,3 +84,17 @@ class Delivery(models.Model):
             between("webhook_delivery", "status", 100, 599),
         )
         indexes = (models.Index(fields=("state", "next_try"), name="webhook_delivery_due"),)
+
+
+class WaitingEvent(models.Model):
+    """An event the program logged that a webhook may get, until its deliveries are stored."""
+
+    id: models.BigAutoField[int, int] = models.BigAutoField(primary_key=True)
+    at: models.DateTimeField[datetime, datetime] = models.DateTimeField()
+    event: models.TextField[str, str] = models.TextField()
+    fields: models.JSONField[dict[str, object], dict[str, object]] = models.JSONField()
+
+    class Meta:
+        """The table; its order is the running ID."""
+
+        db_table = "webhook_event"

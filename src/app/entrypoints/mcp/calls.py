@@ -24,7 +24,6 @@ from app.entrypoints.application import Application, call_command, perform
 from app.entrypoints.mcp.tools import (
     EXPORT_MAX_BYTES,
     POLL_SECONDS,
-    SCHEDULE_CHANGES,
     YES,
     is_tool,
 )
@@ -48,6 +47,7 @@ from app.platform.audit import Way
 from app.platform.database import DatabaseBusyError
 from app.platform.i18n import Translator
 from app.platform.log import MASK, as_fields
+from app.platform.reference import facts
 from app.platform.secrets import secrets_of_call
 
 logger = logging.getLogger(__name__)
@@ -56,7 +56,6 @@ logger = logging.getLogger(__name__)
 QUEUED_SCHEMA_VERSION = 1
 # Copies an exported file to the target: `hand_over` removes it after, `copy` keeps it.
 type Deliver = Callable[[object, BinaryIO], None]
-_MEDIA_TYPES = {".csv": "text/csv", ".json": "application/json"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,7 +191,7 @@ class Caller:
             raise RequestError(HTTPStatus.NOT_FOUND, "mcp_tool_unknown", tool=name)
         if not self.agent.requester.may(command.key):
             raise RequestError(HTTPStatus.FORBIDDEN, "command_not_granted", command=command.name)
-        if command.key in SCHEDULE_CHANGES and not self.schedule_changes():
+        if command.changes_schedules and not self.schedule_changes():
             raise RequestError(HTTPStatus.FORBIDDEN, "schedule_changes_off")
         return command
 
@@ -318,7 +317,7 @@ class Caller:
         content = buffer.getvalue()
         if not content:
             return None, ""
-        media = _MEDIA_TYPES.get(name[name.rfind(".") :], "text/plain")
+        media = facts.media_type(name.rpartition(".")[2]) or "text/plain"
         return Attachment(name, media, content.decode("utf-8-sig")), ""
 
     def _deliverer(self, command: Command) -> Deliver | None:

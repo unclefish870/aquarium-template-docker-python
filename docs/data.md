@@ -23,6 +23,11 @@ tests check that the program keeps nothing anywhere else, that `data.folders` an
 a backup leaves out exactly what it says. A new place is added there first. A module keeps files on `/config` only in
 its own folder `program/<module>/`, with its own entry.
 
+What the program needs to know lives in its databases, not in its code. `config/build/facts_in_code.toml` names every
+collection at module level in `src/app` and every function that reads a JSON, YAML, CSV or TOML file, each with the
+reason why it is there: logic, or an exception with its decision record. A structural test fails for a new one without
+an entry, and for an entry whose code is gone.
+
 <!-- aquarium:begin block external-db -->
 ## The external database
 
@@ -99,6 +104,7 @@ Generated from `config/build/data_map.toml` (`scripts/generate_docs.py`); do not
 | `core.sqlite` | the core database, with the files of SQLite and multiwriter next to it (`-wal`, `-shm`, `-mw*`) | its tables as listed below | yes |
 | `program.sqlite` | the program database, with the files of SQLite and multiwriter next to it; there even while no module keeps data in it | its tables as listed below | yes |
 | `documents/` | the program's documents in TinyDB, one file per group (`<group>.tinydb`): `system.tinydb` with the tool directory and the system profile, and the program's own; only the scribe writes them | bounded by their content: a document is set or deleted under its ID, never appended; the start replaces the tool directory | yes |
+| `documents/results.tinydb` | the kept results: what is expensive to compute and cheap to keep, such as the last check of each backup archive and the version and checksum of each external program; one document per result; a missing one is computed again; never replaced by a restore | at most `cache.files_max_mb` (256) megabytes; the clean-up removes the oldest results first | no |
 | `documents/dashboard.tinydb` | where each account put the tiles of the dashboards: one document per account with its layouts and their version, written by `edit layout` and `del layout` and taken over by `import preference` | one document per account, at most 50 dashboards of 200 tiles; deleted with the account | yes | <!-- aquarium:block dashboard -->
 | `.instance.lock` | the lock of the running `serve` | one file | no |
 | `program.version` | the version that last started on this config volume; another one at the start means an update, which backs up first | one file | yes |
@@ -113,10 +119,8 @@ Generated from `config/build/data_map.toml` (`scripts/generate_docs.py`); do not
 | `keys/backup_signing.key` | the private key that signs the backups, made at the first start; none with the Docker secret `backup_signing_key`; a restore keeps the current one | one file | no |
 | `locks/` | lock files of migrations, updates, the data and each job | a job's lock file with its job | no |
 | `outbox/` | backups and exported settings, made whole and signed here before the file gateway delivers them to `/data` and reads them back; one waits here while `/data` cannot be reached and the worker delivers it later; `backups/sent/` keeps the newest delivered backup as a local copy, for a restore while `/data` is away; `downloads/` holds the CSV files of `export <object>` and the preference documents of `export preference` and of uploads to `import preference`, one folder per account, until they are downloaded or imported (module `transfer`) | a waiting file until it is delivered, of the waiting backups only the newest `backup.keep` (5); one sent backup; no sent export; a CSV file until it was downloaded whole, at most 5 minutes after it was written or a download of it last began | no |
-| `inbox/` | an archive a restore fetched from `/data`, checked and extracted from here, so that a restore never depends on a share that may go away meanwhile | during a restore | no |
+| `inbox/` | an archive a restore fetched from `/data`, checked and extracted from here, so that a restore never depends on a share that may go away meanwhile; `uploads/` holds the bytes of the uploads that are not complete yet, whose details are in the table `upload` (module `transfer`) | during a restore; an upload until its purpose took the file or it was canceled, or `transfer.unfinished_hours` (24) without a piece | no |
 | `logs/` | `app.log` and `error.log` with their lock files, if `log.files` is on | `log.file_count` (5) files of `log.file_max_bytes` each | no |
-| `cache/` | the file cache: results that are expensive to compute and cheap to keep, such as the last check of each backup archive and the version and checksum of each external program; one JSON file per entry; a missing or damaged entry is computed again; never replaced by a restore | at most `cache.files_max_mb` (256) megabytes; the clean-up removes the oldest entries first | no |
-| `program/connections/` | `spool/`: the events a webhook may get, one small file each, written by every process and taken by the worker, which turns them into deliveries (UI-20) | each file until the worker's next round, at most 10 000 files | yes |
 <!-- end generated -->
 
 Temporary files a killed process left behind, the halves of an atomic write or of the volume check, are removed once
@@ -217,14 +221,21 @@ for pending migrations.
 | `user_secret` | core | what a user signs in with at another service (SEC-05): its name (a need of `vault.needs`), the login name, the secret (encrypted with a key derived from the program's secret key, for this user and entry alone) and when it was stored | with its user, until `del user-secret` | <!-- aquarium:block user-secrets --> |
 | `connection` | core | where a service the program calls is (UI-20): its unique connection name, the need it belongs to (`connections.needs`), base address, how a call signs in, its header, the secret set in the app (encrypted with a key derived from the program's secret key) and its time limit | until `del connection` |
 | `webhook` | core | a webhook (UI-20): its name, address, events and its secret (encrypted) | until `del webhook` |
+| `webhook_event` | core | an event the program logged that a webhook may get (`connections.webhook_events`), with its time and fields, until the worker turned it into deliveries (UI-20) | the worker's next round, at most 10,000 rows | |
 | `webhook_delivery` | core | one event for one webhook: its `webhook-id`, event, body, tries, state, next try and the last HTTP status; never the answer | ended ones `connections.deliveries_keep_days` (7) days; waiting ones until delivered or failed |
 | `oauth2_provider_*` | core | django-oauth-toolkit's tables: the OAuth clients with the hash of their secret (scrypt), and the tokens only as their SHA-256 (SEC-09) | a client with its access; a token until it expires or is revoked | <!-- aquarium:block external-access --> |
+| `upload` | core | an upload (DAT-05): its random ID, purpose, file name, size, who began it, when, and the purpose's answer once it is complete; the bytes are a file in `/config/inbox/uploads`, whose size is the progress | `transfer.unfinished_hours` (24) after its last piece or its end | |
 | `undo_change` | core | a file a job changed, the copy of its original and what the job left | with its job, and the copies of the originals with it | |
 | `exclude_pattern` | program | an exclusion of the example module: its name, the glob pattern `run checksum` leaves out, the user who made it (its name only, no relation into the core database; cleared on `del user` via `AccountCleanup`) and when | until `del exclusion` | <!-- aquarium:block example -->
 | `file_fingerprint` | program | a file that came in through the upload `files` of the example module: its absolute path, the SHA-256 the writing computed, its size and when; `check file` compares the file with it (BAK-08) | one row per file an administrator uploaded, replaced when a new file is written at the same path | <!-- aquarium:block example --> |
 | `pending_approval` | program | a request of the example module that waits for a decision (DAT-10): its random ID, what it is about, when it was submitted and expires, and its state, which only one conditional change moves, so that of two `approve` calls exactly one wins | the clean-up marks a waiting request whose time is over as expired and removes an ended one a week after its time was over; one in `sending` stays until a person resolves it | <!-- aquarium:block example --> |
 | `approval_move` | reference | the moves of the example module's requests (DAT-15): for each move (`approve`, `reject`, `sent`, `failed`, `lapse`) and each state it leaves, the state it leads to (one row per move and state); a request moves only where a row leads | replaced with each update | <!-- aquarium:block example --> |
-| `media_type` | reference | sample reference data: file extensions and their media types | replaced with each update | |
+| `media_type` | reference | file extensions and their media types, for the answers of MCP tools with a file | replaced with each update | |
+| `schedule_form` | reference | the short forms of a schedule's time, such as `@daily`, and the cron string of each | replaced with each update | |
+| `sign_in_way` | reference | the ways to sign in each kind of service allows (`connections.needs`) | replaced with each update | |
+| `color_pair` | reference | the colors the interface puts on top of each other and their least contrast, checked by the workbench and the tests | replaced with each update | |
+| `app_icon` | reference | the icons of the installed app: file, sizes and purpose | replaced with each update | <!-- aquarium:block installable-app --> |
+| `app_shortcut` | reference | the shortcuts in the menu of the installed app: the text of the title and the view | replaced with each update | <!-- aquarium:block installable-app --> |
 
 ## Django and the tables
 
@@ -299,14 +310,14 @@ and a missing or removed entry is read or computed anew, never an error.
 | --- | --- | --- |
 | Halo 1, the blade cache | the memory of each process, shared by its threads | the settings, the users with their roles and rights, the OpenAPI document |
 | Halo 2, the rack cache | SQLite files of diskcache on the tmpfs `/run/aquarium/cache`, shared by every process of the container | the sessions, the counts of the API calls and of the registrations of MCP clients |
-| the file cache | JSON files in `/config/cache`, below `cache.files_max_mb` | what is expensive to compute and cheap to keep across starts: the last check of each backup, the version and checksum of each external program |
+| the kept results | documents in `/config/documents/results.tinydb`, below `cache.files_max_mb` | what is expensive to compute and cheap to keep across starts: the last check of each backup, the version and checksum of each external program |
 | the documents' caches | each process, per file | the query caches and indexes of TinyDB |
 | SQLite's page cache | each connection | every other table |
 
 Each kind of data has exactly one of them, fixed in the code. A copy is kept under the version the table `version` held
 when it was read; every change raises that version in the same transaction, so that the next look in any process misses
 and reads anew. Halo 2 takes plain JSON and raw numbers only and refuses any other entry; nothing is pickled. `serve`
-empties Halo 2 at its start, and neither Halo 2 nor the file cache is ever backed up. The memory regulator gives each
+empties Halo 2 at its start, and neither Halo 2 nor the file of the kept results is ever backed up. The memory regulator gives each
 cache its share of the memory ([operations.md](operations.md#capacity-and-memory)). Beside them, a process keeps a few
 values bounded by their design (the effective settings, the counters of a request, the banner, the migration files), and
 the browser its last 50 answers with their ETag and the answers of the views it shows; a structural test lists each of
@@ -357,7 +368,7 @@ reports, the SHA-256 of its file, what it can do, and its state (`ok`, `missing`
 expected, `unfit` when its wrapper cannot work with that version). The start writes the document only when something
 differs from the last record. `status`, the page Status and the page About show it, and a job that needs an external
 program is queued and started only while its entry says `ok`; otherwise the command ends with exit code 4 and names
-the program. Asking a program for its version and hashing its file are kept in the file cache under the file's path,
+the program. Asking a program for its version and hashing its file are kept results (DAT-18) under the file's path,
 size, modification time and inode, so that a start measures only programs that changed. A restore records the
 directory anew, because the restored one describes the machine the backup came from.
 

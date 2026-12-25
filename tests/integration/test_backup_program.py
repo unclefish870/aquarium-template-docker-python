@@ -19,6 +19,7 @@ from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.platform import locks
+from app.platform.django_setup import close_connections
 from conftest import ROOT, Run, backup_members, backups_in, program_with, volumes_in
 from databases import live
 from next_version import TAG, NextVersion
@@ -133,6 +134,21 @@ def test_restore_brings_back_an_empty_config_volume(cli: Cli, paths: AppPaths) -
     assert json.loads(cli("status", "--json").stdout)["backup_key"] != old  # the new key stays
     members = backup_members(paths.backups / name)
     assert "config/keys/backup_signing.key" not in members  # never in a backup
+
+
+@pytest.mark.parametrize("name", ["core.sqlite", "program.sqlite"])
+def test_restore_mends_a_damaged_database(cli: Cli, paths: AppPaths, name: str) -> None:
+    """BAK-04: the commands a user needs then start without reading a database first."""
+    assert cli("set", "ui.theme", "dark").code == ExitCode.SUCCESS
+    backup = json.loads(cli("backup", "--json").stdout)["name"]
+    close_connections()
+    for left in paths.config.glob(f"{name}*"):
+        left.unlink()
+    (paths.config / name).write_bytes(b"not a database, really not" * 200)
+    assert cli("verify", backup).code == ExitCode.SUCCESS
+    run = cli("restore", backup, "--yes")
+    assert run.code == ExitCode.SUCCESS, run.stderr
+    assert json.loads(cli("set", "ui.theme", "--json").stdout)["entries"][0]["value"] == "dark"
 
 
 def test_strict_restores_another_keys_backup_once_its_fingerprint_is_confirmed(

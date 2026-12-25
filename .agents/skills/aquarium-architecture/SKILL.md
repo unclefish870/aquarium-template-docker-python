@@ -253,7 +253,7 @@ QUA-13 (in `aquarium-testing`); PLN-05, PLN-10 (in `aquarium-planning`); SET-03 
 | one module calling another's use case directly | a port in the caller, filled by the wiring |
 | an ABC for a port, a port for every class "for testability" | a `Protocol` at an edge, with a fake and a contract test (ARC-06, QUA-09) |
 | a library's or tool's terms, options or errors in a use case ("it has a good API") | the program's standard language at the port; the adapter translates (ARC-06) |
-| a `FIELD_MAP = {...}` from standard names to a tool's names in the adapter | rows of a translation table in the reference database, read by the adapter (ARC-06, DAT-15) |
+| a `FIELD_MAP = {...}` from standard names to a tool's names in the adapter | rows of a translation table in the reference database, read by the adapter; `test_facts_in_code.py` finds the mapping (ARC-06, DAT-15) |
 | a dependency injection container, a service locator, a registry at module level | `bootstrap.py` and `wiring.py` build and connect everything (ARC-01) |
 | Pydantic models or Django models as domain objects | frozen, slotted dataclasses; models stay in the adapters (ARC-07) |
 | a module-level dict as a cache, a singleton holding state | the database, or the cache of its kind (ARC-01, DAT-18) |

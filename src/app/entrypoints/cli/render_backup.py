@@ -56,7 +56,7 @@ def render_backup_list(backups: BackupList, t: Translator) -> list[str]:
 
 
 def _checked(info: BackupInfo, t: Translator) -> str:
-    """The last check of the archive, kept in the file cache (DAT-18), or that there is none."""
+    """The last check of the archive, a kept result (DAT-18), or that there is none."""
     if info.waiting:
         return t.text("backup.waiting_marker")
     if info.checked is None:

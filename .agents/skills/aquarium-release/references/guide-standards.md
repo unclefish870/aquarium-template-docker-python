@@ -103,7 +103,8 @@ in the working language and in plain words:
   rule. Where it does not, the agent names the places and proposes a step; nothing is changed without the user. A
   MAJOR version's migration notes become their own milestone (§5).
 - **Deviations:** every entry under "Deviations from the standard" in `AGENTS.md` (PRI-06) is checked against the new
-  version: a deviation the new version makes unnecessary is proposed for removal; one whose rule changed is named.
+  version: a deviation the new version makes unnecessary is proposed for removal; one whose rule changed is named. An
+  exception to database first stays valid and is checked against DAT-15 at the next milestone.
 
 Five to ten short lines in total; the full changelog stays one command away. The agent does not repeat it in later
 sessions.
@@ -120,6 +121,9 @@ entry, each with the files, the change and how to check it.
 - **Security fixes** are marked in the entry and come before anything else, also before the current step's work.
 - A file of Aquarium Core that the project changed itself: the agent shows both sides and asks; it never overwrites the
   project's change.
+- A step that brings the test of the facts in the code (DAT-15) enters what it finds in the project's own modules as
+  `pending` (`scripts/dev python scripts/facts_in_code.py pending`), so that nothing turns red at once; the agent then
+  proposes a milestone that moves these facts into the database.
 - Several versions at once: the steps of every version in order, oldest first.
 
 A MAJOR Aquarium version needs code changes that break the project, for example a new major version of a tool of the

@@ -199,7 +199,7 @@ copies suffice.
 **Rule.** All internal data lives on the volume mounted at `/config`: the databases (`core.sqlite`, `program.sqlite`),
 the documents (`documents/<group>.tinydb`, DAT-07), generated keys, the program version that last started on it
 (DAT-04), the record of the data volume (CTR-13), optional log files (`/config/logs`, LOG-08), exports waiting for their
-download (DAT-06), the file cache (`/config/cache`, DAT-18) and the instance lock. Django writes the databases and the
+download (DAT-06), the bytes of running uploads (`/config/inbox/uploads`, DAT-05) and the instance lock. Django writes the databases and the
 Scribe the documents; every other file, and every document the Scribe writes, goes through one writer, `ConfigFiles`
 (`platform/config_files.py`, ARC-14): paths relative to the volume, atomic with `fsync` of file and folder, no symbolic
 link followed, and before a large write a check that `config.reserve_mb` stays free, so that a full volume stops one
@@ -305,8 +305,9 @@ it only while the document still has that version, and refuses it otherwise (`Ch
 UI-18); a change sent again after its write changes nothing more. Such a document travels with the account's
 preferences (FMT-07) and goes with the account.
 
-What is expensive to measure behind it (asking a tool for its version, hashing its file) lives in the file cache,
-never in TinyDB (DAT-18): the documents are a record that a backup holds, the cache only a copy. Which tool a program
+What is expensive to measure behind it (asking a tool for its version, hashing its file) is a kept result, a document
+of its own in `documents/results.tinydb` (DAT-18): the directory is a record that a backup holds, the kept results are
+only copies that a backup leaves out and the program can compute again. Which tool a program
 takes for a task, where it has several, is the program's own logic; the directory only says what is there.
 
 **Why.** TinyDB has no locks across processes, and every write rewrites the whole file: one writer that bundles the
@@ -317,8 +318,9 @@ change made on an old reading from overwriting a newer one. The files stay reada
 **Rejected alternatives.** "TinyDB for simplicity": the simplicity ends with the first query across documents.
 "Every process writes itself under the file lock": each change rewrites the whole file, and the writers queue on the
 lock one by one. "TinyDB's `CachingMiddleware`": changes stay in memory until the file is closed, and `kill -9` loses
-them. "A binary format (MessagePack, BetterJSONStorage)": no longer readable, against FMT-03. "TinyDB as the cache": it
-writes the whole file for every entry and knows no limit. "Settings in TinyDB": their values are relational (scopes,
+them. "A binary format (MessagePack, BetterJSONStorage)": no longer readable, against FMT-03. "TinyDB as the
+cache of requests": it writes the whole file for every entry; only the few kept results, bounded by the clean-up, are
+documents (DAT-18). "Settings in TinyDB": their values are relational (scopes,
 roles, accounts) and written often; only what an account keeps beside them as a whole, such as its dashboards'
 layouts, is a document.
 
@@ -614,27 +616,60 @@ transaction in the middle and makes its commit fail.
 
 ## DAT-15 Database first for the program's own information
 
-**Rule.** Every piece of information the code needs at runtime (lookup tables, mappings, states, setting values, texts
-and the like) lives in the internal databases while the program runs, not as constants, lists or scattered files in the
-code; the code keeps only its logic.
-What is shipped with the code and reviewed (the catalog, texts, reference data) stays as files in Git, the source;
-migrations or the start load it into the database, and the code reads it from there. SQLite holds relational and
-concurrently written information, TinyDB document-like, mostly read information (DAT-07). Configuration files stay
-files in their formats (JSON, YAML, XML, TOML for the build) and stay the source users and agents edit; their values
-may also be loaded into the database at start. Working data is never part of this (DAT-01).
+**Rule.** Everything the program keeps for itself or needs to know at runtime lives in its internal databases:
+relational information in SQL, everything that does not fit a table well in the program's documents. This is the core
+principle of Aquarium and holds for every program and every module. The agent applies it on its own: it never asks the
+user where internal information is kept and never announces it; when the user asks, it answers openly.
 
 **What stays code** is logic only: a limit the domain checks and the table's `CheckConstraint` repeats, the states the
 code branches on (a `StrEnum`, mirrored by a `CheckConstraint`), a protocol value, a technical constant of the
 platform. A list, mapping, set or table of facts is never a `dict`, `list`, `tuple`, `set` or `Enum` in a `.py` file,
 never a JSON, YAML or CSV file a module reads itself, and never a constant "for now"; the same holds for small ones.
 
-**Exceptions.** Database first is the ground rule of every Aquarium program, and it holds in principle. An exception is
-allowed only with a reason that the database cannot meet (information that must exist before the database does, a
-contract with the outside, a value that must never change without review), and only recorded as a deviation (PRI-06): an
-ADR with the rule ID, the reason and the consequences, listed in `AGENTS.md`. "It is only a few entries" or "it is
-quicker" is never a reason. Aquarium Core keeps a few such exceptions of its own with their reasons (the command catalog
-in `src/app/catalog/commands.py`, the verbs of the CLI, the log events and exit codes, security values, the moves of the
-jobs, ADR 0004); they are not a pattern for the program's modules, and they are not changed in the program.
+**Exceptions.** There are two ways, and no third.
+
+*1. A technical exception*, for one of these reasons only:
+
+- it cannot work: the information is needed before a database is open, while one is replaced, or in a process that opens
+  none by design; other software demands a file of its own format (the values stay in the database and the file is made
+  from them); or a security value must never change at runtime;
+- it is out of proportion, shown by all four: the solution with the database is built, with the right store, index and
+  cache; measured, it misses a requirement of the plan or the rules; the other solution meets it and is at least twice
+  as fast or needs at most half the memory; and no other internal store solves it.
+
+Few entries, facts that never change, less work, one more migration or test, a single user of the facts, "for now" or
+the example of Aquarium Core are never reasons.
+
+*2. The user's own instruction*, given unprompted and clearly for one named thing in a module of their own. The agent
+never offers it, hints at it or asks for it. It says once, in plain words, what is lost, then follows. The instruction
+covers that one thing, nothing after it. "Save this as a file" is mostly none: it means working data or an export.
+
+**Always in the databases,** whatever the instruction: Aquarium Core and its blocks; accounts, rights, sessions,
+settings, schedules, jobs, events and the audit; what a module records about its own work while it runs; and whatever
+more than one process writes or another module reads. Secrets are not touched by any of this: they stay Docker secrets
+or encrypted (SEC-05).
+
+Both ways are kept as small as possible and recorded: an ADR with the reason (and the measurements), a row under
+"Deviations from the standard" (PRI-06) and an entry in `config/build/facts_in_code.toml`. The independent review
+confirms a technical exception; every update and every milestone's end checks whether its reason still holds. Aquarium
+Core's own exceptions (ADR 0004: the command catalog, the verbs of the CLI, the log events and exit codes, security
+values, the mechanics of the jobs) are no pattern for a module, and they are not changed in the program.
+
+**The register.** A structural test finds every collection with content at module level in `src/app` and every function
+there that reads a file as JSON, YAML, CSV or TOML, and compares them with `config/build/facts_in_code.toml`: a find
+without an entry and an entry without a find are both red. An entry names the file, the finds, the kind and the reason:
+
+| Kind | Means |
+| --- | --- |
+| `logic` | no fact but logic as "What stays code" says, or a reading place the table below intends; the reason says which code depends on it, and the review checks that sentence |
+| `exception` | a technical exception, with its ADR |
+| `user` | the user's own instruction, with its ADR |
+| `pending` | found by an update in a project older than the test, still to be moved |
+
+What the test finds in the project's own modules when an update brings it is entered as `pending`
+(`scripts/facts_in_code.py pending`), and the agent proposes a milestone that moves it; anything new is red at once, and
+`pending` is never the answer to it. A deviation recorded before stays valid and is checked against this definition at
+the next milestone. What the test cannot see, facts in a class, an `Enum` or a function, the review looks for.
 
 **State machines.** Which transitions are allowed is data: a table of transitions (`from_state`, `to_state`, the
 command or event that moves it) in the reference database when the program ships it, in `program.sqlite` when users
@@ -651,6 +686,9 @@ Where each kind of data goes:
 | shipped lookup data that never changes while the program runs | the reference database, built from the seeds (DAT-09) | Django's ORM, read only |
 | what a process reads often and can make again | Halo 1, the blade cache, in each process; Halo 2, the rack cache, for what all processes share, such as the sessions and the counts of calls | Aquarium Halo (DAT-18) |
 | keys, configuration files and the program's other files | `/config`, at the place the data map names (DAT-01) | `ConfigFiles` |
+| what is reviewed in Git: the catalog, the texts, the seeds | a file in Git is the source; the start or a migration loads it into the database, and the code reads it there | `platform/shipped.py`, DAT-09 |
+| values only developers set, needed before a database is open: `app_config.yaml`, `logging.yaml`, `ui.json`, the build files | definition files in their formats (FMT-01) | read once at the start |
+| messages between running processes, such as the state the Watcher and the Stewards write | the run folder `/run/aquarium` in memory, gone with the container | the code of those processes (CTR-15) |
 | working data: what the user enters, uploads or loads, and what the program produces | `/data`, an external path, or the external database | the gateways (DAT-01, DAT-13) |
 
 
@@ -662,8 +700,12 @@ changed without a release, and every process sees the same.
 next to the states": the rules of a process change more often than its states, and a table can be shown, exported and
 checked by people who do not read code. "The database as the only source": changes would bypass review and Git
 history; shipped data keeps its seeds in Git (DAT-09). "No exceptions at all": some information must exist
-before any database does, and some must never change without a review; a rule without a recorded way out is broken
-quietly instead of openly.
+before any database does, and some must never change at runtime; a rule without a recorded way out is broken quietly
+instead of openly. "An exception with any good reason": an agent finds a good reason for every list; two ways with
+fixed conditions leave nothing to argue about. "Ask the user where to keep it": it is no matter of the user's taste,
+and the question hands them a decision they cannot judge.
+
+**Applies when.** Designing, building and reviewing any module, and at every update and milestone end.
 
 ---
 
@@ -680,7 +722,7 @@ job's output goes after `jobs.output_keep_days` and no later than its job, and a
 stay; the answers of requests by their ID (CTR-15) go once their time to be sent again is over; with the block
 `external-access`, expired tokens and codes of `django-oauth-toolkit` go, and a rotated refresh token seven days after
 its rotation (until then, a client that sends it again loses every token of its sign-in; the toolkit's own `cleartokens`
-would keep them for ever); the measured minutes of the status page keep one day (UI-13); the file cache keeps below
+would keep them for ever); the measured minutes of the status page keep one day (UI-13); the kept results stay below
 `cache.files_max_mb` (DAT-18). What a process or the browser keeps in memory beside the caches of DAT-18 (the effective
 settings, the counters of a request, a value a function computes once, the browser's last answers) is bounded by its
 design. A structural test refuses a table or a value kept by a function without one; an integration test refuses an
@@ -693,9 +735,9 @@ or in a writable external folder at least a day ago. A file of any other name st
 looks similar. It removes ended jobs after their time, and
 interrupted jobs nobody continued as long after their last change (waiting and running jobs stay, and the newest job
 of all, so that no number is handed out twice), the lock files
-of removed jobs, ended sessions, temporary files of killed processes once they are an hour old, and the entries of the
-file cache written longest ago beyond its limit; every minute it removes the exported files nobody fetched (DAT-06). It logs what it removed
-(`data_pruned`). `status` and `/metrics` show what each entry of `/config` takes.
+of removed jobs, ended sessions, temporary files of killed processes once they are an hour old, and the kept results
+written longest ago beyond their limit; every minute it removes the exported files nobody fetched (DAT-06). It logs
+what it removed (`data_pruned`). `status` and `/metrics` show what each entry of `/config` takes.
 
 The same holds outside the volume: what a process keeps in its memory, on the tmpfs `/run/aquarium` or in
 `/dev/shm/aquarium` (tables of open requests, readings, queues, spools, marks, the label sets of the metrics) has a
@@ -739,8 +781,8 @@ these names: "Halo" written out, with its number and its name, never a short for
 | Halo 1 | the blade cache | the threads of one process; each process has its own | cachetools' `TLRUCache` (`platform/cache_blade.py`), Django's cache `blade` | in the process's memory, as bytes: JSON written by `files.encode_json`, or bytes as they are |
 | Halo 2 | the rack cache | every process of the container | diskcache with 16 shards and 4 more for counts (`platform/cache_backend.py`, `cache_shards.py`), Django's cache `default` | SQLite files on the tmpfs `/run/aquarium/cache`, plain JSON and raw numbers (`SafeJSONDisk`, SEC-04) |
 
-Beside Halo stand the file cache, JSON files in `/config/cache` (`platform/file_cache.py`) for what is expensive to
-compute and cheap to keep across starts, the documents' own query caches and indexes (DAT-07), and SQLite's page cache
+Beside Halo stand the kept results, documents in `/config/documents/results.tinydb` (`platform/results.py`) for what is
+expensive to compute and cheap to keep across starts, the documents' own query caches and indexes (DAT-07), and SQLite's page cache
 of each connection (DAT-14).
 
 **Every kind of data has exactly one cache, fixed in the code**, and no access goes around it; there is no decision per
@@ -755,7 +797,7 @@ call. The directory:
 | the sessions | Halo 2 | `session:<version>:<key>` (`cached_db`, SEC-08) | the version `sessions` |
 | the counts of the API calls (UI-18) | Halo 2, the shards of the counts | `count:…` | written to the core database every five seconds; only their time ends them |
 | the registrations of MCP clients per address and hour (MCP-05) | Halo 2, the shards of the counts | `count:mcp_registrations:<address>` | only their hour ends them |
-| the last check of each backup archive (BAK-03), the measured facts of each external program (SEC-02) | the file cache | the source as it is: path, size, modification time and inode | the key itself |
+| the last check of each backup archive (BAK-03), the measured facts of each external program (SEC-02) | the kept results | the source as it is: path, size, modification time and inode | the key itself |
 | the documents | their query caches and indexes | the file's inode, modification time and size | the file itself (DAT-07) |
 | every other table | SQLite's page cache | – | SQLite |
 
@@ -783,7 +825,7 @@ signing out counts at once in every process.
   event table, a job's output and item results, the activity of each minute): at intervals, at once when a batch is
   full, the rest at the end, never during a restore (BAK-04). A missing or emptied entry is never an error: it is read
   or computed anew. `serve` empties Halo 2 at its start and before it switches the files of a restore; Halo 2 and the
-  file cache are never backed up and never restored (BAK-02).
+  kept results are never backed up and never restored (BAK-02).
 - **Halo 2 works or the program does not:** every process checks it at its start (a tmpfs, the rights of `/config`,
   every shard opens and takes its write lock) and refuses to start otherwise. A locked shard is waited for, reading and
   writing alike (`retry=True` on every write, which a structural test requires), so a busy cache is slow, never empty,
@@ -817,15 +859,14 @@ signing out counts at once in every process.
   frees at once, Halo 1 first and Halo 2 last, each down to its least; below it, it grows slowly the caches that are
   full, by their hits per byte. Only when every cache holds its least do the stages of the emergency mode follow
   (CTR-16). `compose.yaml` gives the tmpfs `/run/aquarium` a third of the host's memory (`size=33%`), a ceiling that
-  reserves nothing; the program refuses to start below 64 MiB. The file cache counts against the disk instead: it
-  stays below `cache.files_max_mb` (256) and keeps a tenth of its file system free; the clean-up removes the entries
-  written longest ago first (DAT-17).
+  reserves nothing; the program refuses to start below 64 MiB. The kept results count against the disk
+  instead: they stay below `cache.files_max_mb` (256); the clean-up removes those written longest ago first (DAT-17).
 
 **Why.** Without caches, every signed-in request reads its session, its account, its role and the settings of its
 account before its own work. One fixed cache per kind of data keeps the way of every value clear: each cache serves
 one part of the program, and nothing decides at run time where to look. The versions keep every copy exactly as
 current as the database at the cost of one query; the rack cache makes signing out count at once in every process; the
-file cache spares reading gigabytes of archives to show a list. The regulator gives the memory to the cache whose hits
+kept results spare reading gigabytes of archives to show a list. The regulator gives the memory to the cache whose hits
 earn it, and takes it back before the container runs short.
 
 **Rejected alternatives.** "Redis, Valkey or Memcached": a server process in the container for what files on a tmpfs

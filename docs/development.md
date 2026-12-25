@@ -222,7 +222,7 @@ With every test package `check`, `verify` and `full` leave out Aquarium Core's p
 `main`). Coverage then checks only the project's own modules (`[project]`). Markdown in `docs/`, `AGENTS.md`, the
 generated files and the registers a new command, text, file or test choice changes (`src/app/catalog/commands.py`,
 `config/frontend/i18n/*.json`, `config/build/gates.toml`) do not count as a change. A new package, module in
-`config/build/blocks.toml`, setting group, place of the data map or section of `config/backend/app_config.yaml` counts
+`config/build/blocks.toml`, setting group, place of the data map, entry of `config/build/facts_in_code.toml` or section of `config/backend/app_config.yaml` counts
 only by what it changes of Aquarium Core's own entries (`scripts/core_changed.py`). A new module is wired in the
 project's own files: `src/app/wiring.py`, `src/app/entrypoints/cli/render_project.py`, `frontend/src/project/routes.ts`,
 `tests/support/project_pages.py`, `tests/support/project_stores.py` and `tests/support/project_strategies.py`. A change

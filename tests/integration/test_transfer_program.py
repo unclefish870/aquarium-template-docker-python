@@ -102,9 +102,7 @@ def test_a_backup_uploaded_in_pieces_restores(web: WebFactory, paths: AppPaths) 
         "result": {"backup": backup.name},  # named after its signed manifest
     }
     assert (paths.config / "inbox" / backup.name).read_bytes() == content
-    assert list((paths.config / "inbox" / "uploads").iterdir()) == [
-        paths.config / "inbox" / "uploads" / f"{info['upload']}.json"
-    ]
+    assert list((paths.config / "inbox" / "uploads").iterdir()) == []
     preview = browser.site.call(RestoreReport, "restore", name=backup.name, dry_run=True)
     assert preview.name == backup.name
 

@@ -19,6 +19,7 @@ from django.views.decorators.http import require_safe
 
 from app.entrypoints.web.base_path import base_of  # aquarium:block installable-app
 from app.entrypoints.web.wsgi import site
+from app.platform.reference import facts  # aquarium:block installable-app
 
 ICON = Path("frontend") / "icon.svg"
 
@@ -60,28 +61,12 @@ def icon_alert(request: HttpRequest) -> HttpResponseBase:
 # A browser installs the Vue app as an app of its own from the manifest: the program's name and
 # description in the interface's language, start and scope /app/, a window of its own, the colors
 # of ui.json, the icons and shortcuts to the views every account may open. scripts/app_icons.py
-# draws the PNG icons from icon.svg.
+# draws the PNG icons from icon.svg. Icons and shortcuts are rows of the reference database.
 APP = "/app/"
 MANIFEST_TYPE = "application/manifest+json"
 APP_ICONS = Path("frontend") / "app-icons"
-# The icons of the manifest: file, size, purpose. A maskable icon keeps its picture in the inner
-# 80%, the platform cuts the rest to its shape; icon.svg is drawn so that one picture serves both.
-MANIFEST_ICONS = (
-    ("icon-192.png", "192x192", "any"),
-    ("icon-512.png", "512x512", "any"),
-    ("maskable-512.png", "512x512", "maskable"),
-)
 # Apple's home screen takes this one from the app's page, not from the manifest.
 TOUCH_ICON = "apple-touch-icon.png"
-# Shortcuts in the installed app's menu: views every account may open, by the key of their title;
-# the manifest is the same for every account, so no view of the administration. Platforms show
-# about four.
-SHORTCUTS = (
-    ("vue.status.title", ""),
-    ("vue.jobs.title", "jobs"),
-    ("vue.schedules.title", "schedules"),
-    ("vue.account.title", "account"),
-)
 
 
 @require_safe
@@ -110,9 +95,11 @@ def app_manifest(request: HttpRequest) -> HttpResponseBase:
                 "type": "image/png",
                 "purpose": purpose,
             }
-            for name, sizes, purpose in MANIFEST_ICONS
+            for name, sizes, purpose in facts.app_icons()
         ],
-        "shortcuts": [{"name": t.text(key), "url": f"{app}{view}"} for key, view in SHORTCUTS],
+        "shortcuts": [
+            {"name": t.text(key), "url": f"{base}{path}"} for key, path in facts.app_shortcuts()
+        ],
     }
     # A format of its own, no answer of the API (UI-18): browsers read it, never the app.
     text = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
@@ -122,7 +109,7 @@ def app_manifest(request: HttpRequest) -> HttpResponseBase:
 @require_safe
 def app_icon(request: HttpRequest, name: str) -> HttpResponseBase:
     """One of the PNG icons, `/app-icons/<name>`."""
-    if name not in {TOUCH_ICON, *(file for file, _, _ in MANIFEST_ICONS)}:
+    if name not in {TOUCH_ICON, *(file for file, _, _ in facts.app_icons())}:
         raise Http404
     path = site(request).app.paths.shipped_config / APP_ICONS / name
     return cached_file(request, path.read_bytes(), "image/png")

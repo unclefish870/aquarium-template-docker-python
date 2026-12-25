@@ -1,6 +1,7 @@
 """Uploads in pieces and downloads through the use cases, on a folder of the config volume."""
 
 import io
+import json
 import os
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -37,8 +38,11 @@ from app.modules.transfer import (
     UploadTooLargeError,
 )
 from app.modules.transfer.adapters.config_uploads import FOLDER, ConfigUploads
+from app.modules.transfer.adapters.django_uploads import DjangoUploadRecords
+from app.platform import once
 from app.platform.config_files import ConfigFiles
 from conftest import logged
+from databases import core_database
 
 MOMENT = datetime(2026, 11, 8, 12, tzinfo=UTC)
 ANN = Caller("ann", admin=True)
@@ -69,7 +73,9 @@ class Uploads:
 
     def __init__(self, folder: Path, taker: Taker, *, most: int = 1000) -> None:
         self.files = ConfigFiles(folder).below(FOLDER)
-        self.store = ConfigUploads(self.files)
+        core_database(folder / "core.sqlite", folder / "locks")
+        self.records = DjangoUploadRecords(lambda: None)
+        self.store = ConfigUploads(self.files, self.records, lambda: self.now)
         self.now = MOMENT
         purposes = Purposes(
             [
@@ -151,7 +157,52 @@ def test_the_last_piece_sent_again_after_its_worker_ended_in_the_purpose_takes_t
     again = uploads.append(ANN, upload.id, 5, io.BytesIO(b"56789"), 5)  # the same request
     assert again.result == {"backup": "got-b.tar.gz"}
     assert taker.taken[0][1] == b"0123456789"
-    assert sorted(p.name for p in uploads.files.root.iterdir()) == [f"{upload.id}.json"]
+    assert list(uploads.files.root.iterdir()) == []
+
+
+def test_a_request_whose_commit_lost_finds_the_upload_as_it_was(
+    uploads: Uploads, taker: Taker
+) -> None:
+    """DAT-11: the purpose's change went with the commit, so the file must be there again."""
+    upload = uploads.start(ANN, "backup", "b.tar.gz", 3)
+    with once.scope(1):  # lost: nothing follows
+        assert uploads.append(ANN, upload.id, 0, io.BytesIO(b"abc"), 3).result is not None
+    assert uploads.show(ANN, upload.id).result is None
+    with once.scope(1) as current:
+        assert uploads.append(ANN, upload.id, 0, io.BytesIO(b"abc"), 3).result is not None
+        once.follow(current)
+    assert uploads.show(ANN, upload.id).result == {"backup": "got-b.tar.gz"}
+    assert len(taker.taken) == 2
+    assert list(uploads.files.root.iterdir()) == []
+
+
+def test_no_other_request_gets_an_upload_before_its_result_is_stored(
+    uploads: Uploads, taker: Taker
+) -> None:
+    """DAT-11: the lock stays until the commit and what follows it, or the file is taken twice."""
+    upload = uploads.start(ANN, "backup", "b.tar.gz", 3)
+    with once.scope(1) as current:
+        uploads.append(ANN, upload.id, 0, io.BytesIO(b"abc"), 3)
+        with pytest.raises(UploadBusyError):
+            uploads.append(ANN, upload.id, 3, io.BytesIO(b""), 0)
+        with pytest.raises(UploadBusyError):
+            uploads.cancel(ANN, upload.id)
+        once.follow(current)
+    assert uploads.append(ANN, upload.id, 3, io.BytesIO(b""), 0).result is not None
+    assert len(taker.taken) == 1
+
+
+def test_a_refused_file_goes_once_the_request_ended(uploads: Uploads, taker: Taker) -> None:
+    taker.refuse = True
+    upload = uploads.start(ANN, "backup", "b.tar.gz", 3)
+    with once.scope(1) as current:
+        with pytest.raises(UploadInvalidError):
+            uploads.append(ANN, upload.id, 0, io.BytesIO(b"abc"), 3)
+        assert uploads.show(ANN, upload.id).offset == 3
+        once.end(current)
+    with pytest.raises(UploadNotFoundError):
+        uploads.show(ANN, upload.id)
+    assert list(uploads.files.root.iterdir()) == []
 
 
 def test_an_empty_upload_is_complete_at_once(uploads: Uploads, taker: Taker) -> None:
@@ -274,9 +325,11 @@ def test_one_request_at_a_time_appends(uploads: Uploads) -> None:
 def test_the_clean_up_removes_resting_uploads_and_old_results(
     uploads: Uploads, events: pytest.LogCaptureFixture
 ) -> None:
+    uploads.now = MOMENT - timedelta(hours=25)
     resting = uploads.start(ANN, "backup", "a.tar.gz", 3)
     done = uploads.start(ANN, "notes", "n.txt", 1)
     uploads.append(ANN, done.id, 0, io.BytesIO(b"x"), 1)
+    uploads.now = MOMENT
     fresh = uploads.start(ANN, "backup", "c.tar.gz", 3)
     old = (MOMENT - timedelta(hours=25)).timestamp()
     for path in uploads.files.root.iterdir():
@@ -292,14 +345,50 @@ def test_the_clean_up_removes_resting_uploads_and_old_results(
     assert uploads.tidy() == 0
 
 
-def test_a_damaged_record_is_no_upload(uploads: Uploads) -> None:
-    upload = uploads.start(ANN, "backup", "b.tar.gz", 3)
-    uploads.files.write(f"{upload.id}.json", b"{")
-    with pytest.raises(UploadNotFoundError):
-        uploads.show(ANN, upload.id)
-    uploads.files.write(f"{upload.id}.json", b'{"purpose": "backup"}')
-    with pytest.raises(UploadNotFoundError):
-        uploads.show(ANN, upload.id)
+def test_what_a_stop_or_a_restore_left_of_an_upload_is_no_upload_and_goes(
+    uploads: Uploads,
+) -> None:
+    """The row and the part are two places: one without the other is cleaned up like a rest."""
+    without_part = uploads.start(ANN, "backup", "a.tar.gz", 3)
+    uploads.files.remove(f"{without_part.id}.part")
+    without_row = uploads.start(ANN, "backup", "b.tar.gz", 3)
+    uploads.records.remove(without_row.id)
+    for upload in (without_part, without_row):
+        with pytest.raises(UploadNotFoundError):
+            uploads.show(ANN, upload.id)
+    old = (MOMENT - timedelta(hours=25)).timestamp()
+    os.utime(uploads.files.path(f"{without_row.id}.part"), (old, old))
+    assert uploads.tidy() == 1  # the row is a new one
+    uploads.now += timedelta(hours=25)
+    assert uploads.tidy() == 1
+    assert uploads.records.changed() == {}
+    assert list(uploads.files.root.iterdir()) == []
+
+
+def test_the_uploads_of_an_older_version_go_on_where_they_stood(
+    uploads: Uploads, taker: Taker
+) -> None:
+    """Up to version 1.4.0 the row was a file beside the part."""
+    old = {
+        "purpose": "backup",
+        "name": "b.tar.gz",
+        "length": 10,
+        "owner": "ann",
+        "created": MOMENT.isoformat(),
+    }
+    running, done, broken, half = (letter * 32 for letter in "abcd")
+    uploads.files.write(f"{running}.json", json.dumps(old).encode())
+    uploads.files.write(f"{running}.part", b"01234")
+    uploads.files.write(f"{done}.json", json.dumps({**old, "result": {"backup": "b"}}).encode())
+    uploads.files.write(f"{broken}.json", b"{")
+    uploads.files.write(f"{half}.json", b'{"purpose": "backup"}')
+    assert uploads.store.take_over() == 2
+    assert [p.name for p in uploads.files.root.iterdir()] == [f"{running}.part"]
+    assert uploads.show(ANN, running).offset == 5
+    assert uploads.append(ANN, running, 5, io.BytesIO(b"56789"), 5).result is not None
+    assert taker.taken[0][1] == b"0123456789"
+    assert uploads.show(ANN, done).result == {"backup": "b"}
+    assert uploads.store.take_over() == 0
 
 
 def test_a_download_names_its_range_and_tag(

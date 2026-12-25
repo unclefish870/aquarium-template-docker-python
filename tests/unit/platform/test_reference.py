@@ -14,6 +14,7 @@ from app.kernel.errors import ConfigError
 from app.kernel.events import Event
 from app.platform import reference
 from app.platform.database import DatabaseError
+from app.platform.reference import facts
 from databases import core_database, set_up
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -80,6 +81,21 @@ def test_the_program_reads_it_through_its_own_alias_and_never_writes(tmp_path: P
     with closing(sqlite3.connect(tmp_path / "core.sqlite")) as connection:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master")}
     assert "media_type" not in tables  # never in the core database
+
+
+def test_the_facts_of_the_program_come_from_their_seeds(tmp_path: Path) -> None:
+    """DAT-15: what the code once held as lists it reads from the reference database."""
+    core_database(tmp_path / "core.sqlite")  # Django with the shipped reference database
+    reference.build(SHIPPED / "seed", SHIPPED / "reference.sqlite")
+    assert facts.media_type("csv") == "text/csv"
+    assert facts.media_type("unknown") is None
+    assert facts.schedule_forms()["@daily"] == "0 0 * * *"
+    assert facts.sign_in_ways()["sftp"] == {"password", "key"}
+    assert facts.color_pairs()[0] == ("color-text", "color-background", 4.5)
+    # aquarium:begin block installable-app
+    assert facts.app_icons()[-1] == ("maskable-512.png", "512x512", "maskable")
+    assert facts.app_shortcuts()[0] == ("vue.status.title", "/app/")
+    # aquarium:end block installable-app
 
 
 def test_empty_fields_are_null_and_every_row_is_loaded(tmp_path: Path) -> None:

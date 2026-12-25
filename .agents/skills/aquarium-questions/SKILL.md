@@ -28,7 +28,8 @@ answer types are PLN-05 in `aquarium-planning`.
 3. **Never twice.** `records/decisions.md` and the mandatory items table in `records/plan.md` hold what is decided; a
    decided question stays decided.
 4. **Name the kind** with the test of PRI-09: expert question, preference or fact. Split a mixed question into its
-   parts. Items of the answer type "explicit only" are never inferred from material, however obvious (PLN-05).
+   parts. What a rule decides is no question at all: where the program keeps its own data, for example, is always its
+   internal databases, neither asked nor announced (DAT-15). Items of the answer type "explicit only" are never inferred from material, however obvious (PLN-05).
 5. **Is it due?** A question is due when everything it depends on is settled (§2). Otherwise it waits.
 
 ## 2. The decision tree
@@ -146,6 +147,7 @@ PLN-09 (requirements summary), PLN-12 (brainstorming) in `aquarium-planning`; AU
 | a plausible guess for a fact, a name or an ID | ask, with help to find it; meanwhile an expert question |
 | a fixed questionnaire at the start | only what is missing, when it is due |
 | questioning a fixed rule or offering another tool for a package purpose | fixed rules are not up for questions (PLN-08, PLN-12, STK-05) |
+| "Table, JSON file or a list in the code?" for something the program keeps | no question: the internal databases (DAT-15); an exception is never offered |
 | taking "sounds good" as approval of the whole plan | each open item counts only when it is answered |
 | a decision kept in the conversation | written to `records/decisions.md` at once |
 

@@ -10,8 +10,11 @@ from hypothesis import strategies as st
 
 from app.kernel.errors import InvocationError
 from app.platform.cron import LocalCron, local_zone, next_after, normalize
+from app.platform.files import read_csv
 
 BERLIN = ZoneInfo("Europe/Berlin")
+SEED = Path(__file__).resolve().parents[3] / "reference" / "seed" / "schedule_form.csv"
+FORMS = {str(name): str(cron) for name, cron in list(read_csv(SEED))[1:]}
 
 
 def _local(cron: str, start: datetime, count: int = 3) -> list[str]:
@@ -39,7 +42,7 @@ def _local(cron: str, start: datetime, count: int = 3) -> list[str]:
     ],
 )
 def test_short_forms_and_cron_strings_become_one_cron_string(given: str, cron: str) -> None:
-    assert normalize(given) == cron
+    assert normalize(given, FORMS) == cron
 
 
 @pytest.mark.parametrize(
@@ -57,14 +60,14 @@ def test_short_forms_and_cron_strings_become_one_cron_string(given: str, cron: s
 )
 def test_anything_else_is_refused_with_exit_code_2(given: str, key: str) -> None:
     with pytest.raises(InvocationError) as raised:
-        normalize(given)
+        normalize(given, FORMS)
     assert raised.value.message_key == key
     assert raised.value.exit_code == 2
 
 
 def test_an_uneven_interval_names_the_cron_string_that_fits() -> None:
     with pytest.raises(InvocationError) as raised:
-        normalize("every 7m")
+        normalize("every 7m", FORMS)
     assert raised.value.params["cron"] == "*/7 * * * *"
 
 
@@ -107,7 +110,10 @@ def test_the_next_time_comes_back_in_utc() -> None:
     found = next_after("0 3 * * *", datetime(2026, 7, 1, tzinfo=UTC), BERLIN)
     assert found == datetime(2026, 7, 1, 1, 0, tzinfo=UTC)
     assert found.tzinfo is UTC
-    assert LocalCron(BERLIN).next_after("0 3 * * *", datetime(2026, 7, 1, tzinfo=UTC)) == found
+    assert (
+        LocalCron(BERLIN, lambda: FORMS).next_after("0 3 * * *", datetime(2026, 7, 1, tzinfo=UTC))
+        == found
+    )
 
 
 def test_the_zone_comes_from_tz_then_from_the_system(tmp_path: Path) -> None:

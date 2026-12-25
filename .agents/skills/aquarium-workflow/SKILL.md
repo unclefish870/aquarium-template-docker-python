@@ -119,7 +119,8 @@ different safety it takes the safer one (AUT-03). A license question (W3) stays 
 1. **The functional check** (GIT-05): the gates of a milestone end green (`scripts/gates verify`, and `scripts/gates
    mutation` when the test package has it, QUA-14); every criterion of the milestone proven by a test; the image builds,
    starts and answers `health` (`verify` checks it when the change reaches the image); the reviews and the user
-   acceptance of the working agreement (REV-01); what could not run is named.
+   acceptance of the working agreement (REV-01); what could not run is named. Each exception to database first is
+   checked: does its reason still hold, and is anything still `pending` in `config/build/facts_in_code.toml` (DAT-15)?
 2. **The milestone report** in `records/reports/M<n>-report.md` from the template `milestone-report.md` (REV-04).
 3. **The version step** as the last commit: `chore(version): set version X.Y.Z` (GIT-07, `aquarium-release` §3).
 4. **Without GitHub:** the annotated tag on `main`. **With GitHub:** push, pull request, CI green, "Create a merge

@@ -146,6 +146,9 @@ the project's own ones when the user chose it.
   gateway (ARC-14); a module's settings live in its own section with its own dataclass, never in the kernel's `Settings`
   (FMT-07); every Debian package the image adds to the base image belongs to the group `runtime` or its dependencies
   (CTR-05),
+- **facts in the code:** every collection with content at module level in `src/app` and every function that reads a JSON,
+  YAML, CSV or TOML file has its entry in `config/build/facts_in_code.toml`, with its kind, its reason and, for an
+  exception or the user's own instruction, its ADR; no entry is left over (DAT-15),
 - **entry points:** no route besides the template's and the catalog's, from the modules only what a use case returns,
   use cases only through `perform`, no parsing or calculating libraries (ARC-13),
 - **environment:** the Compose files, `.env.example` and `config/build/environment.toml` agree, and no value of `.env`
@@ -260,8 +263,9 @@ or dependencies) or it goes, never for a new package of the project or the proje
 lists (dependencies, dependency groups, the contract "modules are independent", vulture, typos and its excluded files,
 deptry's DEP002 to DEP004, the mypy overrides of its own modules and of other packages) and its own version and
 description; `config/build/blocks.toml` beyond the files of `[project]`; `config/settings/settings.xml`,
-`config/build/data_map.toml` and `config/backend/app_config.yaml` beyond the groups, places and sections of the
-project's own modules (never one named like a section of Aquarium Core) and its external paths. A file counts as
+`config/build/data_map.toml`, `config/build/facts_in_code.toml` and `config/backend/app_config.yaml` beyond the groups,
+places, entries and sections of the project's own modules (never one named like a section of Aquarium Core) and its
+external paths. A file counts as
 Aquarium Core's when `blocks.toml` gives it to Aquarium Core before or after the change. The project wires its modules
 in its own files, never in Aquarium Core's: `src/app/wiring.py` (commands, tasks, uploads, cleanups, settings, Django
 apps, through `ProjectParts`), `src/app/entrypoints/cli/render_project.py` (the terminal output),

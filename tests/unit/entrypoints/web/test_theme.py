@@ -7,16 +7,23 @@ from pathlib import Path
 import pytest
 
 from app.entrypoints.web.theme import (
-    PALETTE,
     Theme,
     contrast,
     contrasts,
     load_theme,
 )
 from app.kernel.errors import ConfigError
+from app.platform.files import read_csv
 
 ROOT = Path(__file__).resolve().parents[4]
 UI_JSON = ROOT / "config" / "frontend" / "ui.json"
+# The checked pairs as the reference database holds them, and the colors of avatars and charts.
+COLOR_PAIRS = ROOT / "reference" / "seed" / "color_pair.csv"
+PAIRS = tuple(
+    (str(front), str(back), float(str(minimum)))
+    for _, front, back, minimum in list(read_csv(COLOR_PAIRS))[1:]
+)
+PALETTE = tuple(f"color-palette-{number}" for number in range(1, 9))
 STYLES = ROOT / "frontend" / "src" / "styles"
 # Maps the tokens to Tabler's Sass settings.
 MAPPING = "_config.scss"
@@ -55,13 +62,13 @@ def test_the_shipped_theme_names_the_palette_in_both_schemes() -> None:
     theme = load_theme(UI_JSON)
     assert [name for name in _colors(theme) if name.startswith("color-palette-")] == list(PALETTE)
     assert set(PALETTE) <= set(theme.dark)
-    checked = {(pair.foreground, pair.background) for pair in contrasts(theme)}
+    checked = {(pair.foreground, pair.background) for pair in contrasts(theme, PAIRS)}
     assert {("color-accent-text", name) for name in PALETTE} <= checked
 
 
 def test_every_checked_pair_of_the_shipped_theme_has_enough_contrast() -> None:
     """UI-14: sufficient contrast, in the light and the dark scheme."""
-    pairs = contrasts(load_theme(UI_JSON))
+    pairs = contrasts(load_theme(UI_JSON), PAIRS)
     assert {pair.scheme for pair in pairs} == {"light", "dark"}
     assert [pair for pair in pairs if not pair.sufficient] == []
 
@@ -94,7 +101,8 @@ def test_the_custom_styles_have_no_values_of_their_own_and_use_only_tokens_of_ui
 def test_the_shipped_theme_checks_the_sidebar_the_bar_and_the_headings_in_both_schemes() -> None:
     """UI-11: the frame's own colors are checked like the page's, not the icons' without a token."""
     pairs = {
-        (pair.foreground, pair.background, pair.scheme) for pair in contrasts(load_theme(UI_JSON))
+        (pair.foreground, pair.background, pair.scheme)
+        for pair in contrasts(load_theme(UI_JSON), PAIRS)
     }
     for scheme in ("light", "dark"):
         for front, back in [
@@ -152,13 +160,13 @@ def test_the_shipped_theme_ships_every_optional_token_but_the_icons_color() -> N
 def test_a_pale_color_of_the_frame_or_the_icons_is_reported(
     tokens: dict[str, str], front: str, back: str
 ) -> None:
-    (pair,) = contrasts(Theme(tokens, {}))
+    (pair,) = contrasts(Theme(tokens, {}), PAIRS)
     assert (pair.foreground, pair.background) == (front, back)
     assert not pair.sufficient
 
 
 def test_without_dark_colors_no_pair_is_checked_for_a_missing_token() -> None:
-    assert contrasts(Theme({"color-text": "#000000"}, {})) == []
+    assert contrasts(Theme({"color-text": "#000000"}, {}), PAIRS) == []
 
 
 @pytest.mark.parametrize(
@@ -172,7 +180,7 @@ def test_the_contrast_ratio_is_wcags(first: str, second: str, ratio: float) -> N
 
 def test_a_pair_below_its_minimum_is_not_sufficient() -> None:
     theme = Theme({"color-text": "#999999", "color-background": "#ffffff"}, {})
-    (pair,) = contrasts(theme)
+    (pair,) = contrasts(theme, PAIRS)
     assert (pair.foreground, pair.background, pair.scheme, pair.minimum) == (
         "color-text",
         "color-background",
@@ -234,9 +242,11 @@ def test_a_light_shade_counts_the_weaker_of_background_and_surface() -> None:
         {"color-ok": "#00791b", "color-background": "#fafafa", "color-surface": "#ffffff"}, {}
     )
     shaded = {
-        pair.background: pair.ratio for pair in contrasts(theme) if pair.foreground == "color-ok"
+        pair.background: pair.ratio
+        for pair in contrasts(theme, PAIRS)
+        if pair.foreground == "color-ok"
     }
     assert shaded["color-ok-lt"] < shaded["color-background"] < shaded["color-surface"]
     assert shaded["color-ok-lt"] == contrast("#00791b", "#e1ede4")  # 10% on #fafafa
-    (badge,) = (pair for pair in contrasts(theme) if pair.background == "color-ok-lt")
+    (badge,) = (pair for pair in contrasts(theme, PAIRS) if pair.background == "color-ok-lt")
     assert (badge.front, badge.back) == ("#00791b", "#e1ede4")  # the colors of the weaker blend

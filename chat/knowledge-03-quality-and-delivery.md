@@ -399,6 +399,9 @@ the project's own ones when the user chose it.
   gateway (ARC-14); a module's settings live in its own section with its own dataclass, never in the kernel's `Settings`
   (FMT-07); every Debian package the image adds to the base image belongs to the group `runtime` or its dependencies
   (CTR-05),
+- **facts in the code:** every collection with content at module level in `src/app` and every function that reads a JSON,
+  YAML, CSV or TOML file has its entry in `config/build/facts_in_code.toml`, with its kind, its reason and, for an
+  exception or the user's own instruction, its ADR; no entry is left over (DAT-15),
 - **entry points:** no route besides the template's and the catalog's, from the modules only what a use case returns,
   use cases only through `perform`, no parsing or calculating libraries (ARC-13),
 - **environment:** the Compose files, `.env.example` and `config/build/environment.toml` agree, and no value of `.env`
@@ -513,8 +516,9 @@ or dependencies) or it goes, never for a new package of the project or the proje
 lists (dependencies, dependency groups, the contract "modules are independent", vulture, typos and its excluded files,
 deptry's DEP002 to DEP004, the mypy overrides of its own modules and of other packages) and its own version and
 description; `config/build/blocks.toml` beyond the files of `[project]`; `config/settings/settings.xml`,
-`config/build/data_map.toml` and `config/backend/app_config.yaml` beyond the groups, places and sections of the
-project's own modules (never one named like a section of Aquarium Core) and its external paths. A file counts as
+`config/build/data_map.toml`, `config/build/facts_in_code.toml` and `config/backend/app_config.yaml` beyond the groups,
+places, entries and sections of the project's own modules (never one named like a section of Aquarium Core) and its
+external paths. A file counts as
 Aquarium Core's when `blocks.toml` gives it to Aquarium Core before or after the change. The project wires its modules
 in its own files, never in Aquarium Core's: `src/app/wiring.py` (commands, tasks, uploads, cleanups, settings, Django
 apps, through `ProjectParts`), `src/app/entrypoints/cli/render_project.py` (the terminal output),
@@ -1165,6 +1169,9 @@ over the repository, and a check that the rule finds a breach in a small made-up
 (`test_the_mirror_check_finds_a_folder_without_its_source`), so that a check that finds nothing is not mistaken for a
 clean repository.
 
+`test_facts_in_code.py` reads the code the module adds: when it names a new collection or a file the module reads, the
+facts move into the database; only for logic does `config/build/facts_in_code.toml` get an entry (DAT-15).
+
 ## 9. A regression test
 
 A bug gets its test before its fix: at the lowest level that shows the symptom, named for the behavior that must
@@ -1318,7 +1325,9 @@ The hierarchy and who translates what: `aquarium-architecture` guide-design §5.
 - **Facts are data, not constants** (PRI-14, DAT-15): a list, mapping, set or table of facts (codes, units, media
   types, categories, texts, translation tables of an adapter, the allowed transitions of a state machine) is rows in
   the database, never a `dict`, `list`, `tuple`, `set` or `Enum` in a `.py` file, however small. A constant holds logic
-  only: a limit the domain checks, a protocol value, a technical constant.
+  only: a limit the domain checks, a protocol value, a technical constant. `tests/structure/test_facts_in_code.py`
+  finds every collection at module level; one that is logic has its entry in `config/build/facts_in_code.toml`, whose
+  reason names the code that depends on it. Hiding a list in a class, a function or a string is the same breach.
 - **No bare numbers and meaningful strings in logic** (ruff `PLR2004` for comparisons): a named constant in the module
   that owns the fact, `_PRIVATE` when only that module uses it, a `StrEnum` for a set of states. Fixed small numbers
   whose meaning is plain in place (`len(parts) != 3` for `/calls/<id>/<step>`) carry their reason in the `noqa`.
@@ -1437,7 +1446,8 @@ ARC-09 (in `aquarium-architecture`); PRI-11, PRI-13 (in `aquarium-main`); PLN-13
 - A diff that does more than the task without saying so; a public name changed without listing its callers.
 - A second implementation of something the program has; custom code for a general task without a proven limit of
   STK-08.
-- A list, mapping or table of facts in a `.py` file, however small (DAT-15).
+- A list, mapping or table of facts in a `.py` file, however small, or an entry in `facts_in_code.toml` whose reason is
+  not true (DAT-15).
 - `except: pass`, a swallowed or downgraded error, a default returned on failure.
 - A bare `# type: ignore` or `# noqa`, a new `Any` without its reason, `assert` in program code.
 - Commented-out code, debug output, narrating comments, emojis, banner comments.
@@ -2069,6 +2079,7 @@ one without its cause (`raise … from error`).
 | The value is … | It lives |
 | --- | --- |
 | a list, mapping or table of facts (codes, units, media types, categories, a translation table, allowed transitions), however small | rows in the database, read through the module's store (PRI-14, DAT-15); never a constant |
+| a collection that is logic (the states a use case branches on, a dispatch from a kind to a function) | a constant at the top of its module, with its entry in `config/build/facts_in_code.toml` (DAT-15) |
 | a limit or format of a domain value (`NAME_MOST = 64`) | a public constant in that domain module |
 | used only inside one module (`_PIECE = 1 << 20`) | a private constant at the top of that module |
 | one of a fixed set of states or kinds | a `StrEnum` in the domain |
@@ -2581,7 +2592,7 @@ The type checker refuses any other path, and `test_data_worlds.py` refuses a wra
 Every wrapper also describes its tool: its name, its path and what the tool says of itself (its version, what this
 build can do, and whether the wrapper can work with it). `bootstrap.py` adds every wrapper wired (a module's in `parts.wrappers` of `wiring.py`) to the tool
 directory, which each start of the program records with the system profile in the program's documents (`/config/documents/system.tinydb`, DAT-07);
-asking the tool and hashing its file are kept in the file cache, so that a start measures only tools that changed
+asking the tool and hashing its file are kept results, so that a start measures only tools that changed
 (DAT-18). `status` and the pages Status and About show the directory. A task never knows its tool: the wiring
 names the tools of a task to the jobs module, and a job of that task is queued and started only while the directory
 says each of them is there and fits.
@@ -5641,7 +5652,8 @@ for instance, loses its newest rather than filling the memory. The processes tha
 the Stewards, the Watcher) append their events as JSON lines to a spool of their own on the tmpfs `/run/aquarium`, and
 the worker process of `serve` stores them every second. A spool holds at most 2 MiB: a full one keeps what it holds,
 which shows how it began, drops the newer entries, and once it has room again says how many with one entry
-`event_spool_dropped` (DAT-17).
+`event_spool_dropped` (DAT-17). The events a webhook may get (UI-20) take the same way, at any level, into the table
+`webhook_event`: no log call waits for the database, and none fails because of it.
 
 **Why.** With several processes (UI-02) an in-memory buffer would show each worker's own events only, and a restart
 would empty it; the table is shared by every process and survives restarts. A process that never opens a database
@@ -7043,7 +7055,7 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Encrypted backups | AES-256-GCM from `cryptography` in `app.platform.encryption`, the key derived with scrypt from the password of the Docker secret `backup_password` (BAK-07) | only when the plan asks for encrypted backups; never a second cipher | building block `backup-encryption` |
 | Secrets in the database | `Sealer` in `app.platform.sealed` (AES-256-GCM from `cryptography`, key per purpose from the program's secret key, owner-bound, SEC-05) | every secret a module keeps in the database; never a second AES-GCM or Fernet wrapper | base |
 | Access data of users | `SecretVault` of the module `vault`, the page "My access data" (SEC-05) | what one user signs in with at another service; what every user shares is a connection (UI-20) | building block `user-secrets` |
-| Caches | Aquarium Halo through Django's cache framework: Halo 1, the blade cache, with cachetools in each process; Halo 2, the rack cache, with diskcache on a tmpfs for the container; JSON files in `/config/cache` (DAT-18) | one cache per kind of data, copies only, never pickled; kept current by versions; sized by the memory regulator | base |
+| Caches | Aquarium Halo through Django's cache framework: Halo 1, the blade cache, with cachetools in each process; Halo 2, the rack cache, with diskcache on a tmpfs for the container; the kept results among the documents (DAT-18) | one cache per kind of data, copies only, never pickled; kept current by versions; sized by the memory regulator | base |
 | Document-like program information | TinyDB with tinydb-smartcache, sortedcontainers for indexes and Python's `json` (`files.encode_json`); every change a changeset of whole documents (`app.platform.document_record`), written by the Scribe (DAT-07) | read in every process, written by one; every change sets or deletes a whole document | base |
 | Reference data | reference database from CSV seeds (DAT-09) | – | base |
 | Configuration | files in JSON, YAML and XML, TOML for the build (FMT) | values may be loaded into the database at start | base |
@@ -8788,7 +8800,7 @@ Current state and project rules. The binding rules are DOC-02, DOC-11, DOC-12, D
 
 Every decision goes into `records/decisions.md` at once. An ADR in `docs/adr/` comes on top, when:
 
-- **a rule says so:** a deviation from a rule (PRI-06), a tool beyond the package (STK-06), a deviation under the
+- **a rule says so:** a deviation from a rule (PRI-06), both ways out of database first (DAT-15, the pattern in §2), a tool beyond the package (STK-06), a deviation under the
   deviation authority (AUT-07), a playground result (PLN-20), no reverse proxy or HTTPS beyond this machine (SEC-07),
   threads or processes and asyncio (DAT-11), the safeguard of a tool that changes data (DAT-12), a file from a source
   that is not dependable (REL-03), a copyleft license kept in a conversion (CNV-08);
@@ -8856,6 +8868,20 @@ Exports and the interface convert to decimals for display; the API documents amo
 - **Short:** a decision that needs three pages is two decisions, or the context belongs in `docs/architecture.md`.
 - **The extra sections only where they apply:** "Addition beyond the package" for STK-06, "Deviation record" for
   AUT-07; remove the other template comments.
+
+**An exception to database first** (DAT-15) names the rule under "Related" and holds, by its way:
+
+| Section | A technical exception | The user's own instruction |
+| --- | --- | --- |
+| Status line | `Decided by: agent`, "confirmed by the independent review of <date>" | `Decided by: user` |
+| Context | what the information is, and which of the reasons of DAT-15 applies | the user's words, quoted, and that nobody had asked for them |
+| Rule | the one thing that lies outside the databases, its place, and how small it is kept | the same; "nothing after it" |
+| Why | it cannot work: what is not open yet, or whose format it is. Out of proportion: the four proofs, with the requirement, both measurements and how to repeat them | what the user wants from it, and what the agent said is lost |
+| Rejected alternatives | every internal store tried: a table, a document, the reference database, Halo | the solution in the database |
+| Consequences | what would end the exception; checked at every update and milestone end | the same |
+
+Beside it go a row under "Deviations from the standard" in `AGENTS.md` and the entry of kind `exception` or `user` in
+`config/build/facts_in_code.toml` with the path of the ADR.
 
 **When it changes:** an accepted ADR's decision is never edited. A new ADR states the new rule and says which one it
 supersedes; the old one keeps its text and gets `Status: superseded by ADR 0012`. Typos and broken links may be fixed
@@ -10629,7 +10655,8 @@ in the working language and in plain words:
   rule. Where it does not, the agent names the places and proposes a step; nothing is changed without the user. A
   MAJOR version's migration notes become their own milestone (§5).
 - **Deviations:** every entry under "Deviations from the standard" in `AGENTS.md` (PRI-06) is checked against the new
-  version: a deviation the new version makes unnecessary is proposed for removal; one whose rule changed is named.
+  version: a deviation the new version makes unnecessary is proposed for removal; one whose rule changed is named. An
+  exception to database first stays valid and is checked against DAT-15 at the next milestone.
 
 Five to ten short lines in total; the full changelog stays one command away. The agent does not repeat it in later
 sessions.
@@ -10646,6 +10673,9 @@ entry, each with the files, the change and how to check it.
 - **Security fixes** are marked in the entry and come before anything else, also before the current step's work.
 - A file of Aquarium Core that the project changed itself: the agent shows both sides and asks; it never overwrites the
   project's change.
+- A step that brings the test of the facts in the code (DAT-15) enters what it finds in the project's own modules as
+  `pending` (`scripts/dev python scripts/facts_in_code.py pending`), so that nothing turns red at once; the agent then
+  proposes a milestone that moves these facts into the database.
 - Several versions at once: the steps of every version in order, oldest first.
 
 A MAJOR Aquarium version needs code changes that break the project, for example a new major version of a tool of the

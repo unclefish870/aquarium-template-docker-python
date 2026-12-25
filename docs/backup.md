@@ -35,7 +35,7 @@ a primary key keeps no order of its rows.
 | --- | --- |
 | `backup` | creates an archive in `/data/backups` and removes older ones according to `backup.keep` |
 | `dir backup` | lists the archives, newest first, each with its last check |
-| `verify <name>` | checks the signature and every file of an archive against its checksums and names the key that signed it; exit code `5` if anything does not match; the result is kept in `/config/cache` until the archive changes, so that `dir backup`, the backups page and the status page show it without reading the archive again; a restore always checks every file itself |
+| `verify <name>` | checks the signature and every file of an archive against its checksums and names the key that signed it; exit code `5` if anything does not match; the result is kept until the archive changes, so that `dir backup`, the backups page and the status page show it without reading the archive again; a restore always checks every file itself |
 | `restore <name>` | shows what the archive brings back, asks, backs up the current state, then replaces the data; with `backup.signature: strict`, `--signed-by <fingerprint>` confirms the key of a backup another key signed |
 | `restore <name> --internal-only` | restores only `/config` and leaves the external database as it is (External data) | <!-- aquarium:block external-db --> |
 

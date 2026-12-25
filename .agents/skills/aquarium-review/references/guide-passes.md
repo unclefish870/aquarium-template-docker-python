@@ -209,7 +209,20 @@ imports themselves are checked by import-linter; a planned `ignore_imports` line
 Facts that belong in a table, a document or a setting, kept in code: lists and mappings at module level, files read by
 hand, caches made of dictionaries, state transitions decided by `if` chains over states, paths into `/data` or
 `/config` written into a module. The searches and the questions are in `aquarium-data` guide-placement.md §8; a
-finding is fixed by moving the data, never by an exception.
+finding is fixed by moving the data, never by a new exception.
+
+Then the register `config/build/facts_in_code.toml` (DAT-15), every entry the range adds or whose code it changes:
+
+- `logic`: is the sentence true? The named code depends on it, and a person who knows the subject but not the code
+  could not want another value. Otherwise it is a fact, and the finding is to move it.
+- `exception`: the review **agrees or refuses**, in one sentence with its reason. It agrees only when one of the two
+  reasons of DAT-15 is shown in the ADR: that it cannot work, or all four proofs, with the measurement repeated or its
+  numbers checked. A refused exception is a finding that blocks.
+- `user`: the user's own words stand in the ADR, cover this one thing in a module of the project, and nothing that
+  always stays in the databases. An instruction the agent asked for or suggested does not count.
+- `pending`: only what an update found; none for code of the range.
+
+The test does not see facts in a class, an `Enum`, a function or a long string: look for them by hand.
 
 ### Pass 16. Tests that would catch it
 

@@ -27,7 +27,6 @@ The format of a file tells who owns it and whether an update replaces it.
 | `/config/program.version`, `/config/data.id` | the version that last ran on the data, and which `/data` the data belongs to ([operations.md](operations.md)) | the program | written by the program | |
 | `/config/web/secret_key` | the generated key of the session cookies and CSRF tokens | the program, at the first start of `serve` | never touched; in backups only with `web.backup_key`, otherwise a restore keeps the current key | |
 | `/config/inbox/uploads` | uploads in pieces (module `transfer`), until their purpose takes the file | the program | removed when the upload is complete or canceled, or after `transfer.unfinished_hours` without a piece; never in a backup | |
-| `/config/cache` | the file cache: results that are expensive to compute, such as the last check of each backup | the program | removed oldest first beyond `cache.files_max_mb`; never in a backup | |
 
 Every other file the program keeps on `/config` is listed in [data.md](data.md), with how long it is kept.
 
@@ -173,7 +172,7 @@ The developer sets these in `app_config.yaml`; an update replaces them.
 | `jobs.output_keep_days` | whole number, at least 1 | `14` | days an ended job keeps the output of its process; then the job page says it is gone; it goes no later than the job | |
 | `config.reserve_mb` | whole number, at least 1 | `100` | the megabytes a large write leaves free on `/config`, so that the databases never run out of space; a write that would eat into them stops with a message | |
 | `data.reserve_mb` | whole number, at least 1 | `100` | the megabytes a large write leaves free on `/data` and on each external folder the program writes to; a write that would eat into them stops with a message | |
-| `cache.files_max_mb` | whole number, at least 1 | `256` | the most megabytes the file cache in `/config/cache` holds; the clean-up removes the oldest entries first | |
+| `cache.files_max_mb` | whole number, at least 1 | `256` | the most megabytes the kept results take, such as the last check of each backup (`/config/documents/results.tinydb`); the clean-up removes the oldest first | |
 | `transfer.chunk_mb` | whole number, 1 to 8 | `8` | the largest piece of an upload in megabytes (MiB), at most the 8 MiB the Steward takes; the web server accepts a body this large only for the pieces of an upload, every other request stays below `web.max_request_bytes` | |
 | `transfer.unfinished_hours` | whole number, at least 1 | `24` | hours an upload may get no piece before the clean-up removes it with its bytes | |
 | `protection.originals` | absolute path | `/data/originals` | copies of files before a job changes them, for `undo job` | |

@@ -12,6 +12,7 @@ import json
 import re
 import tempfile
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -195,10 +196,11 @@ def test_a_webhook_is_created_tested_shown_and_deleted(cli: Cli) -> None:
     assert "There are no webhooks." in cli("dir", "webhook").stdout
 
 
-def test_an_offered_event_is_spooled_for_the_worker(cli: Cli, paths: AppPaths) -> None:
+def test_an_offered_event_waits_for_the_worker(cli: Cli, paths: AppPaths) -> None:
+    assert cli("status").code == ExitCode.SUCCESS
     assert cli("backup").code == ExitCode.SUCCESS
-    spooled = list((paths.config / "program" / "connections" / "spool").glob("*.json"))
-    events = [json.loads(path.read_text(encoding="utf-8"))["event"] for path in spooled]
+    with closing(live(paths.core_db)) as core:
+        events = [row[0] for row in core.execute("SELECT event FROM webhook_event ORDER BY id")]
     assert "backup_created" in events
 
 

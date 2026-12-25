@@ -1,0 +1,5 @@
+﻿position,title,path
+1,vue.status.title,/app/
+2,vue.jobs.title,/app/jobs
+3,vue.schedules.title,/app/schedules
+4,vue.account.title,/app/account

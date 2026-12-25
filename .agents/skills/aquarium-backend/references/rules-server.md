@@ -420,9 +420,9 @@ and the one way does the rest (ARC-08):
   `<need>_1`, `<need>_2`, … The program's health never depends on another service.
 - **Webhooks** send chosen events to other services: an administrator names an address and its events, from
   `connections.webhook_events` only; every delivery is signed after Standard Webhooks (`webhook-id`,
-  `webhook-timestamp`, `webhook-signature`), its secret shown once. Every process spools the events, the worker posts
-  them every five seconds and tries a failed one again after 5 seconds, 5 and 30 minutes, 2, 5 and 10 hours, then
-  logs `webhook_failed`; ended deliveries stay `connections.deliveries_keep_days` (DAT-17).
+  `webhook-timestamp`, `webhook-signature`), its secret shown once. Every process stores the
+  events with those of the event table (`webhook_event`, LOG-09), the worker posts them every five seconds and tries a
+  failed one again after 5 seconds, 5 and 30 minutes, 2, 5 and 10 hours, then logs `webhook_failed`; ended deliveries stay `connections.deliveries_keep_days` (DAT-17).
 - **Only administrators, never from outside.** The commands of connections and webhooks are for administrators and
   are never reachable through an access from outside or MCP (UI-18): whoever sets an address decides where the
   program's calls go. A webhook opens no door; a service that controls the program uses the external API.

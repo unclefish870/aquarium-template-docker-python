@@ -10,7 +10,7 @@ moment: its adapter asks for more `attempts`, and the runner tries it again with
 Every wrapper also describes its tool for the tool directory (DAT-07): its name, its path, and what
 the tool says about itself (`ToolFacts`). `measure` turns that into the entry of the directory at
 the start of the program, and keeps the expensive part, asking the tool and hashing its file, in
-the file cache under a key of the file as it is (DAT-18): a start measures only tools that
+the kept results under a key of the file as it is (DAT-18): a start measures only tools that
 changed.
 """
 
@@ -205,7 +205,7 @@ class ToolWrapper(Protocol):
 
 
 class FactsCache(Protocol):
-    """Where measured facts are kept between starts: the file cache (platform/file_cache.py)."""
+    """Where measured facts are kept between starts: the kept results (platform/results.py)."""
 
     def get(self, key: str) -> object | None:
         """The value under `key`, `None` without one."""
@@ -247,7 +247,7 @@ def measure(wrapper: ToolWrapper, cache: FactsCache | None = None) -> MeasuredTo
 
     Args:
         wrapper: The wrapper of the tool.
-        cache: The file cache; `None` measures every time.
+        cache: The kept results; `None` measures every time.
 
     Returns:
         The entry for the tool directory.

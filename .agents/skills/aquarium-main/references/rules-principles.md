@@ -108,7 +108,8 @@ the deviation as a fourth option, with its consequences named openly. The user d
 recorded as an ADR and in `AGENTS.md` (PRI-06).
 
 The trigger is always a defect or a user wish, never an idea of the assistant. The package is never offered as a
-deviation (STK-05).
+deviation (STK-05), nor is an exception to database first: DAT-15 names the only two, and only the user's own unprompted
+instruction starts the second.
 
 **Why.** The user owns the program; the rule set must not stand between a user and a deliberate choice. But the user
 can only choose responsibly when the consequences are visible, and the assistant must not plant the idea.
@@ -128,7 +129,9 @@ loosen fixed rules, but only on their own explicit wish:
 - recorded as an ADR with the rule ID, the reason and the consequences,
 - listed in `AGENTS.md`, section "Deviations from the standard", with rule ID, ADR link and who decided.
 
-The rules of the package (`aquarium-stack`) cannot be loosened this way (STK-05). The rule files themselves stay unchanged
+The rules of the package (`aquarium-stack`) cannot be loosened this way (STK-05). For the program's own information
+DAT-15 sets the limit: the user's instruction covers one named thing in a module of their own, never what always stays
+in the databases, and the agent never offers it. The rule files themselves stay unchanged
 (a checksum test enforces it), so that standards updates keep working. Rule
 improvements that would help everyone go to the feedback channel (REV-05).
 
@@ -384,8 +387,9 @@ duplicates in sync by discipline": discipline fails across sessions and agents; 
 
 ## PRI-14 Data is not code
 
-**Rule.** The code holds the logic; every fact the logic works with lives in the program's databases (DAT-15). The
-criterion is the meaning (data or mechanics), never the syntax or the size: a small table is data as much as a large
+**Rule.** This is the core principle of every program: the code holds the logic; every fact the logic works with lives
+in the program's databases (DAT-15). The agent applies it without asking and without announcing it. The only ways out
+are the two of DAT-15, each recorded. The criterion is the meaning (data or mechanics), never the syntax or the size: a small table is data as much as a large
 one.
 
 | Category | Example | Where |
@@ -397,6 +401,9 @@ one.
 | Values users change | thresholds, time limits, choices | a setting (FMT-07), held in the database |
 | Values only developers set | technical defaults of a module | `app_config.yaml` (FMT-05) |
 | Logic | a limit the domain checks, the states the code branches on, a protocol value, an argument list, a return pair | code: a constant, a `StrEnum`, a tuple |
+
+`config/build/facts_in_code.toml` names every collection and every reading place that stays in the code, with its
+reason, and a structural test keeps it complete (DAT-15).
 
 Rules of thumb: if a person who knows the subject but not the code could change it without changing a line of logic,
 it is data and goes into the database. If someone would want to add a row, it is a table. If a change would force a

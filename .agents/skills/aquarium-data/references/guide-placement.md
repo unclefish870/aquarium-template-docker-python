@@ -64,7 +64,7 @@ The test is what the data **is for**: content the program works on, or instructi
 | an export of a list | neither kept | `/config/outbox/downloads/`, five minutes | handed over, then gone (DAT-06) |
 | a backup | outside, fixed | `/data/backups/` | only the backup function writes there (BAK-05) |
 | the tool directory and the system profile | inside | document in `documents/system.tinydb` | the program's record of its environment |
-| the measured version and checksum of a tool | inside, a copy | the file cache `/config/cache` | expensive to measure, cheap to make again (DAT-18) |
+| the measured version and checksum of a tool | inside, a copy | a kept result in `documents/results.tinydb` | expensive to measure, cheap to make again (DAT-18) |
 | units, currencies, tax rates, country codes, media types the program ships | inside, read only | the reference database from seeds | shipped lookup data (DAT-09) |
 | the texts of the interface | inside | Git is the source, the start mirrors them into `core.sqlite` | the code reads them from the database |
 | a password of another service, a key | neither | a Docker secret (SEC-05); generated keys under `/config/keys/` | never in a table, a document or a setting |
@@ -90,8 +90,9 @@ how they will use the data (would they open it with another tool?). Never decide
 
 ## 5. Data or code
 
-DAT-15 makes every piece of information the code needs at runtime data, kept in the internal databases. The code holds
-the logic; the database holds the facts the logic works with.
+DAT-15 makes everything the program keeps for itself or needs to know at runtime data, kept in the internal databases.
+The code holds the logic; the database holds the facts the logic works with. This is decided by the rule, so it is
+never a question to the user and never announced; when the user asks, the answer is open and short.
 
 | In the code | In a database |
 | --- | --- |
@@ -122,6 +123,35 @@ logic? Then it is data. Would the change force a code change anyway (a new state
 **Never:** a `dict`, `list`, `tuple` or `Enum` of facts at module level; a JSON, YAML or CSV file a module reads
 itself at runtime; a value "for now" in the code with a plan to move it later; a constant that holds the same facts as a
 table; a copy of a table's rows in a variable that lives longer than one request or job (that is a cache, DAT-18).
+
+**The register.** `tests/structure/test_facts_in_code.py` finds every collection with content at module level and every
+function that reads a JSON, YAML, CSV or TOML file, and compares them with `config/build/facts_in_code.toml`. Most new
+finds are facts and move into the database. A few are logic, and their entry says which code depends on them:
+
+| The find | Verdict |
+| --- | --- |
+| `_ENDED = (State.PAID, State.CANCELED)`, the states a use case branches on | `logic`: "the states of an invoice `remind invoice` branches on" |
+| `_READERS = {"csv": read_csv_rows, "ods": read_ods_rows}` | `logic`: a dispatch to code; a new format needs a new function |
+| `_COLUMNS = ("number", "date", "total")` of an export this module writes | `logic`: the format of a file the code writes |
+| `VAT = {"DE": 19, "AT": 20}` | a fact: a reference table and its seed, or a table users keep |
+| `CATEGORIES = ("travel", "office")`, "only two" | a fact: someone will want a third |
+| `yaml.safe_load(...)` of a `rules.yaml` beside the module | a fact in a file: a table, or a document when it is nested |
+| a function that reads the CSV file the user put into `/data/inbox` | `logic`: working data the user brings (DAT-01) |
+
+**The two ways out** (DAT-15), with examples. Every other reason is none.
+
+| Case | Way |
+| --- | --- |
+| a driver reads its settings only from an INI file of its own | technical, other software's format: the values stay in a table, and the adapter writes the file from them |
+| a look-up a million times per job is too slow | first the right index, one query per batch and Halo (DAT-18); measure; technical only when all four proofs of DAT-15 stand in the ADR |
+| the hosts a call may ever reach, fixed for security | technical, a security value that must never change at runtime |
+| "Keep the list of my rooms in a YAML file, I want to edit it in my editor" | the user's own instruction for one thing: say once what is lost (no history, no check while editing, no change over the web), then ADR, row, entry `user` |
+| "Save the report as a JSON file" | no exception: an export or working data in `/data` |
+| "Write the log of the imports into a text file instead of the database" | never: what a module records about its own work stays in the databases; offer the export beside it |
+
+**An older project** gets the test with an update: what it finds in the project's own modules is entered as `pending`
+(`scripts/dev python scripts/facts_in_code.py pending`), and the agent proposes a milestone that moves it. `pending` is
+never used for new code.
 
 **Moving a constant into the database:** model in `platform/reference/models.py` (shipped) or in the module (kept by
 users), migration, seed or data migration, a store behind the module's port, the use case asks the store, the constant
@@ -167,7 +197,8 @@ is in `PROJECT_STORES` or `PROJECT_FIXED` (`tests/support/project_stores.py`), a
 Run these in the module's folder and look at every hit; each must be logic, not facts:
 
 ```bash
-grep -nE '^[A-Z_]+(: [^=]+)? = [\[{(]' src/app/modules/<module> -r     # module-level collections
+grep -n -A6 'path = "src/app/modules/<module>/' config/build/facts_in_code.toml   # what the test found, with its reasons
+grep -nE '^ +[A-Za-z_]+(: [^=]+)? = [\[{(]|\(StrEnum\)' src/app/modules/<module> -r   # in classes and functions, which it does not see
 grep -nE 'json\.load|yaml\.|csv\.reader|read_text\(|open\(' src/app/modules/<module> -r
 grep -nE 'lru_cache|@cache\b|_cache = \{\}' src/app/modules/<module> -r
 grep -nE '(state|status) (==|!=|in) |case \(' src/app/modules/<module> -r       # transitions decided in code
@@ -175,4 +206,5 @@ grep -rn '/data\|/config' src/app/modules/<module>
 ```
 
 Then ask of the plan: is every piece of data on one side, named in the data map, bounded, and reached through its one
-way? A finding is fixed by moving the data, never by an exception.
+way? Does every entry of the module in `config/build/facts_in_code.toml` give a reason that is true, and does each
+`exception` still meet DAT-15? A finding is fixed by moving the data, never by a new exception.

@@ -175,6 +175,22 @@ class DocumentFiles:
                 raise DocumentsError("documents_unwritable", file=str(path)) from error
         return refused
 
+    def discard_damaged(self, group: str) -> None:
+        """Removes a group's file when it is damaged, for documents that can be made again.
+
+        Under the locks of a write, and only while it is damaged: another process may have written
+        it anew meanwhile, and a restore may be replacing the documents.
+        """
+        path = group_file(self._folder, group)
+        with (
+            locks.held(writers_lock(self._locks), shared=True),
+            locks.held(self._locks / f"{path.name}.lock"),
+        ):
+            try:
+                read_file(path)
+            except DocumentsError:
+                self._config.remove(self._config.relative(path))
+
     def write_one(self, group: str, changes: Changeset) -> None:
         """Applies one changeset, for a process that writes itself (`Write`).
 

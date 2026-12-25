@@ -42,7 +42,7 @@ jobs:
   output_keep_days: 14     # how long an ended job keeps what its process wrote; at most as long as the job (DAT-17)
 
 cache:
-  files_max_mb: 256        # the most /config/cache holds; the clean-up removes the oldest entries first (DAT-18)
+  files_max_mb: 256        # the most the kept results take; the clean-up removes the oldest first (DAT-18)
 
 transfer:
   chunk_mb: 8              # the largest piece of an upload: the one request body above web.max_request_bytes (SEC-08)

@@ -56,6 +56,7 @@ from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.kernel.settings import STEWARD_BODY_MB
 from app.modules.backup import BackupList
+from app.modules.connections import ConnectionsSettings
 from app.platform import cache_store, capacity, locks, multiwriter, restore_handover, watched
 from app.platform.audit import Way
 from app.platform.memory_regulator import rack_most
@@ -210,6 +211,7 @@ class WebServer:
                 "threads": capacity.THREADS,
                 "short": capacity.SHORT_REQUESTS,
                 "log": asdict(app.settings.log),
+                "events": app.settings.modules.of(ConnectionsSettings).webhook_events,
             }
         )
         # The command line's steward: the worker process announces its jobs and schedules there,

@@ -98,6 +98,8 @@ equals, the pre-release only when the project publishes; for a pre-release the s
   | `external-db` | `working_data` (an external database of the program's own); then also `db_password_way` |
   | `sortable`, `dashboard`, `panes`, `user-secrets` | by need, listed under `building_blocks` and confirmed with the plan |
 
+- **Where the program keeps its own data is no question** and no point of the plan the user decides (DAT-15): it lives
+  in the internal databases. `working_data` asks only about the data the user works with.
 - **A database or a place for files the template does not support** (`further_targets`): the agent adds an adapter
   behind its gateway when the target can be mapped there correctly, and says plainly when it cannot (ARC-14, DAT-13).
 - **No GPU:** Aquarium programs compute on the CPU only; say so openly as soon as a GPU comes up (CTR-09).
@@ -220,6 +222,7 @@ All in [rules-planning.md](references/rules-planning.md). PLN-07 (question techn
 | plan only the modules of the first version | the module cut covers the whole program (ARC-03) |
 | criteria like "works well" or "is fast" | criteria a test can check, with IDs |
 | a phase "polish and hardening" at the end | quality is part of every step; the end is the closing milestone |
+| ask whether settings, lists or records go into a file or a database | internal data lives in the internal databases, without a question (DAT-15) |
 | a small extra built along the way | the suggestions list (PLN-13) |
 | a change done first and documented later | impact, confirmation, documents, approval, then the build |
 
