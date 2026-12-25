@@ -284,16 +284,24 @@ class DatabaseWrapper(base.DatabaseWrapper):
         path = self.file
         if self._read_only:
             conn_params = {**conn_params, "database": read_only_uri(path)}
-        elif not self.plain:
-            multiwriter.load()
+        if self.plain:
+            return self._prepared(path, conn_params)
+        multiwriter.load()
+        with multiwriter.opening(path):  # until its identity is known, the file stays (BAK-04)
             if str(path) not in _OPENED:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 check_sidecars(path)
                 shared_file(path)  # any user ID of group 0 writes it (CTR-13)
-            conn_params = {**conn_params, "database": uri(path, created=str(path) in _OPENED)}
+            name = uri(path, created=str(path) in _OPENED)
+            return self._prepared(path, {**conn_params, "database": name})
+
+    def _prepared(self, path: Path, conn_params: dict[str, Any]) -> sqlite3.Connection:
+        """The connection with the program's pragmas; closed again when one of them fails."""
         opened: list[sqlite3.Connection] = []
         try:
-            connection = super().get_new_connection({**conn_params, "factory": _keeping(opened)})
+            connection: sqlite3.Connection = super().get_new_connection(
+                {**conn_params, "factory": _keeping(opened)}
+            )
             if not self.plain:
                 _OPENED.add(str(path))
             for pragma in pragmas(writing=not self.plain):

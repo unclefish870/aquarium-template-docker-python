@@ -136,10 +136,14 @@ halves (`platform/restore_handover.py`):
   not ended after two minutes, `serve` gives the switch up, starts them again, and the data stays as it was. The log
   says `restore_switch` at each step.
 - **The switch itself** takes multiwriter's lock of every database exclusively, so that it runs only while no process,
-  no other thread of its own either, has one open; one that opens meanwhile waits and starts on fresh shared files.
-  After 30 seconds it gives up (`database_in_use`). It holds `locks/documents.lock` exclusively while it moves
-  `documents/`, so that no write of the Scribe lands between the two moves (DAT-07). A connection that still finds a
-  replaced file opens the new one at its next use (DAT-14), a net beside the rule.
+  no other thread of its own either, has one open. A connection opens the file before it takes that lock, so every
+  opening holds a lock of Aquarium's own around both (`multiwriter.opening()`), which the switch takes as well: one
+  that opens meanwhile waits, then starts on the new file and on fresh shared files, the first process alone, because
+  it switches the restored file to WAL. The switch takes the locks of all databases at once and holds none while it
+  waits, since a process with one database open may need another one to end. After 30 seconds it gives up
+  (`database_in_use`). It holds `locks/documents.lock` exclusively while it moves `documents/`, so that no write of the
+  Scribe lands between the two moves (DAT-07). A connection that still finds a replaced file opens the new one at its
+  next use (DAT-14), a net beside the rule.
 
 The handover lives in memory: a restart of the container forgets it, and the staging folders it names on `/config` are
 removed as left over. A restore without a job, such as the way back of a failed update (DAT-04), switches at once in

@@ -19,14 +19,19 @@ gives them the folder `SIDECARS` of its own, with the rights of `/config`
 Every process that has a database open holds a shared lock on its sidecar `mwlock`; the last one
 to close takes it exclusively, folds the log into the file and removes the sidecars. A restore
 switches the files only while it holds that lock itself (`exclusive`): then no process, no other
-thread of its own either, has the database open, and one that opens it meanwhile waits, then
-starts on fresh sidecars (BAK-04, DAT-11).
+thread of its own either, has the database open.
+
+A connection opens the file first and takes that lock after it. So whoever opens a database holds
+a lock of Aquarium's own around both (`opening`), and `exclusive` holds it too: a process that
+opens the database during the switch waits before it opens the file, then starts on the new one
+and on fresh sidecars (BAK-04, DAT-11). The first process to open a file holds this lock alone.
 """
 
 import contextlib
 import fcntl
 import os
 import sqlite3
+import stat
 import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
@@ -40,8 +45,15 @@ EXTENSION = Path("/opt/aquarium/lib/multiwriter.so")
 # Where multiwriter keeps the files its processes map together (its variable MW_SIDECAR_DIR).
 SIDECARS = Path("/dev/shm/aquarium")  # noqa: S108 - shared memory, a folder of the group
 
-# The sidecars multiwriter keeps for each database, the lock of its header (`mwlock`) last.
-_SIDECAR_SUFFIXES = ("mwidx", "mwrow", "mwown", "mwlk", "mwlock")
+# The sidecars multiwriter keeps for each database, the lock of its header last.
+_HEADER = "mwlock"
+_SIDECAR_SUFFIXES = ("mwidx", "mwrow", "mwown", "mwlk", _HEADER)
+# Aquarium's own lock beside them, held while a process opens the database (`opening`). Its file
+# stays until the container ends: nobody locks one that is no longer in its place. Its size says
+# whether a process opened the database now in place before: one byte, otherwise none.
+_OPENING = "opening"
+# Every user ID of the group takes the locks (CTR-13).
+_LOCK_MODE = 0o660
 # The hash in the sidecars' names: FNV-1a's prime, and the start value as the extension has it,
 # one digit shorter than FNV's own (14695981039346656037), so the names differ from plain FNV-1a.
 _HASH_START = 1469598103934665603
@@ -173,6 +185,48 @@ def sidecar(database: Path, suffix: str, folder: Path = SIDECARS) -> Path:
     return folder / f"mw-{digest:016x}-{suffix}"
 
 
+def made(database: Path) -> bool:
+    """Whether the database is there; an empty file is one a process is making just now."""
+    with contextlib.suppress(OSError):
+        return database.stat().st_size > 0
+    return False
+
+
+@contextlib.contextmanager
+def opening(database: Path, folder: Path = SIDECARS) -> Iterator[None]:
+    """Keeps the database's file in its place while the block opens it (BAK-04, DAT-11).
+
+    Every connection through multiwriter is opened in such a block. It waits while `exclusive`
+    holds the database closed: a connection that had opened the file before a switch and got
+    multiwriter's lock after it would go on with the old file, and its first commit would spoil
+    the new one.
+
+    A file nobody opened yet, a new or a restored one, is opened by one process alone:
+    multiwriter switches it to WAL then, and SQLite refuses that to a second process as locked,
+    whatever its timeout.
+
+    Args:
+        database: The database file, also one that is not there yet.
+        folder: The folder of the sidecars, which `load` has made.
+
+    Raises:
+        sqlite3.OperationalError: The lock cannot be taken, and so the database not opened.
+    """
+    path = sidecar(database, _OPENING, folder)
+    with contextlib.ExitStack() as held:
+        try:
+            lock = _lock_file(path, held)
+            fcntl.flock(lock, fcntl.LOCK_SH)
+            first = not made(database) or os.fstat(lock).st_size == 0
+            if first:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+        except OSError as error:
+            raise sqlite3.OperationalError(f"unable to open {path}: {error.strerror}") from error
+        yield
+        if first:
+            os.ftruncate(lock, 1)
+
+
 @contextlib.contextmanager
 def exclusive(
     databases: Sequence[Path],
@@ -183,10 +237,16 @@ def exclusive(
 ) -> Iterator[None]:
     """Holds every database closed for all processes while the block runs (BAK-04).
 
-    Takes each database's `mwlock` exclusively, as multiwriter's last process does when it closes.
-    A process that opens a database meanwhile waits; when the block ends, the sidecars are removed
-    while the lock is still held, so that it starts on new ones, those of the file now in place.
-    The caller closes its own connections first: one left open, in any thread, holds the lock.
+    Takes each database's `mwlock` exclusively, as multiwriter's last process does when it closes,
+    and the lock of those that open it (`opening`). A process that opens a database meanwhile
+    waits; when the block ends, the sidecars are removed while the locks are still held, so that
+    it starts on new ones, those of the file now in place. The caller closes its own connections
+    first: one left open, in any thread, holds the lock.
+
+    All the locks are taken at once, and between two tries none is held: a process that still
+    works with one of the databases may need another connection, to any of them, to come to its
+    end. So processes that open them again and again can use up `wait`; the maintenance mode keeps
+    them away.
 
     Args:
         databases: The database files.
@@ -197,45 +257,71 @@ def exclusive(
 
     Raises:
         ConfigError: The folder of the sidecars cannot be made or used by this process.
-        AdapterError: A database is still open after `wait` (`database_in_use`), or its lock file
-            cannot be made.
+        AdapterError: A database is still open after `wait` (`database_in_use`), or a lock cannot
+            be taken (`lock_failed`).
     """
     _check_sidecars(folder)
-    held: list[tuple[Path, int]] = []
-    try:
-        for database in databases:
-            held.append((database, _take(database, wait=wait, folder=folder, again=again)))
-        yield
-    finally:
-        for database, fd in held:
-            for suffix in _SIDECAR_SUFFIXES:
-                sidecar(database, suffix, folder).unlink(missing_ok=True)
-            os.close(fd)
-
-
-def _take(database: Path, *, wait: float, folder: Path, again: Callable[[], object]) -> int:
-    """The lock of a database's header, exclusively, on the file that is in its place now."""
-    path = sidecar(database, "mwlock", folder)
+    # In one order for every caller: of two at the same time, one gets the first lock and goes on.
+    ordered = sorted(databases, key=os.path.realpath)
     deadline = time.monotonic() + wait
-    while True:
-        try:
-            fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o660)
-        except OSError as error:
-            raise AdapterError("lock_failed", file=str(path), detail=error.strerror) from error
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            os.close(fd)
+    with contextlib.ExitStack() as held:
+        while (used := _lock_all(ordered, folder, held)) is not None:
+            held.close()
             if time.monotonic() >= deadline:
-                raise AdapterError("database_in_use", file=str(database)) from None
+                raise AdapterError("database_in_use", file=str(used))
             time.sleep(_LOOK_SECONDS)
             again()
-            continue
-        # The last process to close removes the file while it holds the lock: one locked after
-        # that is no longer the one in its place, and an opener would make a new one beside it.
-        if _same_file(fd, path):
-            return fd
-        os.close(fd)
+        try:
+            yield
+        finally:
+            _begin_anew(ordered, folder)
+
+
+def _begin_anew(databases: Sequence[Path], folder: Path) -> None:
+    """Removes the sidecars, and the note that a process opened the file in place before."""
+    for database in databases:
+        for suffix in _SIDECAR_SUFFIXES:
+            sidecar(database, suffix, folder).unlink(missing_ok=True)
+        os.truncate(sidecar(database, _OPENING, folder), 0)
+
+
+def _lock_all(
+    databases: Sequence[Path], folder: Path, held: contextlib.ExitStack[bool | None]
+) -> Path | None:
+    """Locks the databases until `held` ends, up to the first one a process opens or has open.
+
+    Returns:
+        That database, `None` when every one is locked.
+    """
+    for database in databases:
+        for suffix in (_OPENING, _HEADER):
+            if not _lock_alone(sidecar(database, suffix, folder), held):
+                return database
+    return None
+
+
+def _lock_alone(path: Path, held: contextlib.ExitStack[bool | None]) -> bool:
+    """Whether the lock file now in its place is locked exclusively, until `held` ends."""
+    try:
+        lock = _lock_file(path, held)
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # The last process to close removes multiwriter's file while it holds the lock: one locked
+        # after that is no longer the one in its place; an opener would make a new one beside it.
+        return _same_file(lock, path)
+    except BlockingIOError:
+        return False
+    except OSError as error:
+        raise AdapterError("lock_failed", file=str(path), detail=error.strerror) from error
+
+
+def _lock_file(path: Path, held: contextlib.ExitStack[bool | None]) -> int:
+    """Opens a lock file until `held` ends; a missing one is made, with the group's rights."""
+    lock = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, _LOCK_MODE)
+    held.callback(os.close, lock)
+    info = os.fstat(lock)
+    if info.st_uid == os.geteuid() and stat.S_IMODE(info.st_mode) != _LOCK_MODE:
+        os.fchmod(lock, _LOCK_MODE)  # the umask took bits away
+    return lock
 
 
 def _same_file(fd: int, path: Path) -> bool:
