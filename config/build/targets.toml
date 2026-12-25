@@ -18,8 +18,8 @@ declined = []
 # python-build-standalone (CTR-03, QUA-01), loaded in the fetch stage from the vendor's release and checked against the
 # SHA-256 of its entry below. Forced duplicates with consistency test: requires-python and the tool targets in
 # pyproject.toml (PRI-13). scripts/update_toolchain finds the build (release) for a new version.
-version = "3.15.2"
-build = "20261201"
+version = "3.15.3"
+build = "20261215"
 flavor = "install_only_stripped"
 # The parts of Python the runtime image leaves out (LIC-05): a server program never uses them, and `_dbm` links Berkeley
 # DB under the Sleepycat license, which binds every program that uses it to publish its source. `dbm.sqlite3` and
@@ -134,7 +134,7 @@ chromium-headless-shell = "160.0.8195.19"
 # start on any difference, or when the extension is missing or does not load; there is no fallback to plain SQLite. A
 # new Python or extension version changes the value here together with its tests.
 version = "0.7.0+patched.1"
-sqlite = "3.54.1"
+sqlite = "3.55.0"
 license = "Apache-2.0"
 
 [debian_packages]
@@ -277,23 +277,23 @@ source = "https://cdn.playwright.dev/builds/cft/160.0.8195.19/linux64/chrome-hea
 from = "release"
 
 [[file]]
-name = "cpython-3.15.2+20261201-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz"
+name = "cpython-3.15.3+20261215-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz"
 kind = "python"
 tool = "python"
 arch = "aarch64"
-sha256 = "ed8f7de4fd83959d83d58b520ef1eba66362215f391b57dc0f06e531053af66d"
-size = 31920836
-source = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.15.2%2B20261201-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz"
+sha256 = "f3cc37a6c2bc9e6e7b1dbae6c4b831a9c40721e06030b8421d0dc1669057e46d"
+size = 29513947
+source = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.15.3%2B20261215-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz"
 from = "source"
 
 [[file]]
-name = "cpython-3.15.2+20261201-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+name = "cpython-3.15.3+20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
 kind = "python"
 tool = "python"
 arch = "x86_64"
-sha256 = "45b4e4173efa8ffffa57af181517e4d62fed031c26e6dcff7962b356a0e34e21"
-size = 38288072
-source = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.15.2%2B20261201-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+sha256 = "8b24d2ebd7326059c68fabc9101526523421fc54b3a56e89e77b113111677da5"
+size = 34205682
+source = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.15.3%2B20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
 from = "source"
 
 [[file]]

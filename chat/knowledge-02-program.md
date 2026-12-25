@@ -2149,7 +2149,7 @@ Only these options have short forms. There are no commands `help` or `ver` and n
 exception to "also after the command" is `manage` (UI-04): every word after it goes to Django unchanged, so the
 program's own options stand before it.
 
-`--version` prints the version line `myprog 1.4.2 (Aquarium 1.0.0, Python 3.15.2)`, the Aquarium version from
+`--version` prints the version line `myprog 1.4.2 (Aquarium 1.0.0, Python 3.15.3)`, the Aquarium version from
 `[standards]` (REL-12). In a terminal the program's banner `src/app/banner.txt` stands above it, and the line speaks
 in the Aquarium tone (`myprog Version 1.4.2 (…)`, CLI-12); never with `--json` or `-q`, in a pipe or in a log. The banner is printable ASCII, LF, no tabs or trailing spaces, at most 60 columns and
 10 lines: a picture or the program's name, no other words, and below it the line `><(((o> built with Aquarium`,
