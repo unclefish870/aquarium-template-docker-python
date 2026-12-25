@@ -7,7 +7,7 @@ import type { About, AccountList, AuditList, MetricList } from "../../src/api/ge
 import { long } from "../../src/app/audit";
 import { vitals } from "../../src/app/metrics";
 import { ACCOUNTS, answers, MEMBER, STATUS, server } from "../server";
-import { enabled, mountApp as mounted, shown, typeInto, unmountAll } from "./mount";
+import { enabled, fill, mountApp as mounted, unmountAll } from "./mount";
 
 async function mountApp(path: string) {
   const app = await mounted(path);
@@ -35,7 +35,7 @@ function confirming(): string[] {
 
 /** Types the signed-in user's password into the dialog once it is open and confirms with `label`. */
 async function confirmWith(label: string): Promise<void> {
-  typeInto(await shown<HTMLInputElement>(".modal input[type=password]"), "mine");
+  await fill(".modal input[type=password]", "mine");
   (await enabled(".modal button", label)).click();
   await flushPromises();
 }

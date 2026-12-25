@@ -83,7 +83,8 @@ holds:
 Condition in every case: the license of the package allows changing it and passing the changed version on. Then:
 
 - the change is as small as possible and in one place, a patch file in `config/build/patches/`, applied to the
-  unchanged source with its checksum, with a test that fails without it;
+  unchanged source with its checksum, with a test that fails without it; `scripts/maintain/test_multiwriter` runs the
+  tests of `sqlite-multiwriter` itself, also with the sanitizers, before a change of its patch is merged;
 - the changed package has its own version label (`1.4.2+patched.1`) and a note of the change beside its license, and
   Aquarium provides it through the toolchain of its own release, never from the registry (above);
 - a decision record in [docs/decisions/](../docs/decisions/README.md) names the reason of the three, the change, and

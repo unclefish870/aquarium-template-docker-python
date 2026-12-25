@@ -8,11 +8,13 @@ import logging
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+import pymysql
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy import (
     Column,
+    Connection,
     Engine,
     Integer,
     MetaData,
@@ -24,16 +26,18 @@ from sqlalchemy import (
     inspect,
     text,
 )
+from sqlalchemy.exc import OperationalError
 
 import external_migration
 from app.bootstrap import EXTERNAL_MODELS
-from app.kernel.errors import UnsupportedVersionError
+from app.kernel.errors import RefusedError, UnsupportedVersionError
 from app.kernel.events import Event
 from app.kernel.settings import ExternalDbSettings
 from app.modules.system import MigrateExternal
 from app.modules.system.adapters.external_db_migrations import ExternalDatabaseSchema
 from app.modules.system.adapters.external_db_status import ExternalDatabaseConnection
 from app.platform.config_files import ConfigFiles
+from app.platform.gateways.relational_gateway import migration
 from app.platform.gateways.relational_gateway.connection import (
     ExternalDatabase,
     ExternalDatabaseOutdatedError,
@@ -350,6 +354,31 @@ def test_a_failed_revision_at_the_start_fails_the_start(gateway: Gateway) -> Non
     gateway.add("0002_broken.py", BROKEN)
     with pytest.raises(RuntimeError, match="broken revision"):
         gateway.migrations.at_start(None)
+
+
+@pytest.mark.parametrize(("number", "passes"), [(1684, True), (1412, True), (1146, False)])
+def test_a_table_another_process_just_creates_is_read_again(
+    gateway: Gateway, monkeypatch: pytest.MonkeyPatch, number: int, *, passes: bool
+) -> None:
+    """MariaDB and MySQL refuse to describe a table while a migration creates it (DAT-13)."""
+    reads: list[int] = []
+    real = migration.read_schema
+
+    def refused_once(connection: Connection, versions: Path) -> migration.Schema:
+        reads.append(1)
+        if len(reads) == 1:
+            changing = pymysql.err.OperationalError(number, "names the table")
+            raise OperationalError("DESCRIBE alembic_version", {}, changing)
+        return real(connection, versions)
+
+    gateway.add("0001_runs.py", FIRST)
+    monkeypatch.setattr(migration, "read_schema", refused_once)
+    if passes:
+        assert gateway.migrations.schema().state == "outdated"
+    else:
+        with pytest.raises(RefusedError, match="external_db_refused"):
+            gateway.migrations.schema()
+    assert len(reads) == (2 if passes else 1)
 
 
 def test_the_start_leaves_the_database_to_the_command_and_needs_one(tmp_path: Path) -> None:

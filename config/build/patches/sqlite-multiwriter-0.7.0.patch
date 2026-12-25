@@ -33,6 +33,35 @@ refused as before.
 waited went on with the old size, as the first one for all others: every read reported a malformed database until no
 process had it open any more. Now the first process takes the size once it holds the lock.
 
+7. A process is killed while it enters its commit in the index of the pages, the index is nearly full, and a reader keeps
+the old versions in it (mw_shared_repair). The commit is complete in the log, but the process that finishes it found no
+room, and from then on every commit of every process ended with SQLITE_IOERR until all of them had closed the database.
+Now the commit stays pending: commits are refused with SQLITE_BUSY_SNAPSHOT, which a program tries again, and whoever
+takes the lock next, the background thread once a second at the latest, finishes it as soon as there is room. The last
+close finishes it too, or leaves the log for the next open.
+
+8. The background thread marks that it has the next compaction (compact_claimed) while a compaction that the program
+asked for reads the mark. It was a plain variable, a data race; now it is atomic.
+
+9. The sort of an empty list called qsort with a null pointer, which C does not define (multiwriter_rowdiff.c). Now an
+empty list is not sorted.
+
+The tests that show these errors are part of the patch: mw_segrelease and mw_claimrace are new, mw_repairinstall has the
+scenarios of 7, and mw_serial keeps more than 256 places in mind and cuts off a record that a kill tore. mw_shared no
+longer fails when the background thread has folded everything a moment before the test does. The image is built without
+them.
+
+--- a/Makefile
++++ b/Makefile
+@@ -122,7 +122,7 @@
+     mw_fastcommit mw_format mw_fullfsync mw_gc mw_holesync mw_identity mw_lanes mw_lanetrim mw_logopen mw_logrewrite mw_logswap mw_mapfail mw_mpstale mw_multiproc \
+     mw_multiproc_crash mw_multiproc_liveness mw_openfail mw_openflags mw_openlocks mw_openrace mw_openrepair mw_oslayer mw_ownepoch mw_procs mw_profile mw_readdeps \
+     mw_rebase mw_rebasecases mw_rebasefk mw_rebasefkstress mw_rebaseneg mw_rebasenoop mw_rebasepolicy mw_rebaseskew mw_rebasewr mw_recoverread mw_reloc mw_relocprep \
+-    mw_repairinstall mw_rollback mw_rollbackrace mw_routes mw_rowdiffoom mw_rowid mw_selfcommit mw_shared mw_sharedwindow mw_shidx mw_sizering mw_slotstuck mw_spec mw_stacked \
++    mw_claimrace mw_segrelease mw_repairinstall mw_rollback mw_rollbackrace mw_routes mw_rowdiffoom mw_rowid mw_selfcommit mw_shared mw_sharedwindow mw_shidx mw_sizering mw_slotstuck mw_spec mw_stacked \
+     mw_stagedlog mw_stagednormal mw_stalewal mw_store mw_strictany mw_structural mw_syfail mw_syncpragma mw_syncwindow mw_tailscan mw_tempbarrier mw_tempddl mw_ticketring \
+     mw_trimfail mw_vfs_trace mw_walstatfail mw_warm mw_writeskew
+ .PHONY: test-tsan
 --- a/src/multiwriter_compact.c
 +++ b/src/multiwriter_compact.c
 @@ -1,6 +1,7 @@
@@ -51,13 +80,32 @@ process had it open any more. Now the first process takes the size once it holds
          bool by_size = db->log_max_bytes && mw_log_end_locked(db) > mw_log_limit(db);
          if (db->compact_interval_ms > 0 || by_size) {
              if (db->mp_req && !mw_shared_compact_claim(db, by_size)) continue;       // another process has the next one
+--- a/src/multiwriter_db.c
++++ b/src/multiwriter_db.c
+@@ -1,6 +1,7 @@
+ //
+ //  multiwriter_db.c
+ //  sqlite-multiwriter
++//  Changed by the Aquarium project, 2026-12-25: the last close with a pending commit.
+ //
+ //  Per-database state shared by every connection (lane) of this process that opened the
+ //  same file. The registry is keyed by the full path SQLite hands to xOpen.
+@@ -145,7 +146,7 @@
+         if (db->mp_req) {
+             mw_mp_close(db, &sole);
+             // the last process leaves a log that is entirely in the real file (nobody else exists: no snapshot holds the target back)
+-            for (int tries = 0; sole && tries < 3 && db->store && db->ix && db->sl && !atomic_load(&db->failed) && atomic_load(&db->shm->base_epoch) < atomic_load(&db->shm->committed_epoch); tries++) mw_db_compact(db, NULL);
++            for (int tries = 0; sole && tries < 3 && db->store && db->ix && db->sl && !atomic_load(&db->failed) && (atomic_load(&db->shm->base_epoch) < atomic_load(&db->shm->committed_epoch) || atomic_load(&db->shm->pend_epoch)); tries++) mw_db_compact(db, NULL);
+             mw_shared_close(db, sole);
+             if (db->fd_real >= 0) { close(db->fd_real); db->fd_real = -1; }
+             mw_log_close(db, false);
 --- a/src/multiwriter.h
 +++ b/src/multiwriter.h
 @@ -1,6 +1,7 @@
  //
  //  multiwriter.h
  //  sqlite-multiwriter
-+//  Changed by the Aquarium project, 2026-12-23: the version label.
++//  Changed by the Aquarium project, 2026-12-25: the version label.
  //
  //  Multi-Writer SQLite as a wrapper VFS.
  //  See docs/design.md. Not part of the normal SQLite/PostgreSQL builds.
@@ -66,7 +114,7 @@ process had it open any more. Now the first process takes the size once it holds
  
  // The version of the extension: the single place it is written (the Makefile, the packages and the release read it from here).
 -#define MW_VERSION "0.7.0"
-+#define MW_VERSION "0.7.0+patched.1"
++#define MW_VERSION "0.7.0+patched.2"
  #define MW_VERSION_MAJOR 0
  #define MW_VERSION_MINOR 7
  #define MW_VERSION_PATCH 0
@@ -76,7 +124,7 @@ process had it open any more. Now the first process takes the size once it holds
  //
  //  multiwriter_internal.h
  //  sqlite-multiwriter
-+//  Changed by the Aquarium project, 2026-12-24: mw_seglog_release, mw_memwal.
++//  Changed by the Aquarium project, 2026-12-25: mw_seglog_release, mw_memwal, compact_claimed.
  //
  //  Internal structures shared by the Multi-Writer translation units.
  //  Locking rules (also documented at each field):
@@ -89,6 +137,15 @@ process had it open any more. Now the first process takes the size once it holds
  } mw_memwal;
  
  #define MW_SHM_REGION_BYTES 32768
+@@ -357,7 +360,7 @@
+     mw_store         *retired[8]; int nretired;   // stores replaced by a recovery: readers that were inside them may still look (freed with the database)
+     _Alignas(8) _Atomic bool open_done;    // the first connection finished opening (a database whose open failed has nothing to flush)
+     _Atomic int       mp_nprocs;           // processes registered on this database, as last counted by the admission control
+-    bool              compact_claimed;     // this process holds the compaction claim (shared mode)
++    _Atomic bool      compact_claimed;     // this process holds the compaction claim (shared mode)
+     struct mw_seglog *sl;                  // the segmented log (shared mode)
+     shidx            *ix;                  // the shared version index (shared mode)
+     bool              mp_stale_owner;      // the header said that the publication lock was held by our own pid when we registered: a process that died with it (repaired once the database is open)
 @@ -589,6 +592,7 @@
  
  // The log's size, read under seq_mu (it is written there): for the threads that only look at it (compactor, statistics).
@@ -153,6 +210,54 @@ process had it open any more. Now the first process takes the size once it holds
              if (rc == SQLITE_OK) rc = db->mp_req ? mw_shared_open(db) : mw_log_open(db, pgsz);    // create the commit log or recover committed state from it
              if (rc == SQLITE_OK && db->mp) rc = mw_mp_finish_open(db);
              if (rc == SQLITE_OK && db->mp_req) rc = mw_shared_open_finish(db);
+--- a/src/multiwriter_mp.c
++++ b/src/multiwriter_mp.c
+@@ -1,6 +1,7 @@
+ //
+ //  multiwriter_mp.c
+ //  sqlite-multiwriter
++//  Changed by the Aquarium project, 2026-12-25: mw_mp_lock.
+ //
+ //  Multi-process mode (URI mw_mp=1): several processes, each with several connections, on one database.
+ //
+@@ -241,7 +242,7 @@
+         struct timespec ts = { 0, 100000 }; nanosleep(&ts, NULL);
+     }
+ }
+-void mw_mp_lock (mw_db *db) {
++static void mp_lock_take (mw_db *db) {
+     pthread_mutex_lock(&db->mp_mu);
+     mw_shm *sh = db->shm;
+     int32_t me = (int32_t)getpid();
+@@ -294,6 +295,10 @@
+         else sched_yield();
+     }
+ }
++void mw_mp_lock (mw_db *db) {
++    mp_lock_take(db);
++    if (atomic_load_explicit(&db->shm->pend_epoch, memory_order_acquire)) mw_shared_repair(db);       // (the commit of a process that died, for which the index had no room at the last look: a live holder leaves none behind)
++}
+ void mw_mp_unlock (mw_db *db) {
+     mw_shm *sh = db->shm;
+     atomic_store_explicit(&sh->pub_owner, 0, memory_order_release);
+--- a/src/multiwriter_rowdiff.c
++++ b/src/multiwriter_rowdiff.c
+@@ -1,5 +1,6 @@
+ //
+ //  multiwriter_rowdiff.c
++//  Changed by the Aquarium project, 2026-12-25: qsort.
+ //
+ //  The net row changes of a write set, read from the page images (docs/design.md, "The rebase"): from the pages a transaction wrote and the pages the same numbers had at its snapshot, the
+ //  rows of every table b-tree that were inserted, changed or deleted, without triggers or hooks. It decodes SQLite's file format directly: the b-tree page header, the cell pointer array,
+@@ -18,6 +19,8 @@
+ #include <strings.h>
+ #include "multiwriter_internal.h"
+ #include "multiwriter_catalog.h"
++// (an empty list has no memory, and qsort must not be given a null pointer)
++#define qsort(list, count, size, compare) ((count) > 1 ? qsort(list, count, size, compare) : (void)0)
+ 
+ typedef struct {
+     uint32_t root; const mw_tab *tab; int64_t rowid;
 --- a/src/multiwriter_seglog.c
 +++ b/src/multiwriter_seglog.c
 @@ -1,6 +1,7 @@
@@ -288,3 +393,258 @@ process had it open any more. Now the first process takes the size once it holds
 -    pthread_mutex_unlock(&sl->map_mu);
 +    mw_seglog_release(db);
  }
+--- a/src/multiwriter_shared.c
++++ b/src/multiwriter_shared.c
+@@ -1,6 +1,7 @@
+ //
+ //  multiwriter_shared.c
+ //  sqlite-multiwriter
++//  Changed by the Aquarium project, 2026-12-25: mw_shared_repair and what follows a repair without room, compact_claimed.
+ //
+ //  Multi-process Multi-Writer (URI mw_mp=1): the version index and the page images are shared by every process, nobody keeps a private store.
+ //
+@@ -133,7 +134,7 @@
+     if (db->sl) {
+         if (sole) {                                                              // the last process: everything is in the real file now (or the log stays for recovery)
+             uint32_t mn = atomic_load(&db->shm->seg_min), cur = atomic_load(&db->shm->sl_seg);
+-            bool clean = db->open_done && atomic_load(&db->shm->base_epoch) == atomic_load(&db->shm->committed_epoch) && !atomic_load(&db->failed);       // (an open that failed, for a file of another format for instance, leaves the segments as they are)
++            bool clean = db->open_done && atomic_load(&db->shm->base_epoch) == atomic_load(&db->shm->committed_epoch) && !atomic_load(&db->shm->pend_epoch) && !atomic_load(&db->failed);       // (an open that failed, for a file of another format for instance, leaves the segments as they are)
+             mw_seglog_close(db);
+             if (clean) {
+                 for (uint32_t s = mn; s <= cur + 1; s++) { char p[700]; snprintf(p, sizeof p, "%s-mw.%u", db->path, s); unlink(p); }     // (and the next one, prepared ahead)
+@@ -181,7 +182,11 @@
+     // that is left is the room that was there before it began, less the entries that it took: the check of room of the publication does not cover installing it again from the start)
+     int irc = shidx_install_missing(db->ix, epoch, dbsize, n, pgnos, locs);
+     if (irc == -1) { shared_gc(db); irc = shidx_install_missing(db->ix, epoch, dbsize, n, pgnos, locs); }
+-    if (irc != 0) {                                                                                  // no room even then: not published half, the commits stop until the next open replays the log
++    if (irc == -1) {                                                                                 // no room even then, as long as a reader keeps the old versions: nothing is published half. The record stays pending, no commit goes past it (mw_shared_publish), and whoever takes the lock next tries again: the next commit, or a compactor thread
++        free(pgnos); free(locs);
++        return;
++    }
++    if (irc != 0) {                                                                                  // (a page above what the index covers, no memory: the commits stop until the next open replays the log)
+         atomic_store(&sh->broken, 1);
+         free(pgnos); free(locs);
+         return;
+@@ -220,6 +225,7 @@
+     #define ADOPT_FREE() do { if (adopt) for (int _i = 0; _i < n; _i++) free((void *)images[_i]); } while (0)
+     int rc = SQLITE_OK;
+     if (atomic_load(&db->failed) || atomic_load(&sh->broken)) { ADOPT_FREE(); return SQLITE_IOERR; }
++    if (atomic_load(&sh->pend_epoch)) { mw_db_compactor_kick(db); ADOPT_FREE(); return MW_CONFLICT_SCHEMA; }       // (the commit of a process that died waits for room in the index: this one would take its epoch and its place in the log. Not replayed: the caller sees SQLITE_BUSY_SNAPSHOT and begins again)
+ 
+     uint64_t tv0 = MW_T0();
+     // ---- validate -----------------------------------------------------------------------------------
+@@ -371,7 +377,7 @@
+     }
+     if (!atomic_compare_exchange_strong(&sh->compact_req_ns, &req, now)) return false;
+     atomic_store(&sh->compact_req_pid, (int32_t)getpid());
+-    db->compact_claimed = true;
++    atomic_store(&db->compact_claimed, true);                                            // (atomic: this runs without compact_mu, beside a compaction that a caller asked for)
+     return true;
+ }
+ 
+@@ -449,7 +455,7 @@
+     atomic_fetch_add(&db->n_compaction_ns, out->duration_ns);
+     if (getenv("MW_COMPACT_TRACE")) fprintf(stderr, "compact: end t=%.0fms pid=%d took=%.0fms pages=%llu rc=%d\n", (double)(now_ns() / 1000000ull % 100000), (int)getpid(), (double)(now_ns() - t0) / 1e6, (unsigned long long)out->pages_written, rc);
+     atomic_store(&sh->compact_end_ns, now_ns());
+-    if (db->compact_claimed) { db->compact_claimed = false; atomic_store(&sh->compact_req_pid, 0); atomic_store(&sh->compact_req_ns, 0); }
++    if (atomic_exchange(&db->compact_claimed, false)) { atomic_store(&sh->compact_req_pid, 0); atomic_store(&sh->compact_req_ns, 0); }
+     pthread_mutex_unlock(&db->compact_mu);
+     return rc;
+ }
+--- /dev/null
++++ b/test/mw_claimrace.c
+@@ -0,0 +1,16 @@
++// Processes mode: the compactor thread claims the next compaction while a caller asks for one. The mark of the claim was a plain variable, written by the one and read by the other
++// (a data race, ThreadSanitizer). Added by the Aquarium project, 2026-12-25.
++#include <stdlib.h>
++#include <time.h>
++#include <unistd.h>
++#include "mw_test.h"
++#include "multiwriter.h"
++int main (void) {
++    char path[256]; mw_tmpdb(path, sizeof path, "claimrace"); char uri[400]; snprintf(uri, sizeof uri, "file:%s?vfs=multiwriter&mw_mp=1", path);
++    sqlite3 *a = NULL; CHECK_RC(sqlite3_open_v2(uri, &a, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_URI, NULL), SQLITE_OK);
++    CHECK_RC(mw_exec(a, "CREATE TABLE t(id INTEGER PRIMARY KEY, v)"), SQLITE_OK);
++    srand((unsigned)getpid() ^ (unsigned)time(NULL)); time_t end = time(NULL) + 12; int n = 0;
++    while (time(NULL) < end) { usleep(500000 + (unsigned)(rand() % 600000)); for (int i = 0; i < 60; i++) CHECK_RC(mw_exec(a, "INSERT INTO t(v) VALUES (randomblob(2000))"), SQLITE_OK); mw_compact_result r; sqlite3_file_control(a, "main", MW_FCNTL_COMPACT, &r); n++; }
++    printf("%d commits, %lld rows, integrity %lld\n", n, (long long)mw_scalar(a, "SELECT count(*) FROM t"), (long long)mw_scalar(a, "SELECT count(*) FROM pragma_integrity_check WHERE integrity_check='ok'"));
++    sqlite3_close(a); mw_rmfiles(path); MW_DONE();
++}
+--- a/test/mw_repairinstall.c
++++ b/test/mw_repairinstall.c
+@@ -1 +1,2 @@
++// Changed by the Aquarium project, 2026-12-25: the scenarios HELD and CLOSED.
+ // A publisher is killed in the middle of installing the versions of its commit in the index, and the index is nearly full. The record is complete in the log, so the process that takes the
+@@ -14,3 +15,6 @@
+ 
+-static int scenario (int die_at, int slack) {
++// What happens between the death of the publisher and the end of the reader, which keeps the index full.
++enum { SOON, HELD, CLOSED };       // the reader ends at once; it stays while the compactor thread and a commit look; every connection closes, and no commit follows
++
++static int scenario (int die_at, int slack, int gap) {
+     setenv("MW_IDX_ENTRIES", "1100", 1);
+@@ -45,4 +49,18 @@
+     CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 9);
++    if (gap != SOON) {                                                                         // no room for the repair: a commit is refused as busy, not with an error that lasts until the next open
++        for (int i = 0; i < 3; i++) { CHECK_RC(mw_exec(a, "INSERT INTO u(v) VALUES ('meanwhile')") & 0xff, SQLITE_BUSY); usleep(700000); }
++        CHECK(mw_scalar(a, "SELECT count(*) FROM t") == rows0);                                // (not half visible)
++    }
+     mw_exec(rd, "COMMIT");
+-    CHECK_RC(mw_exec(a, "INSERT INTO u(v) VALUES ('after')"), SQLITE_OK);                      // another live process: takes the lock, repairs
++    if (gap == CLOSED) {                                                                       // the last close finishes it: stock SQLite reads the file
++        shidx_close(ix); sqlite3_free(ip); sqlite3_close(rd); sqlite3_close(a);
++        CHECK_RC(sqlite3_open_v2(path, &a, SQLITE_OPEN_READWRITE, MW_PLAIN_VFS), SQLITE_OK);
++        CHECK(mw_scalar(a, "SELECT count(*) FROM t") == rows0 + 1);
++        CHECK(mw_scalar(a, "SELECT count(*) FROM pragma_integrity_check WHERE integrity_check = 'ok'") == 1);
++        sqlite3_close(a); mw_rmfiles(path);
++        return 0;
++    }
++    int arc = mw_exec(a, "INSERT INTO u(v) VALUES ('after')");                                 // another live process: takes the lock, repairs
++    for (int i = 0; i < 30 && (arc & 0xff) == SQLITE_BUSY; i++) { usleep(100000); arc = mw_exec(a, "INSERT INTO u(v) VALUES ('after')"); }       // (busy while the compactor thread, which looked before the reader ended, has yet to make room: a program tries again)
++    CHECK_RC(arc, SQLITE_OK);
+     int bad = 0;
+@@ -62,5 +80,8 @@
+     int bad = 0;
+-    bad += scenario(4, 2);       // killed after the size record and three pages, with room for the commit and a little more: not for all of it again
+-    bad += scenario(3, 2);
+-    bad += scenario(5, 2);
++    bad += scenario(4, 2, SOON);     // killed after the size record and three pages, with room for the commit and a little more: not for all of it again
++    bad += scenario(3, 2, SOON);
++    bad += scenario(5, 2, SOON);
++    bad += scenario(4, 2, HELD);
++    bad += scenario(5, 2, HELD);
++    bad += scenario(4, 2, CLOSED);
+     CHECK(bad == 0);
+--- /dev/null
++++ b/test/mw_segrelease.c
+@@ -0,0 +1,53 @@
++// Added by the Aquarium project, 2026-12-23.
++// Processes mode: a segment that was folded is deleted, and every process that has the database open lets go of it, not only the one that folded: a mapping keeps the disk space of a
++// deleted file in use (up to MW_SEG_MAPS segments of MW_SEG_MB in each process, for as long as it had the database open and did not fold itself).
++// One process writes and folds; the test has the database open, reads for a while and then rests. Linux: /proc says what is mapped.
++#include <signal.h>
++#include <sys/wait.h>
++#include "mw_test.h"
++#include "multiwriter.h"
++
++static int deleted_segments (void) {
++    FILE *f = fopen("/proc/self/maps", "r"); if (!f) return -1;
++    char line[1024]; int n = 0;
++    while (fgets(line, sizeof line, f)) if (strstr(line, "-mw.") && strstr(line, "(deleted)")) n++;
++    fclose(f); return n;
++}
++
++int main (void) {
++#ifndef __linux__
++    printf("skipped: needs /proc\n");
++#else
++    setenv("MW_SEG_MB", "1", 1);
++    char path[300], uri[400]; mw_tmpdb(path, sizeof path, "segrelease");
++    snprintf(uri, sizeof uri, "file:%s?vfs=multiwriter&mw_mp=1", path);
++    sqlite3 *s; CHECK_RC(sqlite3_open_v2(path, &s, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, MW_PLAIN_VFS), SQLITE_OK);
++    CHECK_RC(mw_exec(s, "PRAGMA journal_mode=WAL; CREATE TABLE t(id INTEGER PRIMARY KEY, pad BLOB); INSERT INTO t VALUES (1, NULL)"), SQLITE_OK);
++    sqlite3_close(s);
++    pid_t writer = fork();
++    if (writer == 0) {
++        char wuri[440]; snprintf(wuri, sizeof wuri, "%s&mw_compact_ms=100", uri);
++        sqlite3 *a; if (sqlite3_open_v2(wuri, &a, SQLITE_OPEN_READWRITE | SQLITE_OPEN_URI, NULL) != SQLITE_OK) _exit(2);
++        sqlite3_busy_timeout(a, 5000);
++        for (;;) { mw_exec(a, "UPDATE t SET pad = randomblob(50000) WHERE id = 1"); usleep(5000); }
++    }
++    // no fold of its own: neither by the timer nor by the size of the log
++    char ruri[440]; snprintf(ruri, sizeof ruri, "%s&mw_compact_ms=0&mw_log_max_mb=4000", uri);
++    sqlite3 *b = NULL; CHECK_RC(sqlite3_open_v2(ruri, &b, SQLITE_OPEN_READWRITE | SQLITE_OPEN_URI, NULL), SQLITE_OK);
++    sqlite3_busy_timeout(b, 5000);
++    int most = 0;
++    for (int i = 0; i < 500; i++) {
++        CHECK(mw_scalar(b, "SELECT count(*) FROM t WHERE length(hex(pad)) >= 0 OR pad IS NULL") == 1);
++        int n = deleted_segments(); if (n > most) most = n;
++        usleep(10000);
++    }
++    int kept = 0;
++    for (int i = 0; i < 100; i++) { kept = deleted_segments(); if (kept == 0) break; usleep(50000); }   // (a round of the background thread, once a second)
++    printf("deleted segments mapped: %d at most while it read, %d after it rested\n", most, kept);
++    CHECK(kept == 0);
++    int st = 0; CHECK(waitpid(writer, &st, WNOHANG) == 0);           // (it wrote to the end)
++    kill(writer, SIGKILL); waitpid(writer, &st, 0);
++    sqlite3_close(b); mw_rmfiles(path);
++#endif
++    MW_DONE();
++}
+--- a/test/mw_serial.c
++++ b/test/mw_serial.c
+@@ -1 +1,2 @@
++// Changed by the Aquarium project, 2026-12-25: more than 256 places, a torn record is cut off, no sort of an empty list.
+ // MW_PORTABLE_TEST: the processes of the processes mode are started with CreateProcess on Windows (the power-loss phases are POSIX only)
+@@ -27,2 +28,3 @@
+ #include "multiwriter.h"
++#define qsort(list, count, size, compare) ((count) > 1 ? qsort(list, count, size, compare) : (void)0)       // (an empty list has no memory)
+ #ifndef O_BINARY
+@@ -35,3 +37,3 @@
+ 
+-enum { MAXOPS = 4, ROKEYS = 8, BLIND = -2 };
++enum { MAXOPS = 4, ROKEYS = 8, BLIND = -2, MAXPLACES = 4096 };
+ typedef struct { int kind, key, a, b; int sex, sv, su, spl, sw; } op_t;                 // sv == BLIND: the row was not read (only whether it exists is known). kinds: 6 an update or delete that found no row (reads that it is absent); 0 touch (w += 1: a write that the page really sees), 1 v += a, 2 delete, 3 u = b (-1: NULL), 4 insert (v = a, u = b, payload ins_pl), 5 payload = a bytes
+@@ -151,2 +153,11 @@
+ }
++static void cut_torn (int fd) {
++    rhdr h; const off_t size = lseek(fd, 0, SEEK_END); off_t at = 0;
++    while (pread(fd, &h, sizeof h, at) == (ssize_t)sizeof h) {
++        const off_t n = (off_t)(sizeof h + (h.type == REC_INTENT ? sizeof(rw_t) : h.type == REC_RO ? sizeof(ro_t) : 0));
++        if (at + n > size) break;
++        at += n;
++    }
++    if (at != size && ftruncate(fd, at) != 0) _exit(2);
++}
+ static void slot_loop (int slot, int generation, int arm_crash) {
+@@ -158,3 +169,3 @@
+     char fn[300]; rec_name(fn, sizeof fn, g_path, slot);
+-    int fd = open(fn, O_WRONLY | O_APPEND | O_CREAT | O_BINARY, 0644); if (fd < 0) _exit(2);
++    int fd = open(fn, O_RDWR | O_APPEND | O_CREAT | O_BINARY, 0644); if (fd < 0) _exit(2); cut_torn(fd);
+     rec_t R; memset(&R, 0, sizeof R);
+@@ -219,3 +230,3 @@
+ static int viol_total (const viol *V);
+-static int g_choice[256], g_nchoice, g_cand[256], g_nenc;      // the placements of the transactions in doubt that have more than one candidate: which one this try takes, and how many there were
++static int g_choice[MAXPLACES], g_nchoice, g_cand[MAXPLACES], g_nenc;      // the placements of the transactions in doubt that have more than one candidate: which one this try takes, and how many there were
+ static void replay_once (txset *S, model *M, viol *V) {
+@@ -243,3 +254,3 @@
+           for (size_t d = 0; d < S->ndoubt && nc < 64; d++) if (!used[d] && S->doubt[d]->snap < e && reads_fit(S->doubt[d], M)) cl[nc++] = d;
+-          if (nc) { int k = g_nenc++; int c = k < g_nchoice ? g_choice[k] : 0; if (c >= nc) c = nc - 1; if (k < 256) g_cand[k] = nc; pick = cl[c]; } }
++          if (nc) { int k = g_nenc++; int c = k < g_nchoice ? g_choice[k] : 0; if (c >= nc) c = nc - 1; if (k < MAXPLACES) g_cand[k] = nc; pick = cl[c]; } }
+         if (pick == (size_t)-1) {
+@@ -267,8 +278,8 @@
+ static void replay (txset *S, model *M, viol *V) {
+-    int keys = M->keys, best_choice[256], best_n = 0, tries = 0; int cand[256], nenc = 0;
++    int keys = M->keys, best_choice[MAXPLACES], best_n = 0, tries = 0; int cand[MAXPLACES], nenc = 0;
+     g_nchoice = 0; g_quiet = 1; g_stop = 1;
+     model B = new_model(keys); viol VB; memset(&VB, 0, sizeof VB); replay_once(S, &B, &VB); tries++;
+-    int first_total = viol_total(&VB); nenc = g_nenc < 256 ? g_nenc : 256; memcpy(cand, g_cand, sizeof cand);
++    int first_total = viol_total(&VB); nenc = g_nenc < MAXPLACES ? g_nenc : MAXPLACES; memcpy(cand, g_cand, sizeof cand);
+     int found = first_total == 0 && !g_aborted; memcpy(best_choice, g_choice, sizeof best_choice);
+-    int choice[256] = {0};
++    int choice[MAXPLACES] = {0};
+     while (!found && tries < 5000) {                                                                     // (the next vector of choices, like an odometer over the ambiguous placements)
+@@ -276,7 +287,7 @@
+         if (k < 0) break;
+-        choice[k]++; for (int j = k + 1; j < 256; j++) choice[j] = 0;
+-        memcpy(g_choice, choice, sizeof choice); g_nchoice = 256;
++        choice[k]++; for (int j = k + 1; j < MAXPLACES; j++) choice[j] = 0;
++        memcpy(g_choice, choice, sizeof choice); g_nchoice = MAXPLACES;
+         model T = new_model(keys); viol VT; memset(&VT, 0, sizeof VT); replay_once(S, &T, &VT); tries++;
+-        nenc = g_nenc < 256 ? g_nenc : 256; memcpy(cand, g_cand, sizeof cand);
+-        if (viol_total(&VT) == 0 && !g_aborted) { found = 1; memcpy(best_choice, choice, sizeof choice); best_n = 256; free(T.m); free(T.owner); break; }
++        nenc = g_nenc < MAXPLACES ? g_nenc : MAXPLACES; memcpy(cand, g_cand, sizeof cand);
++        if (viol_total(&VT) == 0 && !g_aborted) { found = 1; memcpy(best_choice, choice, sizeof choice); best_n = MAXPLACES; free(T.m); free(T.owner); break; }
+         free(T.m); free(T.owner);
+--- a/test/mw_shared.c
++++ b/test/mw_shared.c
+@@ -1 +1,2 @@
++// Changed by the Aquarium project, 2026-12-25: the background thread may have folded everything before test_segments does.
+ // Multi-process Multi-Writer (URI mw_mp=1): the shared version index and the segmented log.
+@@ -89,2 +90,6 @@
+     mw_compact_result r = compact(db);
++    for (int i = 0; i < 100 && r.pages_written == 0; i++) {                     // the background thread was faster: one more commit to fold
++        CHECK_RC(mw_exec(db, "UPDATE log SET pad=randomblob(3000) WHERE seq=1"), SQLITE_OK);
++        r = compact(db);
++    }
+     CHECK(r.pages_written > 0);

@@ -4,7 +4,7 @@ Status: accepted · Decided by: owner · Related: STK-08, DAT-11, QUA-01, REL-03
 
 ## Context
 
-sqlite-multiwriter 0.7.0 has six errors that a program which runs for years meets. It keeps the commits of all
+sqlite-multiwriter 0.7.0 has nine errors, most of which a program that runs for years meets. It keeps the commits of all
 processes in a log of files of 16 MB, the segments, and folds them into the database once a second.
 
 **Deleted segments stay in use.** The process that folds deletes the folded segments and lets go of them. Every other
@@ -40,6 +40,16 @@ and then waits for the lock. Meanwhile the last process folds its log into the f
 goes on with the old size, and with it every process that opens the database after it: each read fails as malformed
 until all of them have closed the database.
 
+**A process killed during a commit can stop all others.** The commits are found through an index in a file that all
+processes share. A process that finds the lock of a dead one finishes its commit when the log holds all of it. The index
+has room for 4 million entries, and a reader that stays open keeps the old ones in it. When it is so full that the rest
+of the commit has no room, the extension marked the database as broken: every commit of every process ended with an I/O
+error until all had closed the database. Nothing that was committed was lost.
+
+**Two smaller errors in the C code.** The background thread and a fold that the program asks for used the same mark
+without a lock, and empty lists were sorted through a null pointer. Neither had a visible effect with today's compilers.
+The sanitizers of the compiler report both, and such reports hide the next real error.
+
 ## Decision
 
 Aquarium changes the extension with one patch, `config/build/patches/sqlite-multiwriter-0.7.0.patch`:
@@ -55,12 +65,18 @@ Aquarium changes the extension with one patch, `config/build/patches/sqlite-mult
 5. A log that has only its first segment, and in it no header at all, is begun anew. This also opens a database that an
    older version left behind this way. A damaged header is refused as before, because commits can follow it.
 6. The first process takes the size of the file once it holds the lock.
+7. A commit of a dead process that has no room in the index stays pending. No other commit goes past it: the program gets
+   `SQLITE_BUSY_SNAPSHOT`, which it answers by trying again. Whoever takes the lock next finishes it once there is room:
+   the next commit, or the background thread within a second. The last process that closes the database finishes it as
+   well, or leaves the log for the next start.
+8. The mark of the next fold is atomic.
+9. An empty list is not sorted.
 
-The version is `0.7.0+patched.1`, and every start checks it together with the version of SQLite.
+The version is `0.7.0+patched.2`, and every start checks it together with the version of SQLite.
 
 ## Why
 
-Code around the extension solves none of the six reliably, one of the reasons of
+Code around the extension solves none of the nine reliably, one of the reasons of
 [ADR 0018](0018-change-a-package-when-a-fix-around-it-is-not-enough.md).
 
 A way around the first exists, but it is not reliable. A process that opens one more connection with a much shorter
@@ -111,8 +127,10 @@ finding.
 
 The stage `native` of the image applies the patch to the unchanged archive and stops when its lines do not match. The
 release carries that archive, not a finished build: the image has always built the extension from its source for each
-architecture. Every change but the second has a test that fails without it. The error behind the second shows itself
-only by chance, or with pauses built into the extension. All six are offered to the authors, the second one with the
-program that shows the error. Every new version of the extension is checked for all of them: once a version has them,
-Aquarium builds that one unchanged. A new SQLite is never taken alone: its changes are read for what the extension
-depends on, and the tests of the extension run against it first.
+architecture. Each of the first six changes but the second has a test in Aquarium that fails without it. The error
+behind the second shows itself only by chance, or with pauses built into the extension. The last three have tests of the
+extension itself, which are part of the patch: `scripts/maintain/test_multiwriter` builds it and runs its whole test
+suite, also with the sanitizers of the compiler, after every change of the patch and with every new version. All nine
+are offered to the authors, the second one with the program that shows the error. Every new version of the extension is
+checked for all of them: once a version has them, Aquarium builds that one unchanged. A new SQLite is never taken alone:
+its changes are read for what the extension depends on, and the tests of the extension run against it first.

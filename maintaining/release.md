@@ -232,7 +232,8 @@ test and the stages that never ran are repeated, nothing from the start.
    - **the proof:** `python3 scripts/maintain/release_proof.py X.Y.Z PROJECT PROJECT` with the folders of both probe
      projects. It checks that each is committed and was green with a whole `scripts/gates full` after the last change of
      the branch that is not only text, checks the attachments, and runs `standards_release.py check`, `scripts/gates
-     check` and `scripts/gates full --part checks` itself. Without it the [lock](../MAINTAINING.md#locks) lets no release
+     check` and `scripts/gates full --part checks` itself; what was green there on the same files is not run again
+     ([the gates](../docs/development.md#the-gates)). Without it the [lock](../MAINTAINING.md#locks) lets no release
      branch out. A new commit on the branch needs a new proof.
 
 ## 4. Publishing

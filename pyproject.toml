@@ -419,6 +419,8 @@ addopts = [
     "--disable-socket",
     "--allow-unix-socket",
     "--allow-hosts=127.0.0.1,::1",
+    # With -n: a worker without tests takes some of another's, so that a long test does not leave the others idle.
+    "--dist=worksteal",
 ]
 xfail_strict = true
 # A connection or file left open fails the test that the garbage collector catches it in, so that
@@ -554,7 +556,7 @@ do_not_mutate = ["src/app/modules/*/application/ports/*"]
 # as the dev checkout and the program skips the mount check of /data (CTR-13).
 # mutmut copies a single file only into a folder that is already there: frontend/build/ and .github/workflows/ go as folders.
 also_copy = [
-    ".agents/", "chat/", "config/", "docs/", "reference/", "scripts/", "frontend/src/styles/", "frontend/build/",
+    ".agents/", "chat/", "config/", "docs/", "reference/", "scripts/", "frontend/src/styles/", "frontend/build/", "frontend/tests/",
     "frontend/package-lock.json", "frontend/stryker.config.json", ".git/", "LICENSE", "THIRD_PARTY_NOTICES.md",
     "uv.lock", "Dockerfile", ".gitignore", "biome.json", ".github/workflows/",
 ]

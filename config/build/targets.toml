@@ -133,7 +133,7 @@ chromium-headless-shell = "160.0.8195.19"
 # `sqlite` is the SQLite of the bundled Python that this version was tested with: every start checks both and refuses to
 # start on any difference, or when the extension is missing or does not load; there is no fallback to plain SQLite. A
 # new Python or extension version changes the value here together with its tests.
-version = "0.7.0+patched.1"
+version = "0.7.0+patched.2"
 sqlite = "3.55.0"
 license = "Apache-2.0"
 

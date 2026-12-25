@@ -31,13 +31,19 @@ from typing import TYPE_CHECKING, Literal
 
 from app.kernel.errors import AppError, RefusedError, UnsupportedVersionError
 from app.kernel.events import Event
+from app.platform import retries
 from app.platform.config_files import ConfigFiles
 from app.platform.gateways.relational_gateway.connection import (
+    RETRY_SECONDS,
     ExternalDatabase,
     ExternalDatabaseOutdatedError,
     ExternalDatabaseUnavailableError,
 )
-from app.platform.gateways.relational_gateway.dialects import kept_counters, migration_lock
+from app.platform.gateways.relational_gateway.dialects import (
+    being_changed,
+    kept_counters,
+    migration_lock,
+)
 
 if TYPE_CHECKING:
     from alembic.config import Config
@@ -221,8 +227,14 @@ class ExternalMigrations:
             RefusedError: `external_db_interrupted`, a restore of it ended halfway.
         """
         with self._database.connection(retry=retry) as connection, self._database.refusing():
-            require_whole(connection, self.shown)
-            return read_schema(connection, self._versions)
+
+            @retries.retry(on=being_changed, attempts=10, timeout=RETRY_SECONDS)
+            def read() -> Schema:
+                connection.rollback()  # what an earlier try began
+                require_whole(connection, self.shown)
+                return read_schema(connection, self._versions)
+
+            return read()
 
     def state(self) -> SchemaState | Literal["interrupted"] | None:
         """Whether the tables are current, with one attempt to connect; `None` when unknown.

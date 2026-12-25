@@ -75,8 +75,8 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
 
 ## Gates and runs
 
-- **After an aborted gate** run the whole level again: an early red hook hides the later ones. A `full` that stopped
-  at its first failure is not started from scratch: check the red part, then run each stage that never ran.
+- **After an aborted gate** run the whole level again: an early red hook hides the later ones. After
+  the fix the same command does so: it skips every part that was green on the same files.
 - **A run in the background** reported as failed may still be running: check with `ps` before starting the same run
   by hand (same container names). A script with `exec > >(tee …)` lives on.
 - **One thing at a time in a clone.** While a commit or the gates run, nothing else starts in the same clone, no check

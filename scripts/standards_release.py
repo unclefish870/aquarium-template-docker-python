@@ -1062,6 +1062,11 @@ _BLOCK_START = re.compile(r"\s*(?:$|[-*+] |\d+[.)] |#|\||!\[|>|<|---|\*\*\*|___)
 _BLOCK_END = re.compile(r"\s*(?:#|\||!\[|<|---\s*$|\*\*\*\s*$|___\s*$)|.*(?: {2}|\\)$")
 
 
+def _in_code_span(text: str) -> bool:
+    """Whether a code span that begins in this text is still open at its end."""
+    return "`" in re.sub(r"(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)", "", text)
+
+
 def unwrap(markdown: str) -> str:
     """Joins the wrapped lines of every paragraph, list item and quote into one line.
 
@@ -1084,7 +1089,10 @@ def unwrap(markdown: str) -> str:
             and quote
             and previous.lstrip().startswith(">")
             and quote["text"]
-            and not _BLOCK_START.match(quote["text"])
+            and (
+                not _BLOCK_START.match(quote["text"])
+                or (quote["text"].lstrip()[:1] == "<" and _in_code_span(previous))
+            )
             and not _BLOCK_END.match(previous)
         )
         if continues_quote and quote:
@@ -1096,7 +1104,11 @@ def unwrap(markdown: str) -> str:
             and previous.strip()
             and not previous.startswith("    ")
             and not previous.lstrip().startswith(">")
-            and not _BLOCK_START.match(line)
+            # "<name>" at the start of a line is no HTML while a code span is open.
+            and (
+                not _BLOCK_START.match(line)
+                or (line.lstrip()[:1] == "<" and _in_code_span(previous))
+            )
             and not _BLOCK_END.match(previous)
         )
         if joins:

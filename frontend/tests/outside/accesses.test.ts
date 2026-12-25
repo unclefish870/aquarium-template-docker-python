@@ -15,7 +15,7 @@ import {
   originHost,
   strongRole,
 } from "../../src/outside/accesses";
-import { enabled, mountApp as mounted, shown, typeInto, unmountAll } from "../app/mount";
+import { enabled, fill, mountApp as mounted, unmountAll } from "../app/mount";
 import { answers, MEMBER, server } from "../server";
 
 async function mountApp(path: string) {
@@ -81,7 +81,7 @@ function confirming(): void {
 }
 
 async function confirmWith(label: string): Promise<void> {
-  typeInto(await shown<HTMLInputElement>(".modal input[type=password]"), "mine");
+  await fill(".modal input[type=password]", "mine");
   (await enabled(".modal button", label)).click();
   await flushPromises();
 }

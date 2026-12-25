@@ -20,6 +20,10 @@
 #   scripts/gates verify --failed  after a red `verify` or `full` and its fix: the fast gates, then only the Python and
 #                                  browser tests that failed on their last run (`full --failed` is the same)
 #
+# A level consists of parts, and a part that was green is not run again on the same files, whichever level ran it (see
+# "The parts of a run" below). So after a red run and its fix the same command goes on where it stopped. With 8 threads
+# and 15 GB of memory, the parts that do not disturb each other run side by side. Every run ends with the parts' times.
+#
 # One `check`, `verify`, `full` or `mutation` runs on a machine at a time: a second one, from another agent, worktree or
 # project, waits until the first has ended (QUA-14), as both would share the CPUs, the memory and /dev/shm.
 #
@@ -246,6 +250,231 @@ core_tests_needed() {  # $1 = tree
   return 1
 }
 
+# --- The parts of a run (QUA-14) -------------------------------------------------------------------------------------
+# A level is a list of parts. A part that was green counts as long as every file it can depend on, the test package and
+# the tools (their versions are files too) are the same, whichever level ran it; a level all of whose parts are green
+# on the same files is a whole green run. So after a red part only what the fix concerns runs again, with the same
+# command. The records lie in .git/aquarium/parts/, one file per part, and hold for this computer only.
+PARTS=$(git rev-parse --path-format=absolute --git-path aquarium/parts)
+TREE=''
+LEVEL_RANK=2       # 1: `check` and the commit hook; 2: `verify` and `full` (coverage, the examples of the package)
+CURRENT=''         # the part that runs now
+AUDIT_SECONDS=86400  # a green audit against sources outside the project holds for a day
+
+# What a part does not read, as globs. A file of no list belongs to every part, so a new file runs all of them. The
+# tests are watched while they run: one that opens a file its part leaves out fails (tests/conftest.py).
+PROSE='*.md docs/* maintaining/* chat/* .agents/* .claude/* .cursor/* .gemini/* .github/* scripts/maintain/*'
+leaves_out() {  # $1 = part
+  local quick='tests/unit/* tests/contract/* tests/structure/* tests/template/*'
+  case $1 in
+    integration) echo "$PROSE tests/e2e/* tests/browser/* $quick" ;;
+    programs) echo "$PROSE tests/e2e/* tests/browser/* tests/template/*" ;;
+    browser) echo "$PROSE tests/e2e/* tests/integration/* $quick" ;;
+    serial) echo "$PROSE tests/e2e/*" ;;
+    vitest | image | image-run | image-serve) echo "$PROSE tests/*" ;;
+    audits) echo "$PROSE" ;;  # an exception names a test that guards it
+    image-storage | image-database)
+      echo "$PROSE tests/e2e/* tests/browser/* tests/unit/* tests/structure/* tests/template/*"
+      ;;
+  esac
+}
+# ... and what it does read of these: the program shows two texts, and the image carries them; the tests of the API
+# take its description, and those of the workbench compare it with a rule.
+keeps() {  # $1 = part
+  local texts='THIRD_PARTY_NOTICES.md reference/README.md'
+  case $1 in
+    integration | programs | serial) echo "$texts docs/openapi.json" ;;
+    vitest) echo "$texts .agents/skills/aquarium-stack/references/rules-stack.md" ;;
+    image-serve) echo "$texts tests/e2e/network tests/e2e/serve tests/support/https_proxy.py" ;;
+    image-*) echo "$texts tests/e2e/network tests/e2e/${1#image-}" ;;
+    *) echo "$texts" ;;
+  esac
+}
+
+# The state of everything the part $1 can depend on, as one hash.
+part_key() {
+  local commit=''
+  # The hooks and the search for secrets also look at the commits.
+  [[ $1 != static && $1 != history ]] || commit=$(git rev-parse HEAD 2>/dev/null || true)
+  {
+    echo "1 $1 $(uname -m) $commit"
+    git ls-tree -r "$TREE" | awk -F '\t' -v out="$(leaves_out "$1")" -v keep="$(keeps "$1")" '
+      function globs(text, list, i, n) {
+        n = split(text, list, " ")
+        for (i = 1; i <= n; i++) {
+          gsub(/[.]/, "[.]", list[i])
+          gsub(/[*]/, ".*", list[i])
+          list[i] = "^" list[i] "$"
+        }
+        return n
+      }
+      function matches(path, list, n, i) { for (i = 1; i <= n; i++) if (path ~ list[i]) return 1; return 0 }
+      BEGIN { outs = globs(out, o); keeps = globs(keep, k) }
+      !matches($2, o, outs) || matches($2, k, keeps)'
+  } | git hash-object --stdin
+}
+
+# What the part $1 ran when it ran not everything: its selection ($2, may be empty) and, for the tests of Python, those
+# left out; `-` is all.
+part_selection() {
+  local selection=$2
+  case $1 in
+    quick | integration | programs | browser | pruned | serial)
+      if [[ ${AQUARIUM_PROJECT_TESTS_ONLY:-} == 1 ]]; then selection+=" project ${AQUARIUM_CORE_TESTS_ALSO:-}"; fi
+      ;;
+  esac
+  if [[ -z $selection ]]; then echo -; else git hash-object --stdin <<<"$selection"; fi
+}
+
+# Where the tests of the part $1 (with its selection, if any) with the state $2 keep their coverage.
+part_coverage() { echo "$PARTS/coverage-$1-$2"; }
+
+# Succeeds when the part $1 (<name> or <name>:<selection>) was green on this state, with this level and this package,
+# or with one that tests more.
+part_is_green() {
+  local name=${1%%:*} selection='' oldest=0 level=$LEVEL_RANK
+  [[ $1 != *:* ]] || selection=${1#*:}
+  [[ $name != audits ]] || oldest=$(($(date +%s) - AUDIT_SECONDS))
+  PART_KEY=$(part_key "$name")
+  PART_SELECTION=$(part_selection "$name" "$selection")
+  # These do the same in every level.
+  case $name in static | audits | history | image | image-run | image-storage | image-database) level=1 ;; esac
+  [[ -f $PARTS/$name ]] || return 1
+  awk -v key="$PART_KEY" -v level="$level" -v package="$(rank "$PACKAGE")" -v selection="$PART_SELECTION" \
+    -v oldest="$oldest" '
+    $1 == key && $2 >= level && $3 >= package && ($4 == "-" || $4 == selection) && $5 >= oldest { found = 1 }
+    END { exit !found }' "$PARTS/$name" || return 1
+  case $name in
+    quick | integration | programs | browser | pruned | serial)
+      ((LEVEL_RANK < 2)) || [[ -e $(part_coverage "$1" "$PART_KEY") ]]
+      ;;
+  esac
+}
+
+# Runs the part $1 with the command that follows, unless it was green on the same state. A red one ends the script here;
+# `ended` says so.
+part() {
+  local what=$1 begin
+  local name=${what%%:*}
+  shift
+  if part_is_green "$what"; then
+    echo "== $what: green before on the same files, tools and package, not run again (QUA-14)"
+    part_time "$(date +%s)" 0 before "$what"
+    return 0
+  fi
+  local key=$PART_KEY selection=$PART_SELECTION
+  mkdir -p "$PARTS"
+  CURRENT=$what
+  begin=$(date +%s)
+  CURRENT_BEGIN=$begin
+  AQUARIUM_PART_LEAVES_OUT=$(leaves_out "$name")
+  AQUARIUM_PART_KEEPS=$(keeps "$name")
+  export AQUARIUM_PART_LEAVES_OUT AQUARIUM_PART_KEEPS
+  "$@"
+  unset AQUARIUM_PART_LEAVES_OUT AQUARIUM_PART_KEEPS
+  CURRENT=''
+  part_time "$begin" "$(($(date +%s) - begin))" green "$what"
+  if [[ $(worktree) != "$TREE" ]]; then
+    echo "== $what: green, but files changed while the gates ran: it runs again next time (QUA-14)"
+    return 0
+  fi
+  {
+    tail -n 50 "$PARTS/$name" 2>/dev/null || true
+    echo "$key $LEVEL_RANK $(rank "$PACKAGE") $selection $(date +%s)"
+  } >"$PARTS/$name.new"
+  mv "$PARTS/$name.new" "$PARTS/$name"
+}
+
+part_time() { mkdir -p "$PARTS"; echo "$1 $2 $3 $4" >>"$PARTS/times"; }  # begin, seconds, result, part
+
+# The end of a lane or of the whole run: names the red part, and the whole run shows the times.
+OWNS_TIMES=0
+ended() {
+  local status=$?
+  if ((status != 0)) && [[ -n $CURRENT ]]; then
+    part_time "$CURRENT_BEGIN" "$(($(date +%s) - CURRENT_BEGIN))" red "$CURRENT"
+  fi
+  if ((OWNS_TIMES)); then print_times; fi
+}
+
+begin_times() {  # $1 = the command that goes on after a red part
+  mkdir -p "$PARTS"
+  : >"$PARTS/times"
+  AGAIN=$1
+  RUN_BEGIN=$(date +%s)
+  OWNS_TIMES=1
+  trap ended EXIT
+}
+
+print_times() {
+  local red
+  [[ -s $PARTS/times ]] || return 0
+  echo "== times of the parts, some side by side; $(($(date +%s) - RUN_BEGIN)) s in all (QUA-14)"
+  sort -n -k 1,1 "$PARTS/times" | while read -r _ seconds state part; do
+    printf '  %5d s  %-7s %s\n' "$seconds" "$state" "$part"
+  done
+  if grep -q ' red ' "$PARTS/times"; then
+    red=$(sed -n 's/^[0-9]* [0-9]* red //p' "$PARTS/times" | paste -sd, - | sed 's/,/, /g')
+    echo "== red: $red. After the fix run" \
+      "$AGAIN again: only the parts the fix concerns and those not green yet run."
+  fi
+}
+
+# Independent parts run side by side when the computer has room for them: 8 threads and 15 GB of memory, as Docker sees
+# them; the tests that need the machine for themselves run after all others.
+side_by_side() {
+  local cpus memory
+  read -r cpus memory < <(docker info --format '{{.NCPU}} {{.MemTotal}}' 2>/dev/null || echo 0 0)
+  ((cpus >= 8 && memory >= 15000000000))
+}
+
+# Starts the command after $1 beside the others; `end_lanes` shows its output and its end.
+LANES=()
+begin_lane() {
+  local name=$1 stopped=0
+  shift
+  mkdir -p "$PARTS"
+  rm -f "$PARTS/lane-$name.begun"
+  trap 'stopped=1' INT TERM  # until the lane is known and can be ended
+  set -m  # a process group of its own, which stop_lanes ends with everything below it
+  (
+    set +m
+    trap ended EXIT
+    trap - INT TERM
+    : >"$PARTS/lane-$name.begun"
+    OWNS_TIMES=0
+    "$@"
+  ) >"$PARTS/lane-$name.log" 2>&1 </dev/null &
+  set +m
+  LANES+=("$! $name")
+  # Before that, the lane can lose a signal with the trap it was born with.
+  while [[ ! -e $PARTS/lane-$name.begun ]] && kill -0 "$!" 2>/dev/null; do sleep 0.02; done
+  rm -f "$PARTS/lane-$name.begun"
+  trap 'stop_lanes; exit 130' INT TERM
+  if ((stopped)); then stop_lanes; exit 130; fi
+}
+
+end_lanes() {
+  local lane status=0 one
+  for lane in ${LANES[@]+"${LANES[@]}"}; do
+    one=0
+    wait "${lane% *}" || one=$?
+    cat "$PARTS/lane-${lane#* }.log"
+    rm -f "$PARTS/lane-${lane#* }.log"
+    ((one == 0)) || status=1
+  done
+  LANES=()
+  trap - INT TERM
+  return $status
+}
+
+stop_lanes() {
+  local lane
+  for lane in ${LANES[@]+"${LANES[@]}"}; do kill -TERM -- "-${lane% *}" 2>/dev/null || true; done
+  wait || true
+}
+
+# The fast gate: every hook, or only the hook $1; SKIP leaves one out.
 fast() {
   # The fast gate runs every unit, contract and structural test, never only the project's (QUA-14).
   unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
@@ -255,20 +484,47 @@ fast() {
   cp "$(git rev-parse --git-path index)" "$index"
   GIT_INDEX_FILE=$index git add --all
   # AQUARIUM_GATES: no commit is being made, so the current-state hook checks only the form (GIT-12).
-  AQUARIUM_GATES=1 GIT_INDEX_FILE=$index pre-commit run --all-files || { rm -f "$index"; return 1; }
+  AQUARIUM_GATES=1 GIT_INDEX_FILE=$index pre-commit run ${1:+"$1"} --all-files || { rm -f "$index"; return 1; }
   rm -f "$index"
 }
 
+# The memory of the computer in GB, rounded down; 8 when it cannot be read.
+memory_gb() {
+  awk '/^MemTotal:/ { print int($2 / 1000000); found = 1 } END { if (!found) print 8 }' /proc/meminfo 2>/dev/null ||
+    echo 8
+}
+
+# How many of the other tests run at a time: one per thread of the processor, with 1.5 GB of memory each (QUA-09).
+test_workers() {
+  local cpus=${1:-$(nproc 2>/dev/null || echo 4)} memory=${2:-$(memory_gb)}
+  local workers=$((memory * 2 / 3))
+  ((workers <= cpus)) || workers=$cpus
+  ((workers >= 1)) || workers=1
+  echo "$workers"
+}
+TEST_WORKERS=$(test_workers)
+
+# The hooks of the fast gate without its tests.
+static_hooks() {
+  echo "== the hooks of the fast gate, without its tests"
+  SKIP=pytest fast
+}
+
+# The tests of the fast gate: every unit, contract and structural test (the hook `pytest`).
+quick_tests() {
+  echo "== all unit, contract and structural tests, $TEST_WORKERS at a time, in a random order (QUA-09)"
+  pytest -q -n "$TEST_WORKERS" -m "not heavy and not serial" --ignore=tests/integration --ignore=tests/e2e \
+    --ignore=tests/browser
+}
+
 # How many tests marked `heavy` run at a time: each starts its own serve and browser or builds the interface (QUA-09).
-# Scales with CPU count (1 on 2-CPU runners, up to 4 on developer workstations) so small CI runners are not starved.
+# One per two threads and 3 GB of memory, at most 8, so that a small computer or CI runner is not starved.
 heavy_workers() {
-  local cpus=${1:-$(nproc 2>/dev/null || echo 4)}
+  local cpus=${1:-$(nproc 2>/dev/null || echo 4)} memory=${2:-$(memory_gb)}
   local workers=$((cpus / 2))
-  if ((workers < 1)); then
-    workers=1
-  elif ((workers > 4)); then
-    workers=4
-  fi
+  ((workers <= memory / 3)) || workers=$((memory / 3))
+  ((workers <= 8)) || workers=8
+  ((workers >= 1)) || workers=1
   echo "$workers"
 }
 HEAVY_WORKERS=$(heavy_workers)
@@ -349,9 +605,7 @@ check_code() {  # $1 = changed paths, $2 = tree
   local changed=$1 tree=$2 files german
   unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
   if [[ $PART == static ]]; then
-    export SKIP=pytest  # the parts unit-K/N run the hook's tests
-    fast
-    unset SKIP
+    static_hooks  # the parts unit-K/N run the hook's tests
     echo "== Vitest, all tests"
     python3 scripts/vue.py related
     return
@@ -359,7 +613,7 @@ check_code() {  # $1 = changed paths, $2 = tree
   if [[ $PART == int-* ]]; then
     [[ -f frontend/package-lock.json ]] && python3 scripts/vue.py install
     echo "== slice ${PART#int-} of the integration tests, in parallel, in a random order (QUA-09)"
-    selected_tests pytest -q -n auto --slice "${PART#int-}" -m "$(deep "not serial and not heavy")" \
+    selected_tests pytest -q -n "$TEST_WORKERS" --slice "${PART#int-}" -m "$(deep "not serial and not heavy")" \
       tests/integration
     return
   fi
@@ -382,60 +636,74 @@ check_code() {  # $1 = changed paths, $2 = tree
   if [[ $PART == unit-* ]]; then
     [[ -f frontend/package-lock.json ]] && python3 scripts/vue.py install
     echo "== slice ${PART#unit-} of the unit, contract and structural tests, in parallel (QUA-09)"
-    selected_tests pytest -q -n auto --slice "${PART#unit-}" -m "not heavy and not serial and not deep" \
+    selected_tests pytest -q -n "$TEST_WORKERS" --slice "${PART#unit-}" -m "not heavy and not serial and not deep" \
       tests/unit tests/contract tests/structure tests/template
     return
   fi
-  if in_part unit; then fast; fi
+  if in_part unit; then
+    part static static_hooks
+    part quick quick_tests
+  fi
   # The fast gates install the npm packages on the way (scripts/vue.py); a part without them installs them itself, or
   # the tests that build the interface would be skipped.
   if ! in_part unit && [[ -f frontend/package-lock.json ]]; then python3 scripts/vue.py install; fi
   core_tests_needed "$tree" || true  # left out: it exports AQUARIUM_PROJECT_TESTS_ONLY
   if in_part integration && touches "$changed" "$PYTHON"; then
-    echo "== integration tests, in parallel, in a random order (QUA-09)"
-    selected_tests pytest -q -n auto -m "$(deep "not serial and not heavy")" tests/integration
+    echo "== integration tests, $TEST_WORKERS at a time, in a random order (QUA-09)"
+    part integration selected_tests pytest -q -n "$TEST_WORKERS" -m "$(deep "not serial and not heavy")" \
+      tests/integration
   fi
   if in_part unit && touches "$changed" "$PYTHON"; then
     echo "== the unit and integration tests with processes or a program of their own, $HEAVY_WORKERS at a time"
-    selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "heavy and not serial")" tests/unit tests/integration
+    part programs selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "heavy and not serial")" tests/unit \
+      tests/integration
   fi
   if in_part unit && touches "$changed" "$FRONTEND"; then
     files=$(matching "$changed" 'frontend/src/* frontend/tests/*' | sed 's|^frontend/||')
     if [[ $changed == '*' ]] || touches "$changed" 'frontend/*.json frontend/*.ts frontend/*.js config/frontend/*'; then
       echo "== Vitest, all tests (the frontend's configuration changed)"
-      python3 scripts/vue.py related
+      part vitest python3 scripts/vue.py related
     elif [[ -n $files ]]; then
       echo "== Vitest, the tests of the changed files"
       # shellcheck disable=SC2086  # one argument per path
-      python3 scripts/vue.py related $files
+      part "vitest:${files//$'\n'/ }" python3 scripts/vue.py related $files
     fi
   fi
   if in_part integration && touches "$changed" "$WEB"; then
     echo "== the browser tests, $HEAVY_WORKERS at a time"
-    selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "heavy and not serial")" tests/browser
+    part browser selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "heavy and not serial")" tests/browser
   fi
   # Only the template has the matrix of pruned blocks; a project drops tests/template/ in its setup step (SET-04).
   if in_part pruned && [[ -d tests/template ]] \
     && { touches "$changed" "$BUNDLES" || marked "$(matching "$changed" 'frontend/*')" '[a-z-]+'; }; then
     echo "== the interface without each of its blocks, $HEAVY_WORKERS at a time"
-    selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "heavy and not serial")" \
+    part pruned:frontend selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "heavy and not serial")" \
       tests/template/test_pruned_frontend.py
   fi
   # aquarium:begin block external-access
   if in_part unit && [[ -d tests/template ]] \
     && { touches "$changed" "$PRUNE" || marked "$changed" external-access; }; then
     echo "== the program without the block external-access: what is left of it, and the copy's own tests"
-    selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "not serial")" tests/template/test_pruned_outside.py
+    part pruned:external-access selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "not serial")" \
+      tests/template/test_pruned_outside.py
   fi
   # aquarium:end block external-access
   # aquarium:begin language de
   german="$PRUNE config/frontend/i18n/* config/settings/settings.xml src/app/kernel/settings.py"
   if in_part pruned && [[ -d tests/template ]] && { touches "$changed" "$german" || marked "$changed" de; }; then
     echo "== the program without German (English only), and the copy's own tests"
-    selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "not serial")" tests/template/test_pruned_english.py
+    part pruned:english selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "not serial")" \
+      tests/template/test_pruned_english.py
   fi
   # aquarium:end language de
-  local serial=()
+  if ((!SERIAL_LATER)); then check_serial "$changed"; fi
+  unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
+}
+
+# The tests of `check` that need the machine for themselves; with other parts beside, they wait for the end of those.
+SERIAL_LATER=0
+check_serial() {  # $1 = changed paths
+  local changed=$1 serial=()
   if touches "$changed" "$WEB"; then serial+=(tests/browser); fi
   if touches "$changed" "$BUNDLES"; then serial+=(tests/integration/test_vue_bundles.py); fi
   if touches "$changed" "$SCRATCH"; then serial+=(tests/unit/platform/test_scratch.py); fi
@@ -445,9 +713,8 @@ check_code() {  # $1 = changed paths, $2 = tree
   fi
   if in_part unit && ((${#serial[@]})); then
     echo "== the tests that need the machine or a shared file for themselves: ${serial[*]}"
-    selected_tests pytest -q -m "$(deep serial)" ${serial[@]+"${serial[@]}"}
+    part "serial:${serial[*]}" selected_tests pytest -q -m "$(deep serial)" ${serial[@]+"${serial[@]}"}
   fi
-  unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
 }
 
 # What a package adds (QUA-14): the examples of the properties, the stress tests (`deep`), the coverage limits
@@ -469,14 +736,27 @@ selected_tests() {
   ((status == 0 || status == 5))
 }
 
-full_checks() {
-  fast
+# Vitest and the checks that need no test of Python: beside the tests, or in a job of their own in the CI.
+full_side() {
+  part vitest vitest_with_coverage
+  part audits audits
+  part history history_checks
+}
+
+vitest_with_coverage() {
   echo "== Vitest with coverage (Vue components, UI-09, QUA-10)"
   python3 scripts/vue.py test
+}
+
+# They ask databases outside the project, whose answer changes without a change here: green for a day (AUDIT_SECONDS).
+audits() {
   echo "== pip-audit (every package of uv.lock, SEC-13)"
   python3 scripts/python_audit.py
   echo "== npm audit (SEC-13)"
   python3 scripts/vue.py audit
+}
+
+history_checks() {
   echo "== license audit (LIC-02, LIC-05, QUA-14)"
   python3 scripts/licenses.py audit
   echo "== gitleaks over the history"
@@ -496,20 +776,59 @@ api_stability() {
 }
 # aquarium:end block external-access
 
-full_pytest() {  # $1 = tree, $2 = core_ran (1 or 0), remaining args passed to pytest (e.g. --ignore=tests/browser)
-  local tree=$1 core_ran=$2 include
-  shift 2
-  echo "== all tests with coverage, package $PACKAGE: in parallel, in a random order (QUA-09)"
-  HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q -n auto "$@" -m "$(deep "not serial and not heavy")" --cov \
-    --cov-report=
-  echo "== the tests with their own serve and browser or a build of the interface, $HEAVY_WORKERS at a time"
-  HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q -n "$HEAVY_WORKERS" "$@" -m "$(deep "heavy and not serial")" \
-    --cov --cov-append --cov-report=
-  echo "== the tests that need the machine or a shared file for themselves, one at a time"
-  HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q "$@" -m "$(deep serial)" --cov --cov-append --cov-report=term
+# One group of tests with coverage: $1 = part, $2 = how many at a time (0: one after the other), $3 = marker, then the
+# rest for pytest. Every part keeps its coverage, so that one that runs again joins those that were green before.
+tests_with_coverage() {
+  local name=${1%%:*} workers=() data marker=$3
+  data=$(part_coverage "$1" "$PART_KEY")
+  [[ $2 == 0 ]] || workers=(-n "$2")
+  [[ $name == quick ]] || marker=$(deep "$3")  # as in the commit hook, every one of them
+  rm -f "$PARTS/coverage-$1-"*
+  COVERAGE_FILE=$data HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q ${workers[@]+"${workers[@]}"} \
+    -m "$marker" "${@:4}" --cov --cov-report= --durations=5 --durations-min=5
+  [[ -f $data ]] || : >"$data"  # no test selected
+}
+
+group() {  # $1 = part, $2 = how many at a time, $3 = marker, $4 = what it says, then the rest for pytest
+  echo "== $4"
+  part "$1" tests_with_coverage "$1" "$2" "$3" "${@:5}"
+}
+
+# The groups of tests that run several at a time; those in tests/browser/ only without $1 = `without-browser`.
+parallel_groups() {
+  group quick "$TEST_WORKERS" "not serial and not heavy" \
+    "the unit, contract and structural tests with coverage, package $PACKAGE, $TEST_WORKERS at a time (QUA-09)" \
+    --ignore=tests/integration --ignore=tests/browser
+  group integration "$TEST_WORKERS" "not serial and not heavy" \
+    "the integration tests with coverage, $TEST_WORKERS at a time, in a random order (QUA-09)" tests/integration
+  group programs "$HEAVY_WORKERS" "heavy and not serial" \
+    "the tests with processes or a program of their own, $HEAVY_WORKERS at a time" \
+    --ignore=tests/browser --ignore=tests/template
+  if [[ ${1:-} != without-browser ]]; then browser_group; fi
+  if [[ -d tests/template ]]; then
+    group pruned "$HEAVY_WORKERS" "heavy and not serial" \
+      "the program without each of its blocks, $HEAVY_WORKERS at a time" tests/template
+  fi
+}
+
+browser_group() {
+  group browser "$HEAVY_WORKERS" "not serial" "the browser tests, $HEAVY_WORKERS at a time" tests/browser
+}
+
+coverage_limit() {  # $1 = core_ran (1 or 0), then the parts of this run
+  local include files=() file name
+  for name in "${@:2}"; do
+    file=$(part_coverage "$name" "$(part_key "${name%%:*}")")
+    if [[ -s $file ]]; then files+=("$file"); fi
+  done
+  if ((${#files[@]} == 0)); then
+    echo "== no test ran, so there is no coverage"
+    return 0
+  fi
+  coverage combine --quiet --keep ${files[@]+"${files[@]}"}
   local limit=(--fail-under=90) wording="at least 90%"
   if ! coverage_limits; then limit=(); wording="shown, no limit (package $PACKAGE)"; fi
-  if ((core_ran)); then
+  if (($1)); then
     echo "== coverage of kernel, domain and application, $wording (QUA-10)"
     coverage report --include="$CORE" ${limit[@]+"${limit[@]}"} --skip-covered
   else
@@ -537,7 +856,7 @@ sys.stdout.writelines(f"{test}\n" for test in sorted(failed) if pathlib.Path(tes
     return 0
   fi
   echo "== the ${#ids[@]} tests that failed on their last run: in parallel"
-  HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q -n auto -m "$(deep "not serial and not heavy")" \
+  HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q -n "$TEST_WORKERS" -m "$(deep "not serial and not heavy")" \
     ${ids[@]+"${ids[@]}"}
   echo "== ... those with their own serve and browser or a build of the interface, $HEAVY_WORKERS at a time"
   HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "heavy and not serial")" \
@@ -546,42 +865,38 @@ sys.stdout.writelines(f"{test}\n" for test in sorted(failed) if pathlib.Path(tes
   HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q -m "$(deep serial)" ${ids[@]+"${ids[@]}"}
 }
 
-full_browser() {  # $1 = tree
-  local tree=$1
-  unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
-  core_tests_needed "$tree" || true
-  echo "== the browser tests, $HEAVY_WORKERS at a time"
-  HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q -n "$HEAVY_WORKERS" \
-    -m "$(deep "heavy and not serial")" tests/browser
-  echo "== the browser tests that need the machine for themselves, one at a time"
-  HYPOTHESIS_PROFILE=$(profile) selected_tests pytest -q -m "$(deep serial)" tests/browser
-  unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
+# The tests of Aquarium Core or without them, as `core_tests_needed` decides: sets CORE_RAN. Left out, those of the
+# fast gate run anyway, all of them.
+choose_core_tests() {
+  CORE_RAN=1
+  if core_tests_needed "$TREE"; then return 0; fi
+  CORE_RAN=0
 }
 
-full_code() {  # $1 = tree
-  local tree=$1 core_ran=0
+all_quick_tests() {
+  ((CORE_RAN == 0)) || return 0  # with Core's tests, the group `quick` holds every one of them
+  local also=${AQUARIUM_CORE_TESTS_ALSO:-}
+  unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
+  LEVEL_RANK=1 part quick quick_tests
+  export AQUARIUM_PROJECT_TESTS_ONLY=1
+  if [[ -n $also ]]; then export AQUARIUM_CORE_TESTS_ALSO=$also; fi
+}
+
+# The code gates of `verify` and `full`: first what other parts can run beside (the shortest answer first), then the
+# tests that need the machine for themselves and what adds up all tests.
+full_code() {
+  part static static_hooks
+  choose_core_tests
+  all_quick_tests
+  parallel_groups
+}
+
+full_last() {
   rm -f "$CORE_GREEN.pending"
-  unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
-  fast
-  if core_tests_needed "$tree"; then core_ran=1; fi
-  full_pytest "$tree" "$core_ran"
-  unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
-  echo "== Vitest with coverage (Vue components, UI-09, QUA-10)"
-  python3 scripts/vue.py test
-  echo "== pip-audit (every package of uv.lock, SEC-13)"
-  python3 scripts/python_audit.py
-  echo "== npm audit (SEC-13)"
-  python3 scripts/vue.py audit
-  echo "== license audit (LIC-02, LIC-05, QUA-14)"
-  python3 scripts/licenses.py audit
-  echo "== gitleaks over the history"
-  gitleaks git --redact --no-banner
-  echo "== .secrets/ is ignored"
-  git check-ignore --quiet .secrets/ || { echo ".secrets/ is not ignored by Git (SEC-06)" >&2; return 1; }
-  # aquarium:begin block external-access
-  api_stability
-  # aquarium:end block external-access
-  if ((core_ran)); then record "$CORE_GREEN.pending" "$tree"; fi
+  choose_core_tests
+  group serial 0 serial "the tests that need the machine or a shared file for themselves, one at a time"
+  coverage_limit "$CORE_RAN" quick integration programs browser pruned serial
+  if ((CORE_RAN)); then record "$CORE_GREEN.pending" "$TREE"; fi
 }
 
 # Mutation testing (QUA-11) of the changed paths in $1 (`*` for all), each tool at least $MUTATION_MINIMUM% killed.
@@ -710,38 +1025,79 @@ ldd_gate() {  # $1 = image, then the folders to check
   [[ -z $missing ]] || { echo "$image: missing libraries (CTR-10):" >&2; echo "$missing" >&2; return 1; }
 }
 
-image_gates() {  # $1 = level, $2 = scope: all (default), app (ldd, run, serve) or gateways (storage, database)
-  local level=$1 scope=${2:-all} image load
-  room
+# The image gates: $1 = level, $2 = scope: all (default), app (ldd, run, serve), gateways (storage, database), beside
+# (what other parts can run beside) or alone (serve, whose load test needs the machine for itself).
+image_gates() {
+  local level=$1 scope=${2:-all} image step steps due=0
+  case $scope in
+    all) steps='image image-run image-serve image-storage image-database' ;;
+    app) steps='image image-run image-serve' ;;
+    gateways) steps='image-storage image-database' ;;
+    beside) steps='image image-run image-storage image-database' ;;
+    alone) steps='image-serve' ;;
+  esac
+  # The program without the block external-db has no such test.
+  [[ -f tests/e2e/database ]] || steps=${steps/ image-database/}
   local compose=(docker compose)
   # With the images kept as files, the build takes the base image and uv from their layouts (SET-08).
-  scripts/mirror_images --load
   [[ ! -f toolchain/images/compose.app.yaml ]] || compose+=(-f compose.yaml -f toolchain/images/compose.app.yaml)
-  image=$("${compose[@]}" config --images app)
+  for step in $steps; do part_is_green "$step" || due=1; done
+  image=''
+  if ((due)); then
+    image=$("${compose[@]}" config --images app)
+    build_image
+  fi
+  if [[ $scope == beside && -z ${AQUARIUM_TEST_SUBNET:-} ]]; then
+    part image image_step image "$image" "$level"
+    # Each has containers, volumes and a network of its own (one range for them all, AQUARIUM_TEST_SUBNET, would clash).
+    LANES=()
+    for step in ${steps#image }; do begin_lane "$step" part "$step" image_step "$step" "$image" "$level"; done
+    end_lanes
+    return
+  fi
+  for step in $steps; do part "$step" image_step "$step" "$image" "$level"; done
+}
+
+# Builds the image of the working copy, whose compose files and name `image_gates` found.
+build_image() {
+  room
+  scripts/mirror_images --load
   if [[ ${AQUARIUM_APP_NO_BUILD:-0} == 1 ]] && docker image inspect "$image" >/dev/null 2>&1; then
     echo "== image build skipped (using pre-built $image)"
   else
     echo "== image build ($(uname -m))"
     "${compose[@]}" build app
   fi
-  if [[ $scope == all || $scope == app ]]; then
-    echo "== ldd gate"
-    ldd_gate "$image" /opt /app
-    ldd_gate "$(docker compose -f compose.dev.yaml config --images dev)" /opt /usr/bin/git /usr/lib/git-core
-    echo "== end-to-end tests of the image"
-    tests/e2e/run "$image"
-    load=$(load_seconds "$level")
-    echo "== end-to-end tests of serve: health over HTTP, load test ($load s), memory emergency mode"
-    LOAD_SECONDS=$load tests/e2e/serve "$image"
-  fi
-  if [[ $scope == all || $scope == gateways ]]; then
-    echo "== end-to-end tests of the file gateway against a WebDAV and an SFTP server"
-    tests/e2e/storage
+}
+
+image_step() {  # $1 = part, $2 = image, $3 = level
+  local load
+  case $1 in
+    image)
+      echo "== ldd gate"
+      ldd_gate "$2" /opt /app
+      ldd_gate "$(docker compose -f compose.dev.yaml config --images dev)" /opt /usr/bin/git /usr/lib/git-core
+      ;;
+    image-run)
+      echo "== end-to-end tests of the image"
+      tests/e2e/run "$2"
+      ;;
+    image-serve)
+      load=$(load_seconds "$3")
+      echo "== end-to-end tests of serve: health over HTTP, load test ($load s), memory emergency mode"
+      LOAD_SECONDS=$load tests/e2e/serve "$2"
+      ;;
+    image-storage)
+      echo "== end-to-end tests of the file gateway against a WebDAV and an SFTP server"
+      tests/e2e/storage
+      ;;
     # aquarium:begin block external-db
-    echo "== end-to-end tests of the relational database gateway against PostgreSQL, MariaDB and MySQL"
-    tests/e2e/database "$image"
+    image-database)
+      echo "== end-to-end tests of the relational database gateway against PostgreSQL, MariaDB and MySQL"
+      tests/e2e/database "$2"
+      ;;
     # aquarium:end block external-db
-  fi
+  esac
 }
 
 run_part() {  # $1 = level (verify or full), $2 = part, $3 = tree
@@ -773,6 +1129,11 @@ image_due() {  # $1 = level, $2 = tree
   return 1
 }
 
+# Before the lanes: the dev image and the npm packages, which each of them would otherwise make at the same moment.
+prepare() {
+  if [[ -f frontend/package-lock.json ]]; then scripts/dev python3 scripts/vue.py install; else scripts/dev true; fi
+}
+
 # `verify` and `full`: the code gates in the dev container, then the image gates on the host.
 whole_run() {  # $1 = level, $2 = tree
   local level=$1 tree=$2
@@ -789,15 +1150,33 @@ whole_run() {  # $1 = level, $2 = tree
     if [[ $level == full ]]; then echo "Full gates ($PART) green."; else echo "Verify gates ($PART) green."; fi
     exit 0
   fi
+  local due=0 status=0
+  if image_due "$level" "$tree"; then due=1; fi
   if inside; then
-    full_code "$tree"
-    if image_due "$level" "$tree"; then
+    full_code
+    full_side
+    unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
+    full_last
+    if ((due)); then
       echo "Code gates green. The image gates need Docker: run scripts/gates $level on the host." >&2
       exit 3
     fi
+  elif side_by_side; then
+    prepare
+    echo "== the tests, Vitest with the audits, and the image run side by side; the output of the last two follows" \
+      "that of the tests (QUA-14)"
+    begin_lane side scripts/dev scripts/gates full-side --package "$PACKAGE" "$tree"
+    if ((due)); then begin_lane image image_gates "$level" beside; fi
+    scripts/dev scripts/gates full-code --package "$PACKAGE" "$tree" || status=1
+    end_lanes || status=1
+    ((status == 0)) || exit 1
+    scripts/dev scripts/gates full-last --package "$PACKAGE" "$tree"
+    if ((due)); then image_gates "$level" alone; fi
   else
     scripts/dev scripts/gates full-code --package "$PACKAGE" "$tree"
-    if image_due "$level" "$tree"; then image_gates "$level"; fi
+    scripts/dev scripts/gates full-side --package "$PACKAGE" "$tree"
+    scripts/dev scripts/gates full-last --package "$PACKAGE" "$tree"
+    if ((due)); then image_gates "$level"; fi
   fi
   record "$GREEN" "$tree"
   record "$VERIFY_GREEN" "$tree"
@@ -807,17 +1186,25 @@ whole_run() {  # $1 = level, $2 = tree
   commit_core_green
 }
 
-full_part_inside() {  # $1 = part, $2 = tree
-  local core_ran=0
+full_part_inside() {  # $1 = part
   case $1 in
-    checks) full_checks ;;
-    tests)
-      unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
-      if core_tests_needed "$2"; then core_ran=1; fi
-      full_pytest "$2" "$core_ran" --ignore=tests/browser
-      unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO
+    checks)
+      part static static_hooks
+      full_side
       ;;
-    browser) full_browser "$2" ;;
+    tests)
+      choose_core_tests
+      all_quick_tests
+      parallel_groups without-browser
+      group serial:tests 0 serial "the tests that need the machine or a shared file for themselves" \
+        --ignore=tests/browser
+      coverage_limit "$CORE_RAN" quick integration programs pruned serial:tests
+      ;;
+    browser)
+      choose_core_tests
+      browser_group
+      group serial:browser 0 serial "the browser tests that need the machine for themselves" tests/browser
+      ;;
     *)
       echo "gates: full-part requires --part checks|tests|browser" >&2
       exit 2
@@ -842,6 +1229,8 @@ case ${1:-} in
       changed='*'
     fi
     inside || one_heavy_run
+    TREE=$tree LEVEL_RANK=1
+    begin_times "scripts/gates check${PART:+ --part $PART}"
     if [[ $PART == image || $PART == image-app || $PART == image-gateways ]]; then
       if inside; then
         echo "The image gates need Docker: run scripts/gates check --part $PART on the host." >&2
@@ -870,9 +1259,25 @@ case ${1:-} in
     else
       paths=()
       while IFS= read -r path; do paths+=("$path"); done <<<"$changed"
-      scripts/dev scripts/gates check-code --package "$PACKAGE" ${PART:+--part "$PART"} "$tree" \
-        ${paths[@]+"${paths[@]}"}
-      if [[ -z $PART ]] && touches "$changed" "$IMAGE"; then image_gates check; fi
+      due=0 status=0 code=check-code
+      if [[ -z $PART ]] && touches "$changed" "$IMAGE"; then due=1; fi
+      if ((due)) && side_by_side; then
+        prepare
+        echo "== the image is built and tested beside the tests; its output follows theirs (QUA-14)"
+        begin_lane image image_gates check beside
+        code=check-beside
+      fi
+      scripts/dev scripts/gates "$code" --package "$PACKAGE" ${PART:+--part "$PART"} "$tree" \
+        ${paths[@]+"${paths[@]}"} || status=1
+      if ((${#LANES[@]})); then
+        end_lanes || status=1
+        ((status == 0)) || exit 1
+        scripts/dev scripts/gates check-serial --package "$PACKAGE" "$tree" ${paths[@]+"${paths[@]}"}
+        image_gates check alone
+      else
+        ((status == 0)) || exit 1
+        if ((due)); then image_gates check; fi
+      fi
     fi
     if [[ -n $PART ]]; then
       echo "Check gates ($PART) green."
@@ -882,10 +1287,20 @@ case ${1:-} in
     record "$GREEN.package" "$PACKAGE"
     echo "Check gates green."
     ;;
-  check-code)  # internal: the code part of `check`, in the dev container; tree, then changed paths
-    tree=$2
+  # internal: the code part of `check`, in the dev container, whole or without and only the tests that need the machine
+  # for themselves; tree, then changed paths
+  check-code | check-beside | check-serial)
+    level=$1 tree=$2
+    TREE=$tree LEVEL_RANK=1
+    trap ended EXIT
     shift 2
-    check_code "$(printf '%s\n' "$@")" "$tree"
+    if [[ $level == check-serial ]]; then
+      core_tests_needed "$tree" || true  # left out: it exports AQUARIUM_PROJECT_TESTS_ONLY
+      check_serial "$(printf '%s\n' "$@")"
+    else
+      [[ $level == check-code ]] || SERIAL_LATER=1
+      check_code "$(printf '%s\n' "$@")" "$tree"
+    fi
     ;;
   verify)
     tree=$(worktree)
@@ -895,6 +1310,8 @@ case ${1:-} in
       exit 0
     fi
     inside || { one_heavy_run && room; }
+    TREE=$tree
+    ((FAILED)) || begin_times "scripts/gates verify${PART:+ --part $PART}"
     whole_run verify "$tree"
     echo "Verify gates green."
     ;;
@@ -905,6 +1322,8 @@ case ${1:-} in
     fi
     tree=$(worktree)
     inside || { one_heavy_run && room; }
+    TREE=$tree
+    ((FAILED)) || begin_times "scripts/gates full${PART:+ --part $PART}"
     whole_run full "$tree"
     echo "Full gates green."
     ;;
@@ -912,11 +1331,21 @@ case ${1:-} in
     fast
     failed_tests
     ;;
-  full-code)  # internal: the code part of `verify` and `full`, in the dev container; optional tree as $2
-    full_code "${2:-$(worktree)}"
+  full-code | full-side | full-last)  # internal: the lanes of `verify` and `full` in the dev container; tree as $2
+    TREE=${2:-$(worktree)}
+    trap ended EXIT
+    case $1 in full-code) full_code ;; full-side) full_side ;; full-last) full_last ;; esac
     ;;
   full-part)  # internal: one parallel CI slice of `verify` and `full` in the dev container (checks, tests, browser)
-    full_part_inside "$PART" "${2:-$(worktree)}"
+    TREE=${2:-$(worktree)}
+    trap ended EXIT
+    full_part_inside "$PART"
+    ;;
+  quick)  # internal: the hook `pytest` of the fast gate; what a level or a commit just ran on these files stands
+    unset AQUARIUM_PROJECT_TESTS_ONLY AQUARIUM_CORE_TESTS_ALSO  # always every one of them
+    TREE=$(worktree)
+    LEVEL_RANK=1
+    part quick quick_tests
     ;;
   record-core)  # internal (setup step): the current tree as the last green state of Aquarium Core and of mutation
     tree=$(worktree)

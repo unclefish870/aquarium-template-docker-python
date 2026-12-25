@@ -7,7 +7,7 @@ import { type CommandInfo, commands } from "../../src/api/generated";
 import AppFeedback from "../../src/app/AppFeedback.vue";
 import { type Confirmation, runConfirmed, useFeedback } from "../../src/app/feedback";
 import { server } from "../server";
-import { enabled, mountPart, shown, typeInto, unmountAll } from "./mount";
+import { enabled, fill, mountPart, shown, unmountAll } from "./mount";
 
 afterEach(() => {
   unmountAll();
@@ -114,7 +114,7 @@ describe("runConfirmed", () => {
       "Please fill this in.",
     );
     for (const [index, password] of ["wrong", "right"].entries()) {
-      typeInto(field, password);
+      await fill(".modal input[type=password]", password);
       (await pressable("Delete")).click();
       await vi.waitFor(() => expect(sent).toHaveLength(index + 1));
     }

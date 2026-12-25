@@ -13,6 +13,7 @@ With `--restore`, brings a removed block back from the exact template version re
 """
 
 import argparse
+import functools
 import json
 import os
 import re
@@ -21,7 +22,9 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from collections.abc import Iterable
 from dataclasses import dataclass, field
+from glob import translate
 from pathlib import Path, PurePosixPath
 
 # Any (QUA-02): blocks.toml, package.json and the lock files as they are read.
@@ -170,11 +173,25 @@ def manifest_owners(manifest: dict[str, Any]) -> dict[str, list[str]]:
     return {name: list(entry.get("files", [])) for name, entry in owners.items()}
 
 
+@functools.cache
+def _any_glob(globs: tuple[str, ...]) -> re.Pattern[str]:
+    patterns = (translate(one, recursive=True, include_hidden=True, seps="/") for one in globs)
+    return re.compile("|".join(patterns) or r"(?!)")
+
+
+def matches_any(name: str, globs: Iterable[str]) -> bool:
+    """Whether the path `name` matches one of `globs`, as `PurePosixPath.full_match` does.
+
+    One pattern for all of them: the files of the repository against every glob of `blocks.toml`
+    are two million comparisons.
+    """
+    return _any_glob(tuple(globs)).match(name) is not None
+
+
 def file_owner(manifest: dict[str, Any], name: str) -> str | None:
     """The owner of `name` in `blocks.toml` (`core`, `project`, `block.<x>`, ...), or `None`."""
-    path = PurePosixPath(name)
     for owner_name, globs in manifest_owners(manifest).items():
-        if any(path.full_match(glob) for glob in globs):
+        if matches_any(name, globs):
             return owner_name
     return None
 

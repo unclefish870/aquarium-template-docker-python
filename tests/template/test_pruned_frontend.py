@@ -28,6 +28,9 @@ SOURCES = ("*.ts", "*.vue")
 # alone takes every core, which put four times as many tests on the machine as it has cores, each
 # near its time limit.
 _SHARE = max(1, (os.cpu_count() or 4) // 4)
+# These runs ask whether the interface works without the block, not how fast: a page that takes one
+# second alone took more than Vitest's five with the other copies and parts beside it.
+_TIME_LIMIT_MS = 30_000
 
 pytestmark = [
     pytest.mark.skipif(
@@ -68,7 +71,7 @@ def test_a_frontend_without_the_block_builds(tmp_path: Path, block: str) -> None
     (frontend / "node_modules").symlink_to(ROOT / "frontend" / "node_modules")
     _npx(frontend, "vue-tsc", "--noEmit")
     _npx(frontend, "eslint", "--max-warnings", "0", ".")
-    _npx(frontend, "vitest", "run", f"--maxWorkers={_SHARE}")
+    _npx(frontend, "vitest", "run", f"--maxWorkers={_SHARE}", f"--testTimeout={_TIME_LIMIT_MS}")
     _npx(frontend, "vite", "build")
     built = root / "src" / "app" / "entrypoints" / "web" / "static" / "build" / "vue"
     page = (built / "index.html").read_text(encoding="utf-8")

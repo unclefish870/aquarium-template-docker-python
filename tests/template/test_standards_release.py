@@ -933,6 +933,15 @@ def test_written_sections_keep_a_code_block_whole() -> None:
     assert rel._written_sections(rest) == "### Migration\n\n```md\n### Added\n- x\n```\n\nDone."
 
 
+def test_unwrap_joins_a_code_span_that_runs_over_the_line_end() -> None:
+    text = "- Leave out each line with `block\n  <name>`, and\n  the `rest`.\n- `a` one\n<br>\n"
+    assert rel.unwrap(text) == (
+        "- Leave out each line with `block <name>`, and the `rest`.\n- `a` one\n<br>"
+    )
+    quoted = "> - Leave out `block\n>   <name>`, and\n>   the rest.\n"
+    assert rel.unwrap(quoted) == "> - Leave out `block <name>`, and the rest."
+
+
 def test_unwrap_leaves_code_rules_html_and_hard_breaks_alone() -> None:
     text = (
         "~~~\na\nb\n~~~\n\nIntro:\n\n    code1\n    code2\n\nPara\n---\n\n"

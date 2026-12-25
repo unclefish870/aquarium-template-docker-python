@@ -4,7 +4,7 @@ import { flushPromises } from "@vue/test-utils";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TwoFactorSetup } from "../../src/api/generated";
-import { enabled, mountApp as mounted, shown, typeInto, unmountAll } from "../app/mount";
+import { enabled, fill, mountApp as mounted, unmountAll } from "../app/mount";
 import { answers, SESSION, server } from "../server";
 
 async function mountApp(path: string) {
@@ -55,7 +55,7 @@ describe("two-factor sign-in", () => {
       .findAll("button")
       .find((button) => button.text() === "Set up …")
       ?.trigger("click");
-    typeInto(await shown<HTMLInputElement>(".modal input[type=password]"), "my phrase");
+    await fill(".modal input[type=password]", "my phrase");
     (await dialogButton("Continue")).click();
     await vi.waitFor(() => expect(calls).toEqual(["confirmation", "new"]));
     await flushPromises();
@@ -98,7 +98,7 @@ describe("two-factor sign-in", () => {
       .findAll("button")
       .find((button) => button.text() === "Switch off …")
       ?.trigger("click");
-    typeInto(await shown<HTMLInputElement>(".modal input[type=password]"), "my phrase");
+    await fill(".modal input[type=password]", "my phrase");
     (await dialogButton("Switch off")).click();
     await vi.waitFor(() => expect(sent).toEqual(["?dry_run=true", "?confirm=true"]));
   });

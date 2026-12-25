@@ -191,6 +191,8 @@ def _of_sqlite(code: int) -> sqlite3.Error:
         (pymysql.err.OperationalError(1213, "deadlock", sqlstate="40001"), True),
         (pymysql.err.OperationalError(1290, "read-only server", sqlstate="HY000"), True),
         (pymysql.err.OperationalError(1040, "too many connections", sqlstate="08004"), True),
+        (pymysql.err.OperationalError(1412, "definition has changed", sqlstate="HY000"), True),
+        (pymysql.err.OperationalError(1684, "being modified", sqlstate="HY000"), True),
         (pymysql.err.OperationalError(2006, "server has gone away"), True),
         (pymysql.err.OperationalError(2013, "lost connection"), True),
         (pymysql.err.InterfaceError(0, ""), True),  # the connection is closed
