@@ -13,7 +13,9 @@ Every find has its entry in `config/build/facts_in_code.toml`, with its kind and
 structural test `tests/structure/test_facts_in_code.py` fails for a find without an entry and for
 an entry without a find.
 
-Not found, and left to the review (DAT-15): facts in a class, in an `Enum` or inside a function.
+Not found, and left to the review (DAT-15): facts in a class, in an `Enum` or inside a function,
+a collection made by a function of the program's own, and a file that one module reads and another
+one takes apart.
 Not looked at: `__all__`, which is Python's list of a module's names, the migrations, which are
 history, and `platform/files.py`, the one place that reads the formats for all others. An empty
 collection holds no fact: it needs no entry and may have one.
@@ -43,8 +45,10 @@ PROJECT_ADRS = "docs/adr/"
 RULE = "DAT-15"
 KINDS = frozenset({"logic", "exception", "user", "pending"})
 RECORDED = frozenset({"exception", "user"})
-# The files of Aquarium Core a project writes its own entries into.
-SHARED = frozenset({"src/app/catalog/commands.py"})
+COMMANDS = "src/app/catalog/commands.py"
+# The files of Aquarium Core a project writes its own code into: its commands, and the tables of
+# its own reference data (DAT-09).
+SHARED = frozenset({COMMANDS, "src/app/platform/reference/models.py"})
 READS_THE_FORMATS = "src/app/platform/files.py"
 
 _FIELDS = frozenset({"path", "names", "kind", "reason"})
@@ -52,12 +56,16 @@ _DISPLAYS = (ast.Dict, ast.List, ast.Tuple, ast.Set)
 _COMPREHENSIONS = (ast.DictComp, ast.ListComp, ast.SetComp)
 _MAKERS = frozenset(
     {
+        "ChainMap",
         "Counter",
         "MappingProxyType",
         "OrderedDict",
+        "UserDict",
+        "UserList",
         "defaultdict",
         "deque",
         "dict",
+        "fromkeys",
         "frozenset",
         "list",
         "set",
@@ -65,14 +73,20 @@ _MAKERS = frozenset(
         "tuple",
     }
 )
+# Where a maker may be called on: `collections.deque`, `dict.fromkeys`; `registry.set(...)` is none.
+_HOLDERS = frozenset({"builtins", "collections", "dict", "types"})
 _SPLITTERS = frozenset({"split", "splitlines"})
+_TRIMMERS = frozenset({"encode", "lower", "lstrip", "replace", "rstrip", "strip", "upper"})
 _FILLERS = frozenset({"add", "append", "appendleft", "extend", "insert", "setdefault", "update"})
 _FILES = "app.platform.files."
+_YAML_LOADERS = tuple(
+    f"{kind}load{many}" for kind in ("", "full_", "safe_", "unsafe_") for many in ("", "_all")
+)
 # What reads a file of a format, whatever it is given.
 _READERS = frozenset(
     {
         *(f"{_FILES}read_{one}" for one in ("csv", "json", "toml", "yaml")),
-        *(f"yaml.{one}" for one in ("load", "load_all", "safe_load", "safe_load_all")),
+        *(f"yaml.{one}" for one in _YAML_LOADERS),
         "csv.DictReader",
         "csv.reader",
         "json.load",
@@ -89,6 +103,8 @@ _PARSERS = frozenset(
     }
 )
 _OPENERS = frozenset({"open", "read_bytes", "read_text"})
+# The working data's own way to a file (ARC-14): `area.read(...)`.
+_AREAS = frozenset({"area", "areas", "_area", "_areas"})
 
 
 @dataclass(frozen=True, slots=True, order=True)
@@ -191,19 +207,33 @@ def _either(*values: ast.expr) -> bool | None:
 
 def _called(call: ast.Call) -> bool | None:
     """`_holds` for a call: one that makes a collection, or one that splits a text of the code."""
-    name = call.func.attr if isinstance(call.func, ast.Attribute) else getattr(call.func, "id", "")
-    if (
-        name in _SPLITTERS
-        and isinstance(call.func, ast.Attribute)
-        and isinstance(call.func.value, ast.Constant)
-    ):
-        return True
+    if isinstance(call.func, ast.Attribute):
+        name, holder = call.func.attr, call.func.value
+        if name in _SPLITTERS and _is_text(holder):
+            return True
+        if not (isinstance(holder, ast.Name) and holder.id in _HOLDERS):
+            return None
+    else:
+        name = getattr(call.func, "id", "")
     if name not in _MAKERS:
         return None
     # `defaultdict(list)` and `deque(maxlen=5)` are empty, `dict(jpg="image/jpeg")` is not
     given = call.args[1:] if name == "defaultdict" else call.args
     named = [one for one in call.keywords if one.arg not in {"key", "maxlen", "reverse"}]
     return bool(named) or any(_holds(one) is not False for one in given)
+
+
+def _is_text(value: ast.expr) -> bool:
+    """Whether a value is a text of the code, also one with methods on it, such as `.strip()`."""
+    if (
+        isinstance(value, ast.Call)
+        and isinstance(value.func, ast.Attribute)
+        and value.func.attr in _TRIMMERS
+    ):
+        return _is_text(value.func.value)
+    return isinstance(value, ast.JoinedStr) or (
+        isinstance(value, ast.Constant) and isinstance(value.value, str | bytes)
+    )
 
 
 def _filled(node: ast.stmt) -> str:
@@ -222,22 +252,47 @@ def _filled(node: ast.stmt) -> str:
 
 
 def readers_in(tree: ast.Module) -> set[str]:
-    """The functions of a file that read a file as JSON, YAML, CSV or TOML."""
-    names = _imported(tree)
+    """The functions of a file that read a file as JSON, YAML, CSV or TOML.
+
+    Also one that takes apart what another function of the same file reads, and one that takes
+    apart a text of the code.
+    """
+    names, texts = _imported(tree), _texts(tree)
     calls: dict[str, set[str]] = {}
+    called: dict[str, set[str]] = {}
     for owner, call in _calls(tree, ()):
         dotted = _dotted(call.func, names)
-        short = dotted.rpartition(".")[2]
+        holder, _, short = dotted.rpartition(".")
         found = calls.setdefault(owner, set())
         if dotted in _READERS:
             found.add("reads")
         elif dotted in _PARSERS:
-            in_code = bool(call.args) and isinstance(call.args[0], ast.Constant)
+            given = [*call.args, *(one.value for one in call.keywords)]
+            in_code = any(
+                _is_text(one) or (isinstance(one, ast.Name) and one.id in texts) for one in given
+            )
             found.add("reads" if in_code else "parses")
-        elif short in _OPENERS:
+        elif short in _OPENERS or (short == "read" and holder.rpartition(".")[2] in _AREAS):
             found.add("opens")
+        elif holder in {"", "self", "cls"}:
+            called.setdefault(owner, set()).add(short)
+    opening = {owner[:-2].rpartition(".")[2] for owner, found in calls.items() if "opens" in found}
     return {
-        owner for owner, found in calls.items() if "reads" in found or {"parses", "opens"} <= found
+        owner
+        for owner, found in calls.items()
+        if "reads" in found
+        or ("parses" in found and ("opens" in found or called.get(owner, set()) & opening))
+    }
+
+
+def _texts(tree: ast.Module) -> set[str]:
+    """The names a file gives a text at module level."""
+    return {
+        target.id
+        for node in _module_level(tree.body)
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value and _is_text(node.value)
+        for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
+        if isinstance(target, ast.Name)
     }
 
 
@@ -372,7 +427,7 @@ def _wrong(root: Path, entry: Entry, *, core: bool) -> Iterator[str]:
 def _wrong_in_core(root: Path, entry: Entry, *, core: bool) -> Iterator[str]:
     """What is wrong with an entry that names the record of Aquarium Core's exceptions."""
     record = root / CORE_ADR
-    if not core and entry.path not in SHARED:
+    if not core and entry.path != COMMANDS:
         yield "the exceptions of Aquarium Core are no pattern: it needs an adr of its own"
     elif record.is_file() and entry.path not in record.read_text(encoding="utf-8"):
         yield f"{CORE_ADR} does not name the file"

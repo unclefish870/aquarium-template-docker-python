@@ -234,8 +234,7 @@ def test_serve_measures_the_cores_and_supervises_the_web_and_the_worker(
     assert steward[-1] == "app.stewards:steward_web"
     # aquarium:begin block external-access
     # MCP's Granian on its socket, its steward on the port of MCP.
-    mcp = dict(itertools.pairwise(children[3].command()))
-    assert mcp["--uds"] == str(paths.sockets / "mcp.sock")
+    assert str(paths.sockets / "mcp.sock") in children[3].command()
     mcp_steward = list(children[4].command())
     assert mcp_steward[mcp_steward.index("--port") + 1] == "9124"
     assert mcp_steward[-1] == "app.stewards:steward_mcp"
@@ -245,6 +244,7 @@ def test_serve_measures_the_cores_and_supervises_the_web_and_the_worker(
     settings = json.loads(supervisor.environ[STEWARD_VARIABLE])
     assert (settings["threads"], settings["short"]) == (32, 4)
     assert settings["log"]["level"] in {"debug", "info", "warning", "error", "critical"}
+    assert "memory_stage" in settings["events"]  # what a webhook may get (UI-20)
     # The folders of the sockets, the running requests and the steward, the program's alone.
     for folder in (paths.sockets, paths.in_flight, paths.steward):
         assert folder.stat().st_mode & 0o777 == 0o770

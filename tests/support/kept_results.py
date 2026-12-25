@@ -18,5 +18,5 @@ def results_in(
     """The results below `config`, at most one megabyte, written by the process itself."""
     files, folder = ConfigFiles(config), config / "documents"
     (config / "locks").mkdir(parents=True, exist_ok=True)
-    own = DocumentFiles(folder, files, config / "locks").write_one
-    return KeptResults(folder, write or own, files.below("documents"), 1, now)
+    own = DocumentFiles(folder, files, config / "locks")
+    return KeptResults(folder, write or own.write_one, own.discard_damaged, 1, now)

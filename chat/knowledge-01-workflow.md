@@ -401,7 +401,8 @@ the deviation as a fourth option, with its consequences named openly. The user d
 recorded as an ADR and in `AGENTS.md` (PRI-06).
 
 The trigger is always a defect or a user wish, never an idea of the assistant. The package is never offered as a
-deviation (STK-05).
+deviation (STK-05), nor is an exception to database first: DAT-15 names the only two, and only the user's own unprompted
+instruction starts the second.
 
 **Why.** The user owns the program; the rule set must not stand between a user and a deliberate choice. But the user
 can only choose responsibly when the consequences are visible, and the assistant must not plant the idea.
@@ -5122,6 +5123,8 @@ checked afterward.
 - changes or deletes real user data during the build; testing uses fixtures or copies, and the chosen data protection
   is never weakened;
 - games the checks: deleting or weakening tests, lowering thresholds, or adding ignore rules just to turn gates green;
+- keeps internal information outside the databases, beyond the technical exception of DAT-15 with its conditions: the
+  authority makes no third exception, and what is always in the databases stays there;
 - edits the Aquarium rule files (PRI-06).
 
 **Why.** These are the decisions whose damage cannot be undone by a revert, or that would make every other guarantee

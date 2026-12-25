@@ -5,11 +5,14 @@ and with its files. The next start is the update, or the restore brings such a b
 """
 
 import json
+import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
+from app import bootstrap
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.modules.backup import CreateBackup
@@ -88,6 +91,25 @@ def test_an_update_takes_over_waiting_events_and_running_uploads(cli: Cli, paths
     assert _waiting(paths) == [1, 2]  # once
 
 
+def test_starts_side_by_side_take_over_one_after_the_other(tmp_path: Path) -> None:
+    """The worker and the web workers of `serve` start at once: an event goes out once."""
+    running: list[int] = []
+    together: list[int] = []
+
+    def step() -> None:
+        running.append(1)
+        time.sleep(0.05)
+        together.append(len(running))
+        running.pop()
+
+    wired = bootstrap._Wired(take_overs=[step])
+    lock = tmp_path / "core.migrate.lock"
+    with ThreadPoolExecutor(3) as starts:
+        for start in [starts.submit(bootstrap._take_over, wired, lock) for _ in range(3)]:
+            start.result()
+    assert together == [1, 1, 1]
+
+
 def test_a_restored_backup_of_1_4_0_brings_its_waiting_events(cli: Cli, paths: AppPaths) -> None:
     assert cli("status").code == ExitCode.SUCCESS
     _as_1_4_0(paths)
@@ -110,7 +132,6 @@ def test_a_restored_backup_of_1_4_0_brings_its_waiting_events(cli: Cli, paths: A
         core.execute("DELETE FROM webhook_event")
     run = cli("restore", name, "--yes")
     assert run.code == ExitCode.SUCCESS, run.stderr
-    assert cli("status").code == ExitCode.SUCCESS
-    waiting = _waiting(paths)
+    waiting = _waiting(paths)  # at once: the processes of `serve` start side by side afterward
     assert [job for job in waiting if job in (1, 2)][:2] == [1, 2]
     assert not (paths.config / SPOOL.parent).exists()

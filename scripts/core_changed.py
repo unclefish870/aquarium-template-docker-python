@@ -106,14 +106,17 @@ CORE_SECTIONS = frozenset(
         "web",
     }
 )
-# The files a project fills whose entries in facts_in_code.toml are its own (DAT-15).
+# The files a project fills whose entries in facts_in_code.toml are its own (DAT-15), except the
+# exceptions of Aquarium Core among them, which name its own record.
 PROJECT_FACTS = frozenset(
     {
         "src/app/catalog/commands.py",
         "src/app/entrypoints/cli/render_project.py",
+        "src/app/platform/reference/models.py",
         "src/app/wiring.py",
     }
 )
+CORE_RECORDS = "docs/decisions/"
 # The flags npm sets on a package by who needs it: a new package of the project may change them
 # on one of Aquarium Core's, which still gets the same files.
 NPM_FLAGS = frozenset({"dev", "optional", "devOptional", "peer"})
@@ -338,7 +341,8 @@ def _facts(text: str, own: set[str]) -> dict[str, Any]:
     facts["fact"] = [
         fact
         for fact in facts.get("fact", [])
-        if not str(fact.get("path")).startswith(folders) and fact.get("path") not in PROJECT_FACTS
+        if str(fact.get("adr")).startswith(CORE_RECORDS)
+        or not (str(fact.get("path")).startswith(folders) or fact.get("path") in PROJECT_FACTS)
     ]
     return facts
 

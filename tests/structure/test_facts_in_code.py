@@ -172,6 +172,9 @@ def test_an_entry_needs_its_fields(project: Path, text: str) -> None:
         'X = tuple(sorted(("b", "a")))',
         'X = "de at ch".split()',
         'X = """de\nat""".splitlines()',
+        'X = """\nde\nat\n""".strip().splitlines()',
+        'X = dict.fromkeys(("a", "b"), 0)',
+        'X = collections.ChainMap({"a": 1})',
         'X = ("a",) + OTHER',
         'X = ("a",) if DEV else ()',
         'X, Y = ("a",), 1',
@@ -201,6 +204,8 @@ def test_an_empty_collection_needs_no_entry(code: str) -> None:
     [
         'X = "a"',
         "X = compile()",
+        'X = registry.set("a")',
+        "X = OTHER.split()",
         '__all__ = ["A"]',
         'def f():\n    x = ["a"]',
         'class A:\n    x = ["a"]',
@@ -227,6 +232,18 @@ def test_what_is_no_collection_of_the_module_is_not_found(code: str) -> None:
             "f()",
         ),
         ("import json\nX = json.loads('[1]')", "<module>()"),
+        ("import json\nRAW = '[1]'\ndef f():\n    return json.loads(s=RAW)", "f()"),
+        ("import yaml\ndef f(p):\n    return yaml.full_load(p)", "f()"),
+        (
+            "import json\ndef _raw(p):\n    return p.read_text()\n"
+            "def f(p):\n    return json.loads(_raw(p))",
+            "f()",
+        ),
+        (
+            "from app.platform.files import parse_json\nclass A:\n    def f(self):\n"
+            "        with self._area.read('x.json') as x:\n            return parse_json(x.read())",
+            "A.f()",
+        ),
     ],
 )
 def test_a_function_that_reads_a_file_of_facts_is_found(code: str, name: str) -> None:

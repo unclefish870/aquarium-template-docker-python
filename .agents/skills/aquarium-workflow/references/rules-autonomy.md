@@ -245,6 +245,8 @@ checked afterward.
 - changes or deletes real user data during the build; testing uses fixtures or copies, and the chosen data protection
   is never weakened;
 - games the checks: deleting or weakening tests, lowering thresholds, or adding ignore rules just to turn gates green;
+- keeps internal information outside the databases, beyond the technical exception of DAT-15 with its conditions: the
+  authority makes no third exception, and what is always in the databases stays there;
 - edits the Aquarium rule files (PRI-06).
 
 **Why.** These are the decisions whose damage cannot be undone by a revert, or that would make every other guarantee

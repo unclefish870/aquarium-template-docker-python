@@ -415,9 +415,10 @@ class _Wired:
             travels with their preferences and goes with a deleted account.
         account_cleanups: What goes with a deleted account (DAT-03).
         restore_checks: What compares /data with a restored backup's data (BAK-08).
-        at_this_version: What a start does once the databases are at this version: checks that
-            need their facts, each raising a `ConfigError`, and taking over what an older version
-            or a restored backup of one kept as files.
+        at_this_version: What a start checks once the databases are at this version, since it
+            needs their facts; each raises a `ConfigError`.
+        take_overs: What moves the files an older version kept into the databases, at a start and
+            after the restore of an older backup.
         waiting_events: The events that wait for a webhook (UI-20), once the connections are wired.
     """
 
@@ -432,6 +433,7 @@ class _Wired:
     account_cleanups: list[AccountCleanup] = field(default_factory=list)
     restore_checks: list[RestoreCheck] = field(default_factory=list)
     at_this_version: list[Callable[[], object]] = field(default_factory=list)
+    take_overs: list[Callable[[], object]] = field(default_factory=list)
     waiting_events: WaitingEvents | None = None
 
 
@@ -654,7 +656,7 @@ class Bootstrap:
         self._wire_blocks(actions, sessions, parts)
         audit: AuditLog | None = None
         if options.prepare_data and options.django:  # migrated now; `serve` after its child
-            _at_this_version(repository, wired)
+            _at_this_version(repository, wired, database.migration_lock)
             translator = Translator(_shipped(database, texts), settings.ui.language)
             audit = AuditLog(_now, paused=_restoring(parts))
         _record_events(parts)
@@ -841,7 +843,7 @@ class Bootstrap:
         results = KeptResults(
             paths.documents,
             write_documents,
-            config_files.below(config_files.relative(paths.documents)),
+            DocumentFiles(paths.documents, config_files, paths.locks).discard_damaged,
             settings.cache.files_max_mb,
         )
         record_tools = _recording(
@@ -909,6 +911,7 @@ class Bootstrap:
         )
         after_restore: list[Callable[[], object]] = [
             lambda: django_setup.migrate_restored(database.migration_lock),
+            lambda: _take_over(parts.wired, database.migration_lock),  # files of an older version
             jobs.stop_restored,
             # What the processes keep in memory belonged to the data before (DAT-18).
             versions.jump,
@@ -1693,7 +1696,7 @@ def _shipped(
     return read_texts()
 
 
-def _at_this_version(repository: DjangoSettingsRepository, wired: _Wired) -> None:
+def _at_this_version(repository: DjangoSettingsRepository, wired: _Wired, lock: Path) -> None:
     """What follows the migrations of a start: the settings file, checks, and old files.
 
     Raises:
@@ -1702,6 +1705,18 @@ def _at_this_version(repository: DjangoSettingsRepository, wired: _Wired) -> Non
     repository.reconcile()
     for step in wired.at_this_version:
         step()
+    _take_over(wired, lock)
+
+
+def _take_over(wired: _Wired, lock: Path) -> None:
+    """Moves what an older version kept as files into the databases, one process at a time.
+
+    The processes of `serve` start side by side: without the lock each of them would take over the
+    same files.
+    """
+    with locks.held(lock):
+        for step in wired.take_overs:
+            step()
 
 
 def _event_store(parts: _Parts) -> EventSink:
@@ -1767,8 +1782,8 @@ def _record_events(parts: _Parts) -> None:
     options, paths = parts.options, parts.paths
     if options.peek_settings or not options.django:
         return
-    if not options.prepare_data and not django_setup.up_to_date(paths.core_db, paths.program_db):
-        return
+    if not options.prepare_data and not _databases_ready(paths.core_db, paths.program_db):
+        return  # a damaged one neither: `restore` is what mends it
     restoring = _restoring(parts)
     handler = EventTableHandler(
         _event_store(parts), _stored_events(parts), LEFT_OUT_EVENTS, paused=restoring
@@ -1875,7 +1890,7 @@ def _transfer(parts: _Parts, purposes: Purposes) -> tuple[TransferParts, Callabl
     store = ConfigUploads(
         parts.files.below(UPLOADS), DjangoUploadRecords(_django_ready(parts)), _now
     )
-    parts.wired.at_this_version.append(store.take_over)
+    parts.wired.take_overs.append(store.take_over)
     settings = parts.settings.transfer
 
     def most() -> int:  # read at each upload: the setting takes effect at once
@@ -2245,7 +2260,7 @@ def _wire_connections(
         "run_webhook": RunWebhook(webhooks),
     }
     waiting = parts.wired.waiting_events = WaitingEvents(ready, settings.webhook_events)
-    parts.wired.at_this_version.append(lambda: waiting.take_over(parts.files))
+    parts.wired.take_overs.append(lambda: waiting.take_over(parts.files))
     deliver = DeliverWebhooks(
         webhooks, QueueEvents(webhooks, waiting.take, waiting.forget), settings.deliveries_keep_days
     )

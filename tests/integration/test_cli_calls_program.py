@@ -252,6 +252,8 @@ def test_the_deputy_logs_with_the_shipped_settings_when_the_program_refuses_its_
     assert cli("set", "log.level", "error").code == ExitCode.SUCCESS
     monkeypatch.delenv(STEWARD_VARIABLE, raising=False)  # `serve` does not run
     monkeypatch.delenv("LOG_LEVEL", raising=False)
-    assert log_settings(paths).level == "error"  # the stored ones, read without changing them
+    assert (
+        log_settings(paths).settings.level == "error"
+    )  # the stored ones, read without changing them
     monkeypatch.setenv("LOG_LEVEL", "loud")  # refused; the command reports it itself
-    assert log_settings(paths) == Bootstrap(paths).shipped_log()
+    assert log_settings(paths).settings == Bootstrap(paths).shipped_log()

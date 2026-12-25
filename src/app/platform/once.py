@@ -20,6 +20,9 @@ answer and runs none, so none happens twice. After a commit that lost, neither k
 request comes again and writes them then. If the process ends between the commit and its
 follow-ups, they are lost: the change itself stays exactly once.
 
+- `when_over(release)`: what the request holds until all of that is done, such as the lock of an
+  upload; it runs last and in any case, also after a commit that lost.
+
 Outside such a request (the CLI, jobs, a request that only reads) every write runs at once. The
 request's log line and counts wait for its answer to go out (`when_answered`).
 """
@@ -49,6 +52,7 @@ class Scope:
         followups: The writes that run after the commit, in their order.
         ended: The writes that run once the transaction ended, committed or rolled back.
         answered: What runs once its answer goes out, such as its log line and its counts.
+        over: What the request lets go of at its very end, however it ended.
     """
 
     key: int | None = None
@@ -57,6 +61,7 @@ class Scope:
     followups: list[Write] = field(default_factory=list)
     ended: list[Write] = field(default_factory=list)
     answered: list[Callable[[], None]] = field(default_factory=list)
+    over: list[Callable[[], None]] = field(default_factory=list)
 
 
 _SCOPE: ContextVar[Scope | None] = ContextVar("once_scope", default=None)
@@ -71,6 +76,7 @@ def scope(key: int | None = None) -> Iterator[Scope]:
         yield current
     finally:
         _SCOPE.reset(token)
+        _each(current.over)
 
 
 def request() -> int | None:
@@ -137,6 +143,19 @@ def after_end(write: Write) -> None:
         write()
     else:
         current.ended.append(write)
+
+
+def when_over(release: Callable[[], None]) -> None:
+    """Lets go of something at the very end of the request, however it ends; at once outside one.
+
+    After the follow-ups and what waited for the end, and after a commit that lost too: a lock
+    given back earlier would let another request see the state before them.
+    """
+    current = _SCOPE.get()
+    if current is None:
+        release()
+    else:
+        current.over.append(release)
 
 
 def follow(current: Scope) -> None:

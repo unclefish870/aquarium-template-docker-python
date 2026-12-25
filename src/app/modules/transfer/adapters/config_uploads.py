@@ -8,11 +8,13 @@ purpose takes a complete file by renaming it, without copying gigabytes again. `
 backed up.
 
 While one request appends, it holds the upload's lock file (`<id>.lock`, platform/locks.py), so
-that the web interface's processes never append to the same upload at once.
+that the web interface's processes never append to the same upload at once. It holds it until its
+commit and what follows it are done (`once.when_over`).
 
 Up to version 1.4.0 the row was a file, `<id>.json`; the start takes over those it finds.
 """
 
+import functools
 import hashlib
 import os
 import stat
@@ -184,15 +186,20 @@ class ConfigUploads:
 
     @contextmanager
     def holding(self, upload_id: str) -> Iterator[None]:
-        """Holds the upload's lock while the block runs.
+        """Holds the upload's lock while the block runs, in a request until all of it is done.
 
         Raises:
             UploadBusyError: Another request holds it.
         """
-        with locks.held(self._files.path(f"{upload_id}.lock"), wait=False) as held:
-            if not held:
-                raise UploadBusyError("upload_busy")
+        held = locks.take(self._files.path(f"{upload_id}.lock"))
+        if held is None:
+            raise UploadBusyError("upload_busy")
+        try:
             yield
+        finally:
+            # In a request the result is stored after the commit (`finish`): whoever took the lock
+            # before would find a complete upload without its result and hand it over once more.
+            once.when_over(functools.partial(os.close, held))
 
     def _remove_files(self, upload_id: str) -> None:
         for suffix in (".taken", ".part", ".lock"):

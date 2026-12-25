@@ -176,6 +176,22 @@ def test_a_request_whose_commit_lost_finds_the_upload_as_it_was(
     assert list(uploads.files.root.iterdir()) == []
 
 
+def test_no_other_request_gets_an_upload_before_its_result_is_stored(
+    uploads: Uploads, taker: Taker
+) -> None:
+    """DAT-11: the lock stays until the commit and what follows it, or the file is taken twice."""
+    upload = uploads.start(ANN, "backup", "b.tar.gz", 3)
+    with once.scope(1) as current:
+        uploads.append(ANN, upload.id, 0, io.BytesIO(b"abc"), 3)
+        with pytest.raises(UploadBusyError):
+            uploads.append(ANN, upload.id, 3, io.BytesIO(b""), 0)
+        with pytest.raises(UploadBusyError):
+            uploads.cancel(ANN, upload.id)
+        once.follow(current)
+    assert uploads.append(ANN, upload.id, 3, io.BytesIO(b""), 0).result is not None
+    assert len(taker.taken) == 1
+
+
 def test_a_refused_file_goes_once_the_request_ended(uploads: Uploads, taker: Taker) -> None:
     taker.refuse = True
     upload = uploads.start(ANN, "backup", "b.tar.gz", 3)

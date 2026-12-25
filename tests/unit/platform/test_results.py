@@ -6,8 +6,10 @@ from pathlib import Path
 import pytest
 
 from app.kernel.errors import AdapterError
+from app.platform.config_files import ConfigFiles
 from app.platform.document_record import Changeset
 from app.platform.results import FILE, KeptResults
+from app.platform.scribe import DocumentFiles
 from kept_results import results_in
 
 
@@ -40,6 +42,14 @@ def test_a_damaged_file_is_no_error_and_goes_with_the_next_write(tmp_path: Path)
     assert (results.get("a"), results.get("b")) == (None, 2)
 
 
+def test_a_file_another_process_wrote_anew_is_not_discarded(tmp_path: Path) -> None:
+    results = results_in(tmp_path)
+    results.set("a", 1)
+    own = DocumentFiles(tmp_path / "documents", ConfigFiles(tmp_path), tmp_path / "locks")
+    own.discard_damaged("results")
+    assert results.get("a") == 1
+
+
 @pytest.mark.parametrize("error", [AdapterError("config_volume_full"), OSError("read-only")])
 def test_a_result_that_cannot_be_written_is_left_out(tmp_path: Path, error: Exception) -> None:
     def refuses(_group: str, _changes: Changeset) -> None:
@@ -48,6 +58,9 @@ def test_a_result_that_cannot_be_written_is_left_out(tmp_path: Path, error: Exce
     results = results_in(tmp_path, write=refuses)
     results.set("a", 1)
     assert results.get("a") is None
+    for number in range(6):
+        results_in(tmp_path).set(f"entry-{number}", "x" * 300_000)
+    assert results.prune() == 0  # the rest of the clean-up goes on
 
 
 def test_the_clean_up_keeps_the_limit_and_removes_the_oldest_first(tmp_path: Path) -> None:

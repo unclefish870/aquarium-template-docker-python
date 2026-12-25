@@ -148,7 +148,7 @@ the project's own ones when the user chose it.
   (CTR-05),
 - **facts in the code:** every collection with content at module level in `src/app` and every function that reads a JSON,
   YAML, CSV or TOML file has its entry in `config/build/facts_in_code.toml`, with its kind, its reason and, for an
-  exception, its ADR; no entry is left over (DAT-15),
+  exception or the user's own instruction, its ADR; no entry is left over (DAT-15),
 - **entry points:** no route besides the template's and the catalog's, from the modules only what a use case returns,
   use cases only through `perform`, no parsing or calculating libraries (ARC-13),
 - **environment:** the Compose files, `.env.example` and `config/build/environment.toml` agree, and no value of `.env`

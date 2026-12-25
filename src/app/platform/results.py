@@ -15,12 +15,11 @@ out, and a restore keeps the one that is there (BAK-02). The clean-up keeps the 
 import contextlib
 import hashlib
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
 from app.kernel.errors import AdapterError
-from app.platform.config_files import ConfigFiles
 from app.platform.document_record import transaction
 from app.platform.documents import Documents, DocumentsError, group_file
 from app.platform.scribe import Write
@@ -40,7 +39,7 @@ class KeptResults:
     Args:
         folder: The documents' folder, `AppPaths.documents`.
         write: How this process writes documents (platform/scribe.py).
-        files: The writer of the documents' folder, to remove a damaged file.
+        discard: Removes the group's file when it is damaged (`DocumentFiles.discard_damaged`).
         max_mb: The most megabytes the results may take after the clean-up (`cache.files_max_mb`).
         now: The current time.
     """
@@ -49,14 +48,14 @@ class KeptResults:
         self,
         folder: Path,
         write: Write,
-        files: ConfigFiles,
+        discard: Callable[[str], None],
         max_mb: int,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._path = group_file(folder, GROUP)
         self._documents = Documents.of(self._path)
         self._write = write
-        self._files = files
+        self._discard = discard
         self._max_bytes = max_mb * _MEGABYTE
         self._now = now
 
@@ -82,28 +81,26 @@ class KeptResults:
             except DocumentsError as error:
                 if error.message_key != "documents_damaged":
                     raise
-                self._files.remove(self._path.name)
+                self._discard(GROUP)
                 store()
 
     def prune(self) -> int:
         """Removes the results written longest ago until the rest is below the limit.
 
         Returns:
-            How many results were removed; none when the file is damaged: it goes with the next
-            write.
-
-        Raises:
-            DocumentsError: The scribe or the disk refuses the write.
+            How many results were removed; none when the file is damaged, which goes with the next
+            write, or when the scribe or the disk refuses the write: the next clean-up tries again.
         """
-        try:
-            documents = self._documents.all(TABLE)
-        except DocumentsError:
-            return 0
+        with contextlib.suppress(AdapterError, OSError):
+            return self._pruned()
+        return 0
+
+    def _pruned(self) -> int:
         kept = sorted(
-            (str(document.get("at")), document.doc_id, len(json.dumps(document).encode()))
-            for document in documents
+            (str(document.get("at")), document.doc_id, _size(document))
+            for document in self._documents.all(TABLE)
         )
-        total = sum(size for _, _, size in kept)
+        total = self._path.stat().st_size if kept else 0
         removed = 0
         with transaction(lambda changes: self._write(GROUP, changes)) as change:
             for _, number, size in kept:
@@ -113,6 +110,12 @@ class KeptResults:
                 removed += 1
                 total -= size
         return removed
+
+
+def _size(document: Mapping[str, object]) -> int:
+    """About how many bytes of the file a document takes: indented, two levels deep."""
+    text = json.dumps(document, indent=2, ensure_ascii=False)
+    return len(text.encode()) + 4 * text.count("\n")
 
 
 def _number(key: str) -> int:

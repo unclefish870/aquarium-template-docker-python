@@ -5111,8 +5111,9 @@ it only while the document still has that version, and refuses it otherwise (`Ch
 UI-18); a change sent again after its write changes nothing more. Such a document travels with the account's
 preferences (FMT-07) and goes with the account.
 
-What is expensive to measure behind it (asking a tool for its version, hashing its file) is a kept result,
-never in TinyDB (DAT-18): the documents are a record that a backup holds, the cache only a copy. Which tool a program
+What is expensive to measure behind it (asking a tool for its version, hashing its file) is a kept result, a document
+of its own in `documents/results.tinydb` (DAT-18): the directory is a record that a backup holds, the kept results are
+only copies that a backup leaves out and the program can compute again. Which tool a program
 takes for a task, where it has several, is the program's own logic; the directory only says what is there.
 
 **Why.** TinyDB has no locks across processes, and every write rewrites the whole file: one writer that bundles the
@@ -5123,8 +5124,9 @@ change made on an old reading from overwriting a newer one. The files stay reada
 **Rejected alternatives.** "TinyDB for simplicity": the simplicity ends with the first query across documents.
 "Every process writes itself under the file lock": each change rewrites the whole file, and the writers queue on the
 lock one by one. "TinyDB's `CachingMiddleware`": changes stay in memory until the file is closed, and `kill -9` loses
-them. "A binary format (MessagePack, BetterJSONStorage)": no longer readable, against FMT-03. "TinyDB as the cache": it
-writes the whole file for every entry and knows no limit. "Settings in TinyDB": their values are relational (scopes,
+them. "A binary format (MessagePack, BetterJSONStorage)": no longer readable, against FMT-03. "TinyDB as the
+cache of requests": it writes the whole file for every entry; only the few kept results, bounded by the clean-up, are
+documents (DAT-18). "Settings in TinyDB": their values are relational (scopes,
 roles, accounts) and written often; only what an account keeps beside them as a whole, such as its dashboards'
 layouts, is a document.
 
@@ -5465,7 +5467,7 @@ without an entry and an entry without a find are both red. An entry names the fi
 
 | Kind | Means |
 | --- | --- |
-| `logic` | no fact but logic as below, or a reading place the table below intends; the reason says which code depends on it, and the review checks that sentence |
+| `logic` | no fact but logic as "What stays code" says, or a reading place the table below intends; the reason says which code depends on it, and the review checks that sentence |
 | `exception` | a technical exception, with its ADR |
 | `user` | the user's own instruction, with its ADR |
 | `pending` | found by an update in a project older than the test, still to be moved |
