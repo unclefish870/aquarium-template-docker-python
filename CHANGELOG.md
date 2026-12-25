@@ -45,6 +45,8 @@ Python 3.15.3 brings the newest security fixes, and a slow start no longer looks
   that open a new database at the same moment no longer meet `database is locked`.
 - **False freezes at a slow start:** the Watcher reads from the kernel what a late answer of the database waits for. For
   the disk or a processor it waits up to 15 seconds, instead of ending every process after one second (CTR-15).
+- **The tests of the image** no longer fail in a project made from a release candidate: they compare the versions that
+  the program names with the pinned ones.
 
 ### Code changes
 
