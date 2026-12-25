@@ -76,6 +76,11 @@ check() {  # name expected-exit-code expected-output-pattern command…
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml | head -1)
 name=$(sed -n 's/^name = "\(.*\)"$/\1/p' pyproject.toml | head -1)
 
+pinned() {  # section: its version in targets.toml, as a pattern; a release candidate's has a suffix (1.5.0-rc.1)
+  awk -v section="[$1]" '/^\[/ { inside = ($0 == section) }
+    inside && $1 == "version" { gsub(/"/, "", $3); gsub(/\./, "\\.", $3); print $3; exit }' config/build/targets.toml
+}
+
 installed() {  # image [pull]: its Debian packages as name_version_architecture, the epoch left out like in file names
   docker run --rm --pull "${2:-never}" --network none --entrypoint dpkg-query "$1" \
     -W -f '${Package}_${Version}_${Architecture}\n' | sed 's/_[0-9]*:/_/' | sort
@@ -119,7 +124,8 @@ debs_marked() {  # CTR-05: every package the image adds to its base is in the gr
   done
 }
 
-check "version from pyproject.toml" 0 "^$name $version \(Aquarium [0-9.]+, Python [0-9.]+\)\$" app --version
+check "version from pyproject.toml, Aquarium's and Python's from targets.toml" 0 \
+  "^$name $version \(Aquarium $(pinned standards), Python $(pinned python)\)\$" app --version
 check "the program's command has its name (CTR-10)" 0 "^$name $version " \
   docker run --rm --pull never --network none --entrypoint "$name" "$image" --version
 check "every Debian package added comes with the group runtime" 0 "added: [1-9]" debs_marked
