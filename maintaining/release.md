@@ -197,8 +197,8 @@ test and the stages that never ran are repeated, nothing from the start.
    `.agents/skills/aquarium-*/` and of its pointer in `.claude/skills/aquarium-*/`
    (`scripts/dev python scripts/maintain/pointer_skills.py`), the version markers
    `<!-- aquarium:begin <block> vX.Y.Z -->` in `AGENTS.md` and in the `SKILL.md` of `aquarium-main`, the line "Built
-   with" in `AGENTS.md`, the version line in `chat/core.md`, the version label in the `Dockerfile` and the examples in
-   `.github/ISSUE_TEMPLATE/`.
+   with" in `AGENTS.md`, the version line in `chat/core.md`, the version label in the
+   `Dockerfile` (spelled as in `pyproject.toml`) and the examples in `.github/ISSUE_TEMPLATE/`.
 2. **The rule set and what is generated from it** ([rules.md](rules.md#after-every-change-to-a-skill)): the rule index,
    the checksums, the form of the rules, the chat package; then `uv.lock` (`scripts/dev uv lock`), the documents
    (`scripts/dev python scripts/generate_docs.py`) and the license notices (`scripts/licenses generate`).

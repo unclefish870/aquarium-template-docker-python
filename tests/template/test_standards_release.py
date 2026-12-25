@@ -81,8 +81,9 @@ def test_real_template_passes_standards_release_check() -> None:
     current = targets["standards"]["version"]
     version = std.parse_version(current)
     following = f"{version.major}.{version.minor + 1}.0"
+    release = f"{version.major}.{version.minor}.{version.patch}"  # nothing follows a candidate
     assert rel.check_release(ROOT, current) == []
-    future = "\n".join(rel.check_release(ROOT, following, raw_previous=current))
+    future = "\n".join(rel.check_release(ROOT, following, raw_previous=release))
     assert f"chat/core.md names Aquarium v{current}, expected v{following}" in future
 
 

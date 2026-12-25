@@ -2,6 +2,81 @@
 
 All notable changes to Aquarium are documented in this file.
 
+## [1.5.0-rc.1] - 2026-12-25
+
+### Highlights
+
+Databases are safer: a commit counts as confirmed only once it is on the disk, and a process killed at the wrong moment
+no longer locks the program out of its own databases. A small change now sends about 20 KB to the disk instead of 300.
+Python 3.15.3 brings the newest security fixes, and a slow start no longer looks like a frozen database.
+
+### Security
+
+- **Python 3.15.3** with SQLite 3.55.0, for the security fixes of the standard library, among them CVE-2026-16052 in
+  `http.cookies` and CVE-2026-116566 in `socket.getaddrinfo`. Each fix was checked against 1.4.0: none closes a hole
+  that someone outside could use there.
+
+### Added
+
+- **Locks in Aquarium's own repository:** no push, no new run on GitHub and no release command goes through before
+  everything is green locally. A project made from the template has none of them.
+
+### Changed
+
+- **`sqlite-multiwriter` 0.7.0 with one patch of Aquarium,** the first package that Aquarium changes itself (ADR 0019,
+  `docs/build.md`). Each commit of one row sends 20 KB to the disk instead of 300, and a program writes a fifth more
+  commits a second; small reads from a long log are about 5% slower with the new SQLite. The databases need no
+  conversion, in either direction.
+- **The mutation suite** is cut into parts by the time its files take, so the parts end at about the same time.
+- **GitHub CI:** a run with a red job goes on to its end, so that everything red is known before the fix (REL-06).
+
+### Fixed
+
+- **A power failure** could lose a commit that was already confirmed.
+- **"database disk image is malformed" after a hard end:** a process that was killed while it opened a database, or a
+  power failure then, could lock the program out for good, although nothing was wrong with the database. It opens again
+  now, also when an older version left it that way. The same error appeared when one process opened a database while the
+  last one closed it.
+- **Disk space of old log files:** every process gives it back within a second, no longer only at its end. Until now it
+  could be up to 2 GB for each process and database.
+- **A wrong log file:** with more than 2 GB of log, a reader could get the bytes of another log file.
+- **A restore while another process opens a database** no longer spoils the restored database, and several processes
+  that open a new database at the same moment no longer meet `database is locked`.
+- **False freezes at a slow start:** the Watcher reads from the kernel what a late answer of the database waits for. For
+  the disk or a processor it waits up to 15 seconds, instead of ending every process after one second (CTR-15).
+
+### Code changes
+
+Carry these steps out in a project built with 1.4.0 (one built with an older version carries out the steps of each
+version in between first). The files come from the tag `v1.5.0-rc.1` of the template (`git -C <template checkout> show
+v1.5.0-rc.1:<path>`, or the release's source archive). What a file marks for a block the project does not have stays
+out: everything from `aquarium:begin block <name>` to `aquarium:end block <name>`, and each line with `aquarium:block
+<name>`. A file the project changed itself: merge the change in, never overwrite it. The steps belong together, since
+every start refuses any pair of extension and SQLite but the tested one: all of them are one step (`fix(core): apply
+the code changes of Aquarium 1.5.0-rc.1`).
+
+1. **Security and safe data: the extension and Python.**
+   - Take the stage `native` of the `Dockerfile` and the folder `config/build/patches/`, with
+     `config/build/patches/sqlite-multiwriter-0.7.0.patch` and `config/build/patches/.gitkeep`.
+   - In `config/build/targets.toml`, take the section `[sqlite_multiwriter]`, `version` and `build` of `[python]`, the
+     group `native` of `[debian_packages]`, and the `[[file]]` entry of `sqlite-multiwriter-0.7.0.tar.gz` in place of
+     the one of 0.6.5.
+   - Load the archive from the address in `source` of that entry to `toolchain/tools/sqlite-multiwriter-0.7.0.tar.gz`,
+     and keep it where the project keeps the one of 0.6.5: in Git, or in a release of the project
+     (`scripts/update_toolchain upload`, with the user's permission).
+2. **The files of Aquarium Core.** `git -C <template checkout> diff --name-status v1.4.0 v1.5.0-rc.1 -- src tests
+   scripts docs` lists them: take each changed (`M`) and new (`A`) file whose owner in `config/build/blocks.toml` is
+   Aquarium Core or a building block the project has; leave template-only files such as `scripts/maintain/`,
+   `tests/template/` and `docs/decisions/` out. Among them are `src/app/platform/multiwriter.py` with the lock for
+   opening a database, `src/app/entrypoints/watcher.py` and `scripts/hooks/pre-push`, which checks nothing itself in a
+   project. In `config/build/blocks.toml` only the list of template-only settings changed: a project leaves it as it is.
+3. **What is written from them:** `scripts/update_toolchain update` (it loads Python 3.15.3 and writes its entries and
+   `config/build/bundled_runtime.toml`), `scripts/licenses generate` and `scripts/dev python scripts/generate_docs.py`.
+4. **The project's own code:** whatever opens one of the program's databases itself, past `app.platform.database`, holds
+   `multiwriter.opening()` around it; `tests/structure/test_transactions.py` names such a place.
+5. `scripts/gates full`, since this changes the foundation the data is stored on, then the commit with "Current state"
+   (GIT-12). Databases, documents, backups and settings stay as they are.
+
 ## [1.4.0] - 2026-12-24
 
 ### Highlights

@@ -11,7 +11,7 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 
 | Component | Version | Ecosystem | License (SPDX) | Inclusion | Source | Changes |
 | --- | --- | --- | --- | --- | --- | --- |
-| Aquarium template | 1.4.0 | aquarium | MIT | project template (LIC-01) | https://github.com/unclefish870/aquarium-template-docker-python | unchanged |
+| Aquarium template | 1.5.0-rc.1 | aquarium | MIT | project template (LIC-01) | https://github.com/unclefish870/aquarium-template-docker-python | unchanged |
 | CPython (python-build-standalone) | 3.15.3+20261215 | tool | Python-2.0 AND CNRI-Python | bundled Python runtime | https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.15.3%2B20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz (x86-64), https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.15.3%2B20261215-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz (ARM64) | unchanged |
 | sqlite-multiwriter | 0.7.0+patched.1 | tool | Apache-2.0 | compiled SQLite extension (/opt/aquarium/lib/multiwriter.so) | https://github.com/sqliteai/sqlite-multiwriter/archive/refs/tags/0.7.0.tar.gz | changed: config/build/patches/sqlite-multiwriter-0.7.0.patch |
 | bzip2 | 1.0.8 | native | bzip2-1.0.6 | library compiled into CPython (_bz2) | https://astral-sh.github.io/mirror/files/bzip2-1.0.8.tar.gz | unchanged |
@@ -650,7 +650,7 @@ A Debian package lists every license its copyright file names, as SPDX identifie
 
 ## Notices and attribution
 
-### Aquarium template 1.4.0 (MIT)
+### Aquarium template 1.5.0-rc.1 (MIT)
 
 ```text
 Copyright (c) 2026 Andreas Manz [unclefish870]
