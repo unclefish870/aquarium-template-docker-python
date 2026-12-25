@@ -1,0 +1,45 @@
+# The parts each variant has for itself (docs/development.md, "Variants"): what the variants share lies once at its
+# place, and only what is here lies below variants/<name>/ or belongs to one variant in config/build/blocks.toml.
+#
+#   name      what the part does, the same in every variant
+#   reason    why it is not shared
+#   <variant> its files, by the path they have in a project; an empty list when the variant has no such part
+#
+# Every variant of blocks.toml names its files in every part, so a new variant cannot forget one. Once two variants
+# have a part, a change to one of them stops the gates until the others are changed too or the change is confirmed as
+# this variant's alone:
+#   scripts/dev python3 scripts/maintain/variant_parts.py confirm "<name>" --why "<reason>"
+# The same holds for the lines of a shared file between the markers of two variants; there the name is the file.
+
+[[part]]
+name = "database access"
+reason = "the database product: how the program opens, checks, and copies its internal databases"
+reef = [
+    "src/app/platform/database.py", "src/app/platform/database_engine.py", "src/app/platform/sqlite_backend/__init__.py",
+    "src/app/platform/sqlite_backend/base.py", "config/build/patches/sqlite-multiwriter-0.7.0.patch",
+    "tests/unit/platform/test_database.py", "tests/unit/platform/test_database_engine.py",
+]
+
+[[part]]
+name = "documents"
+reason = "the store of the program's documents and the way they are written, which follows the database product"
+reef = [
+    "src/app/platform/documents.py", "src/app/platform/document_writer.py", "src/app/scribing.py",
+    "tests/unit/platform/test_documents.py", "tests/unit/platform/test_document_writer.py",
+    "tests/structure/test_documents_writer.py", "tests/integration/test_documents_program.py",
+    "tests/support/writing_documents.py",
+]
+
+[[part]]
+name = "reference document"
+reason = "the shipped inventory of the components, in the format of the store of the documents"
+reef = ["reference/seed/reference.tinydb"]
+
+[[part]]
+name = "processes and capacity"
+reason = "which processes `serve` starts and supervises, and how many of them may run at the same time"
+reef = [
+    "src/app/entrypoints/web/supervisor.py", "src/app/platform/host.py", "src/app/platform/regulator.py",
+    "tests/unit/entrypoints/web/test_supervisor.py", "tests/unit/platform/test_host.py",
+    "tests/unit/platform/test_regulator.py",
+]

@@ -4,7 +4,7 @@ The long runs measured that every curve of the program goes flat over hours. Thi
 so in a minute and a half, for what grows with every request: the open files, threads and memory
 of the processes that live as long as `serve`, the processes themselves, the files in the
 program's folders, the rows of every table, the series of `/metrics` and the connections left
-half closed. `serve` runs with its real watcher, stewards, scribe and Granians, its clean-up
+half closed. `serve` runs with its real watcher, stewards and Granians, its clean-up
 shortened to seconds (tests/steady/sitecustomize.py); the load does what users, the command line
 and agents do. After a warm-up, the first samples are compared with the last ones; every answer
 was one of the expected ones. Slow growth over hours is not seen here.
@@ -61,10 +61,12 @@ ZOMBIE = -1  # the threads of a process that ended and was not waited for
 # A database or a shard of a cache: each thread opens its own connection the first time it needs
 # one, at most two to a database (DAT-14), so their count grows to a bound and stays there.
 DATABASE = re.compile(r"\.(sqlite|db)(-wal|-shm|-journal)?$")
+# aquarium:begin variant reef
 # A segment of multiwriter's log; how many there are follows the load. A folded one is deleted, and
 # every process lets go of it within about a second (docs/build.md, "Self-provided packages"): one
 # that is still open at the next sample would keep its disk space.
 SEGMENT = re.compile(r"^.+-mw\.\d+(?P<folded> \(deleted\))?$")
+# aquarium:end variant reef
 STEADY = ROOT / "tests" / "steady"
 KINDS = {
     **EXPECTED,
@@ -553,11 +555,13 @@ def _grown_processes(first: list[Sample], last: list[Sample], every: list[Sample
             for target, n in last[-1].opened[pid].items()
             if DATABASE.search(target) and n > most
         ]
+        # aquarium:begin variant reef
         kept = set[str]()
         for earlier, later in pairwise(every):
             kept |= _folded(earlier.opened[pid]) & _folded(later.opened[pid])
         if kept:
             grown.append(f"{len(kept)} folded segments kept by {pid} {command}: {sorted(kept)[:3]}")
+        # aquarium:end variant reef
     processes = (max(len(s.processes) for s in first), min(len(s.processes) for s in last))
     if processes[1] > processes[0] + MORE_PROCESSES:
         grown.append(f"processes: {processes[0]} -> {processes[1]}")
@@ -572,7 +576,8 @@ def _counted(opened: Counter[str]) -> Counter[str]:
         {
             target: n
             for target, n in opened.items()
-            if not DATABASE.search(target) and not SEGMENT.match(target)
+            if not DATABASE.search(target)
+            if not SEGMENT.match(target)  # aquarium:variant reef
         }
     )
 
@@ -581,9 +586,13 @@ def _others(opened: Counter[str]) -> int:
     return _counted(opened).total()
 
 
+# aquarium:begin variant reef
 def _folded(opened: Counter[str]) -> set[str]:
     """The open segments of the log that were folded into the database and deleted."""
     return {name for name in opened if (found := SEGMENT.match(name)) and found["folded"]}
+
+
+# aquarium:end variant reef
 
 
 def _holding(opened: dict[str, int]) -> list[Sample]:
@@ -592,6 +601,7 @@ def _holding(opened: dict[str, int]) -> list[Sample]:
     return [Sample(process, {7: Counter(opened)}, {}, {}, 0, 0)]
 
 
+# aquarium:begin variant reef
 def test_a_folded_segment_kept_open_is_found_and_other_files_count_as_a_leak() -> None:
     before = _holding({"/config/core.sqlite": 4, "socket": 3, "/config/core.sqlite-mw.1": 1})
     live = {f"/config/core.sqlite-mw.{n}": 1 for n in range(2, 12)}
@@ -607,3 +617,6 @@ def test_a_folded_segment_kept_open_is_found_and_other_files_count_as_a_leak() -
     assert _grown_processes(before, after, before + after) == [
         "open files beside the databases of 7 web: 3 -> 10, new: [('socket', 7)]"
     ]
+
+
+# aquarium:end variant reef

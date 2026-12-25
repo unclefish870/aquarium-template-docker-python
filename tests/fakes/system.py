@@ -254,7 +254,7 @@ class InMemoryActivity:
 
 
 class InMemoryToolDirectory:
-    """The record of the start in memory; the contract tests keep it like the TinyDB file."""
+    """The record of the start in memory; the contract tests keep it like the document."""
 
     def __init__(self) -> None:
         self._record: ToolDirectory | None = None

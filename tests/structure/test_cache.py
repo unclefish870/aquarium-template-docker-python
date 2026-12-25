@@ -18,7 +18,7 @@ from pathlib import Path
 
 import diskcache
 
-from blocks import ROOT
+from blocks import ROOT, sources
 from project_stores import PROJECT_CACHES, PROJECT_RACK
 
 _UNPICKLING = {"put", "get", "store", "fetch"}
@@ -95,7 +95,7 @@ def _imported(node: ast.AST) -> list[str]:
 def test_diskcache_is_used_only_by_the_rack_cache_and_only_with_safe_json_disk() -> None:
     outside = []
     disks = []
-    for path in sorted((ROOT / "src").rglob("*.py")):
+    for path in sources():
         own = path.parent == _PLATFORM and path.name in _OWN
         for node in ast.walk(_tree(path)):
             if not own and any(m.split(".")[0] == "diskcache" for m in _imported(node)):
@@ -132,12 +132,11 @@ _PICKLERS = {"pickle", "pickletools", "copyreg", "marshal", "shelve", "dill", "c
 
 
 def test_the_process_s_cache_is_cachetools_with_json_and_never_pickles() -> None:
-    files = sorted((ROOT / "src").rglob("*.py"))
-    sources = {path: path.read_text(encoding="utf-8") for path in files}
-    locmem = [str(p.relative_to(ROOT)) for p, text in sources.items() if "backends.locmem" in text]
+    texts = {path: path.read_text(encoding="utf-8") for path in sources()}
+    locmem = [str(p.relative_to(ROOT)) for p, text in texts.items() if "backends.locmem" in text]
     assert locmem == []
     cachetools = []
-    for path, text in sources.items():
+    for path, text in texts.items():
         for node in ast.walk(ast.parse(text)):
             if any(m.split(".")[0] == "cachetools" for m in _imported(node)):
                 cachetools.append(path.name)
@@ -236,7 +235,7 @@ def _reaches_the_rack(tree: ast.Module) -> bool:
 def _sources() -> dict[str, ast.Module]:
     return {
         str(path.relative_to(ROOT)): _tree(path)
-        for path in sorted((ROOT / "src").rglob("*.py"))
+        for path in sources()
         if not (path.parent == _PLATFORM and path.name in _OWN)
     }
 
@@ -281,7 +280,7 @@ def test_the_directory_checks_find_each_form() -> None:
 def test_values_are_built_once_through_get_or_compute_never_get_or_set() -> None:
     found = [
         f"{path.relative_to(ROOT)}:{node.lineno}"
-        for path in sorted((ROOT / "src").rglob("*.py"))
+        for path in sources()
         for node in ast.walk(_tree(path))
         if isinstance(node, ast.Attribute) and node.attr in {"get_or_set", "aget_or_set"}
     ]

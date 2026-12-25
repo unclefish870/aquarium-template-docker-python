@@ -16,6 +16,9 @@
 !LICENSE
 !THIRD_PARTY_NOTICES.md
 !src/
+# aquarium:begin variant layout
+!variants/reef/src/
+# aquarium:end variant layout
 
 # Never in the build context. Records, inbox and toolchain exist only at the top, so a program module of the same
 # name stays in (DOC-02, PLN-15, REL-01); secrets, .env and playgrounds are excluded at every level (SEC-06).

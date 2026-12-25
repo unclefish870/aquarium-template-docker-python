@@ -123,9 +123,14 @@ release branch that held the newest `main`, whose head ran its suite green and w
 `scripts/update_standards apply` replaces only the skills, the pointer files, the template-owned blocks of `AGENTS.md`
 and the chat package, never code. Every release that fixes or changes the code of Aquarium Core, a patch or a minor one
 too, therefore lists the steps for existing projects under `### Code changes` in its changelog entry: per step the
-files, the change and how to check it, security fixes marked and first. A major release adds `### Migration` and
-becomes a milestone of its own in a project. A project's agent notices the new version at the start of a session,
-proposes it (security first) and carries out the code steps as a step of its own.
+files, the change and how to check it, security fixes marked and first. Each step starts with whom it concerns, `1.
+[all] …` or the variants by name, `2. [Reef] …`, `3. [Cove, Atoll] …`: an update shows a project only its own. One step
+has the project bring in all files with `scripts/update_standards code`, which merges the difference between two
+versions with Git; a project from before 1.5.0 first takes `scripts/update_standards`, `scripts/update_standards.py` and
+`scripts/prune.py` from the new version. What Git cannot know gets a step of its own: files the project has to write
+anew, names its own code uses, settings. `standards_release.py check` refuses a step without its brackets. A major
+release adds `### Migration` and becomes a milestone of its own in a project. A project's agent notices the new version
+at the start of a session, proposes it (security first) and carries out the code steps as a step of its own.
 
 ## 1. The scope
 
@@ -226,8 +231,11 @@ test and the stages that never ran are repeated, nothing from the start.
      table of its own in the external database (model, revision, entry in the data map) and backup encryption on,
      and `scripts/gates full` in it on the host (x86-64 is enough). It shows what only a real project shows: values
      of the template left in tests, parts the setup step should have removed;
-   - a second probe project that began with the last release and was updated to this version by the steps of the
-     changelog, with `scripts/gates full` in it too;
+   - the update of existing projects: two more probe projects, one from the last release and one from v1.3.0, each with
+     removed blocks (`--external-access no`), a module of its own and a changed file of Aquarium Core. Each is updated
+     with the `scripts/update_standards apply` it has and the steps of the changelog, then one removed block is
+     restored. The module and the change are still there, nothing of the update is missing, and `scripts/gates full` is
+     green in both. When a step changes, the update is tried again from its start;
    - the attachments: `scripts/update_toolchain release vX.Y.Z` without `--confirm` bundles all six and uploads nothing;
    - **the proof:** `python3 scripts/maintain/release_proof.py X.Y.Z PROJECT PROJECT` with the folders of both probe
      projects. It checks that each is committed and was green with a whole `scripts/gates full` after the last change of

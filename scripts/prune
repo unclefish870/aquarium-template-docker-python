@@ -7,11 +7,11 @@
 #   scripts/prune --template-only --pointer gemini --without-language de example
 #   scripts/prune --restore <block>... [--from <path>]
 #
-# Runs on the host through the dev container (CTR-11), or directly inside it.
+# Runs on the host through the dev container (CTR-11), or directly inside it; a folder after --from is taken as written
+# from the caller's folder and mounted when it lies outside the project (scripts/dev --paths).
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
-
+scripts=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 if [[ ${AQUARIUM_DEV_CONTAINER:-} == 1 ]]; then
-  exec python3 scripts/prune.py "$@"
+  exec python3 "$scripts/prune.py" "$@"
 fi
-exec scripts/dev python3 scripts/prune.py "$@"
+exec "$scripts/dev" --paths python3 scripts/prune.py "$@"

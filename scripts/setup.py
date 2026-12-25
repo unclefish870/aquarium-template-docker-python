@@ -39,6 +39,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import cast
 
+import chat_package
 import licenses as license_tool
 import prune
 
@@ -181,11 +182,6 @@ _SPDX_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+-]*$")
 # A copyright line of a license text with a placeholder for year or holder, such as BSD's
 # `Copyright (c) [year], [fullname]`; the owner's line replaces it (SET-09).
 _COPYRIGHT_PLACEHOLDER = re.compile(r"(?im)^[ \t]*copyright\b[^\n]*[<\[{][^\n]*$")
-# The template's command in examples, where the project's command is meant (SET-10): `aquarium`
-# followed by an option, a placeholder or a verb; never a path, a label, a key, a matcher or the
-# stored prefix `aquarium sealed 1:` (platform/sealed.py).
-_TEMPLATE_COMMAND = re.compile(r"(?<![\w./@-])aquarium(?! sealed )(?= (?:--|<|[a-z]+[ `'\"\n]))")
-COMMAND_EXAMPLE_FILES: tuple[str, ...] = ("compose.yaml", "compose.dev.yaml", "docs/**/*.md")
 # Free-text answers of the plan's `license` item mapped to an SPDX identifier (LIC-01).
 _LICENSE_WORDS: tuple[tuple[str, str], ...] = (
     (r"\bAGPL", "AGPL-3.0-only"),
@@ -263,6 +259,8 @@ class SetupConfig:
     publishes: bool | None = None
     ci: bool = True
     package: str = "standard"
+    # The variant of the family (docs/development.md); empty when the template has only one.
+    variant: str = ""
 
     def has_ci(self) -> bool:
         """Whether the project keeps the GitHub CI (`ci`, REL-06): never without GitHub."""
@@ -471,9 +469,11 @@ def _required_items(root: Path, answers: dict[str, str], blocks: set[str]) -> li
         required += ["reverse_proxy", "https"]
     if re.search(r"(?i)convert|extend|umbau|erweiter", answers.get("start_kind", "")):
         required += ["conversion_path", "migration"]
-    variant, _ = _plan_git(answers.get("permissions", ""))
-    if variant in ("local-first", "github"):
+    git_variant, _ = _plan_git(answers.get("permissions", ""))
+    if git_variant in ("local-first", "github"):
         required.append("ci")
+    if len(prune.variant_names(prune.load_manifest(root))) > 1:
+        required.append("variant")
     return required
 
 
@@ -559,6 +559,28 @@ def check_start(root: Path = ROOT, plan_path: Path | None = None) -> list[str]:
     if plan_path is not None:
         problems.extend(_check_plan_file(root, plan_path))
     return problems
+
+
+def _chosen_variant(root: Path, config: SetupConfig) -> str:
+    """The variant the program becomes: the plan's, or the only one there is.
+
+    Raises:
+        ValueError: There are several, and neither the plan nor `--variant` names one, or it names
+            one that does not exist.
+    """
+    settled = prune.is_settled(root)
+    known = prune.variant_names(prune.load_manifest(root))
+    if config.variant:
+        if settled and config.variant != (own := prune.project_variant(root)):
+            raise ValueError(f"the project is the variant {own} already, never {config.variant}")
+        if not settled and config.variant not in known:
+            raise ValueError(f"unknown variant {config.variant!r}; there is {', '.join(known)}")
+        return config.variant
+    if settled:
+        return prune.project_variant(root)
+    if len(known) != 1:
+        raise ValueError(f"the plan names no `variant`: {', '.join(known)} (SET-01)")
+    return known[0]
 
 
 def _build_prune_selection(root: Path, config: SetupConfig) -> prune.Selection:
@@ -1067,10 +1089,10 @@ def _write_license(root: Path, config: SetupConfig) -> None:
 def _name_the_command(root: Path, config: SetupConfig) -> list[str]:
     """Writes the program's command into the examples that show the template's (SET-10)."""
     changed = []
-    for pattern in COMMAND_EXAMPLE_FILES:
+    for pattern in prune.COMMAND_EXAMPLE_FILES:
         for path in sorted(root.glob(pattern)):
             text = path.read_text(encoding="utf-8")
-            named = _TEMPLATE_COMMAND.sub(config.name, text)
+            named = prune.with_command(text, config.name)
             if named != text:
                 path.write_text(named, encoding="utf-8")
                 changed.append(str(path.relative_to(root)))
@@ -1691,7 +1713,9 @@ def _fill_dry_run_report(
         report.updated_files.append(str(MAP_PATH))
     report.updated_files.append(str(prune.MANIFEST_PATH))
     if regenerate:
-        report.updated_files.extend([str(license_tool.NOTICES_PATH), "reference.tinydb"])
+        report.updated_files.extend(
+            [str(license_tool.NOTICES_PATH), str(license_tool.REFERENCE_PATH)]
+        )
     report.updated_files = list(dict.fromkeys(report.updated_files))
     return report
 
@@ -1714,6 +1738,34 @@ def _take_from_prune(report: SetupReport, pruned: prune.PruneReport, *, keep_ci:
     report.orphans = list(pruned.orphans)
     if keep_ci and CI_PATH.as_posix() in pruned.updated_files:
         report.updated_files.append(str(CI_PATH))
+
+
+def _keep_the_chosen(
+    root: Path, config: SetupConfig, report: SetupReport, *, relock: bool
+) -> dict[str, str]:
+    """Settles the variant and prunes what the plan does not name (SET-03).
+
+    Returns:
+        The names of the parts of the other variants, for `prune.find_foreign_parts`.
+    """
+    settled = prune.choose_variant(root, _chosen_variant(root, config))
+    if settled.foreign:  # its texts are those of the skills, which lost the other variants' parts
+        report.updated_files.extend(chat_package.write_knowledge(root))
+    report.updated_files.extend(settled.files)
+    # Read anew: a block of another variant is gone already.
+    selection = _build_prune_selection(root, config)
+    if not selection.is_empty():
+        pruned = prune.prune_repository(
+            root, selection, dry_run=False, relock=relock, regenerate_docs=False
+        )
+        _take_from_prune(report, pruned, keep_ci=config.has_ci())
+    return settled.foreign
+
+
+def _left_of_others(root: Path, foreign: dict[str, str], *, regenerated: bool) -> list[str]:
+    """What is left of the other variants; without a new run the notices still name their parts."""
+    notices = () if regenerated else (license_tool.NOTICES_PATH.as_posix(),)
+    return prune.find_foreign_parts(root, foreign, (*prune.GENERATED_LATER, *notices))
 
 
 def apply_setup(
@@ -1739,14 +1791,11 @@ def apply_setup(
         pruned_pointers=sorted(selection.pointers),
     )
     targets = tomllib.loads((root / TARGETS_PATH).read_text(encoding="utf-8"))
+    _chosen_variant(root, config)  # refuses a plan that names none of several, before any change
     if dry_run:
         return _fill_dry_run_report(root, config, report, targets, regenerate=regenerate)
 
-    if not selection.is_empty():
-        pruned = prune.prune_repository(
-            root, selection, dry_run=False, relock=relock, regenerate_docs=False
-        )
-        _take_from_prune(report, pruned, keep_ci=config.has_ci())
+    foreign = _keep_the_chosen(root, config, report, relock=relock)
     _update_pyproject(root, config)
     if relock:
         _relock_python(root)
@@ -1777,7 +1826,10 @@ def apply_setup(
 
     if regenerate:
         license_tool.generate(root)
-        report.updated_files.extend(["THIRD_PARTY_NOTICES.md", "reference/seed/reference.tinydb"])
+        report.updated_files.extend(
+            [str(license_tool.NOTICES_PATH), str(license_tool.REFERENCE_PATH)]
+        )
+    report.orphans.extend(_left_of_others(root, foreign, regenerated=regenerate))
     if _write_project_section(root, _project_starts(root, config), report.git_files):
         report.updated_files.append(str(prune.MANIFEST_PATH))
     report.updated_files = list(dict.fromkeys(report.updated_files))
@@ -1819,7 +1871,7 @@ def _next_actions(
     actions = []
     if report.orphans:
         actions.append(
-            "Remove the leftovers of the pruned blocks before anything else (SET-03): "
+            "Remove the leftovers of what was not chosen before anything else (SET-03): "
             + ", ".join(report.orphans)
         )
     if not config.backup_working_data:
@@ -2091,7 +2143,7 @@ def _config_from_args(args: argparse.Namespace, root: Path = ROOT) -> SetupConfi
         args.ui_languages, plan.get("ui_languages", ""), _plan_languages, "ui_languages"
     )
     license_id = _choose(args.license, plan.get("license", ""), _plan_license, "license")
-    variant, repository = _git_choice(args, plan)
+    git_variant, repository = _git_choice(args, plan)
     ai_raw = args.ai_tools if args.ai_tools is not None else plan.get("ai_tools", "")
     ai_tools = tuple(
         part.strip().lower()
@@ -2108,7 +2160,7 @@ def _config_from_args(args: argparse.Namespace, root: Path = ROOT) -> SetupConfi
         if args.publish is not None
         else _plan_publishes(plan.get("permissions", ""))
     )
-    ci = _ci_choice(args.ci, plan.get("ci", "")) if variant != "local-only" else False
+    ci = _ci_choice(args.ci, plan.get("ci", "")) if git_variant != "local-only" else False
     package = args.package or _plan_package(plan.get("testing", "")) or "standard"
     return SetupConfig(
         name=name,
@@ -2123,7 +2175,7 @@ def _config_from_args(args: argparse.Namespace, root: Path = ROOT) -> SetupConfi
         year=args.year,
         repository=repository,
         decouple_repo=args.decouple_repo or "",
-        git_variant=variant,
+        git_variant=git_variant,
         architectures=architectures,
         doc_languages=doc_languages,
         ui_languages=ui_languages,
@@ -2134,7 +2186,15 @@ def _config_from_args(args: argparse.Namespace, root: Path = ROOT) -> SetupConfi
         publishes=publishes,
         ci=ci,
         package=package,
+        variant=_plan_variant(args.variant or plan.get("variant", ""), root),
     )
+
+
+def _plan_variant(value: str, root: Path) -> str:
+    """The variant an answer names, in any working language; "" without one."""
+    known = {*prune.variant_names(prune.load_manifest(root)), prune.project_variant(root)}
+    found = known.intersection(re.findall(r"[a-z]+", value.lower()))
+    return found.pop() if len(found) == 1 else value.strip()
 
 
 def _ci_choice(flag: str | None, plan: str) -> bool:
@@ -2195,6 +2255,9 @@ def _add_apply_arguments(parser: argparse.ArgumentParser) -> None:
         "--ui-languages",
         default=None,
         help="languages of the interface, en first, e.g. en,de (UI-15)",
+    )
+    parser.add_argument(
+        "--variant", default=None, help="the variant of the family, e.g. reef (SET-01)"
     )
     parser.add_argument("--ai-tools", default=None, help="comma-separated AI tools to keep")
     for block in ASKED_BLOCKS:

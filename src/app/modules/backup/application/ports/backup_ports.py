@@ -455,8 +455,8 @@ class RestoreCheck(Protocol):
 class Switching(Protocol):
     """Who switches the databases of a prepared restore, and how no process has them open.
 
-    multiwriter shares state between the processes of a database by its path: the files are only
-    switched while no process, no thread of this one either, has a database open (DAT-11).
+    The database engine shares state between the processes of a database by its path: the files are
+    only switched while no process, no thread of this one either, has a database open (DAT-11).
     """
 
     def hand_over(self, pending: PendingRestore, report: RestoreReport) -> bool:

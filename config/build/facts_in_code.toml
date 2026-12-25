@@ -634,11 +634,13 @@ names = ["_IGNORED"]
 kind = "logic"
 reason = "the folder ext file systems create, ignored before a database is open"
 
+# aquarium:begin variant reef
 [[fact]]
-path = "src/app/platform/database.py"
+path = "variants/reef/src/app/platform/database.py"
 names = ["_OF_THE_RECORD"]
 kind = "logic"
 reason = "result codes of SQLite"
+# aquarium:end variant reef
 
 [[fact]]
 path = "src/app/platform/database_owner.py"
@@ -658,11 +660,13 @@ names = ["KINDS"]
 kind = "logic"
 reason = "the two kinds of a change to a document, each with code of its own"
 
+# aquarium:begin variant reef
 [[fact]]
-path = "src/app/platform/documents.py"
+path = "variants/reef/src/app/platform/documents.py"
 names = ["_RANKS", "_NOT_READ", "_counts"]
 kind = "logic"
 reason = "how the code compares types, and the state of the process"
+# aquarium:end variant reef
 
 [[fact]]
 path = "src/app/platform/event_table.py"
@@ -737,11 +741,13 @@ kind = "logic"
 reason = "the statements and catalog letters of PostgreSQL, MariaDB and MySQL this code is written for"
 # aquarium:end block external-db
 
+# aquarium:begin variant reef
 [[fact]]
-path = "src/app/platform/host.py"
+path = "variants/reef/src/app/platform/host.py"
 names = ["KERNEL"]
 kind = "logic"
 reason = "the oldest kernel the program runs on, checked before a database is open"
+# aquarium:end variant reef
 
 [[fact]]
 path = "src/app/platform/i18n.py"
@@ -774,17 +780,21 @@ names = ["read_report()"]
 kind = "logic"
 reason = "messages between processes in the run folder (/run/aquarium, in memory): what the caches of a process hold"
 
+# aquarium:begin variant reef
 [[fact]]
-path = "src/app/platform/multiwriter.py"
+path = "variants/reef/src/app/platform/database_engine.py"
 names = ["_SIDECAR_SUFFIXES", "_loaded", "_forbidden"]
 kind = "logic"
-reason = "the endings sqlite-multiwriter gives its files, and the state of the process"
+reason = "the endings the database engine gives its files, and the state of the process"
+# aquarium:end variant reef
 
+# aquarium:begin variant reef
 [[fact]]
-path = "src/app/platform/multiwriter.py"
+path = "variants/reef/src/app/platform/database_engine.py"
 names = ["tested_pair()"]
 kind = "logic"
-reason = "the build file targets.toml: the tested versions of SQLite and multiwriter, checked before a database is open"
+reason = "the build file targets.toml: the tested versions of SQLite and the database engine, checked before a database is open"
+# aquarium:end variant reef
 
 [[fact]]
 path = "src/app/platform/outgoing.py"
@@ -822,11 +832,13 @@ names = ["_vfs_names"]
 kind = "logic"
 reason = "the names this process has registered"
 
+# aquarium:begin variant reef
 [[fact]]
-path = "src/app/platform/scribe.py"
+path = "variants/reef/src/app/platform/document_writer.py"
 names = ["read_scribe_counts()"]
 kind = "logic"
 reason = "messages between processes in the run folder (/run/aquarium, in memory): the counts of the Scribe, which opens no database"
+# aquarium:end variant reef
 
 [[fact]]
 path = "src/app/platform/serve_state.py"
@@ -852,11 +864,13 @@ names = ["_UNITS"]
 kind = "logic"
 reason = "the units the code of a size divides by"
 
+# aquarium:begin variant reef
 [[fact]]
-path = "src/app/platform/sqlite_backend/base.py"
+path = "variants/reef/src/app/platform/sqlite_backend/base.py"
 names = ["EVERY", "READING", "WRITING", "_OPENED", "_RELEASED"]
 kind = "logic"
 reason = "the PRAGMAs that open a connection, and the state of the process"
+# aquarium:end variant reef
 
 [[fact]]
 path = "src/app/platform/system.py"

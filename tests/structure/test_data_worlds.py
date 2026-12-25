@@ -6,7 +6,7 @@ Each world of data has its tool, and its packages are imported only in the place
 | --- | --- | --- |
 | files on `/data` and the external paths | fsspec, boltons, pathvalidate | file gateway (DAT-01) |
 | an external relational database | SQLAlchemy, Alembic, psycopg, PyMySQL | its gateway (DAT-13) |
-| the program's documents | TinyDB with smartcache | `platform/documents.py` (DAT-07) |
+| the program's documents | the variant's store | `platform/documents.py` (DAT-07) |
 | services outside the program | httpx2 | `platform/outgoing.py` (UI-20) |
 | notifications | Apprise | `platform/notify.py` (UI-16) |
 
@@ -24,7 +24,7 @@ import ast
 import re
 from pathlib import PurePosixPath
 
-from blocks import ROOT
+from blocks import ROOT, sources
 
 SOURCE = ROOT / "src"
 
@@ -37,8 +37,8 @@ TOOLS = {
     "alembic": "the relational database gateway",
     "psycopg": "the relational database gateway",
     "pymysql": "the relational database gateway",
-    "tinydb": "the documents",
-    "tinydb_smartcache": "the documents",
+    "tinydb": "the documents",  # aquarium:variant reef
+    "tinydb_smartcache": "the documents",  # aquarium:variant reef
     "httpx2": "the one way out",
     "requests": "the requests bridge of the one way out",
     "httpx": "the httpx bridge of the one way out",
@@ -52,7 +52,9 @@ _DATABASES = frozenset({"sqlalchemy", "alembic", "psycopg", "pymysql"})
 # Where each tool may be imported: a folder ends with `/`, a pattern holds `*`.
 PLACES: dict[str, frozenset[str]] = {
     "src/app/platform/gateways/file_gateway/": _FILES,
-    "src/app/platform/documents.py": frozenset({"tinydb", "tinydb_smartcache"}),
+    # aquarium:begin variant reef
+    "variants/reef/src/app/platform/documents.py": frozenset({"tinydb", "tinydb_smartcache"}),
+    # aquarium:end variant reef
     "src/app/platform/notify.py": frozenset({"apprise"}),
     # Inside the program, never a way out: the steward hands requests to its own web workers over
     # their Unix sockets (checked below).
@@ -79,7 +81,7 @@ STEWARD = "src/app/entrypoints/web/steward.py"
 def _modules() -> dict[str, ast.Module]:
     return {
         path.relative_to(ROOT).as_posix(): ast.parse(path.read_text(encoding="utf-8"))
-        for path in sorted(SOURCE.rglob("*.py"))
+        for path in sources()
     }
 
 
@@ -142,14 +144,18 @@ def test_the_tool_check_finds_each_breach() -> None:
     assert tool_findings("src/app/entrypoints/cli/run.py", {"psycopg"})
     assert tool_findings("src/app/modules/example/domain/run.py", {"alembic.op"})
     assert tool_findings("src/app/modules/system/adapters/sqlite_dump.py", {"sqlalchemy"})
-    assert tool_findings("src/app/platform/scribe.py", {"tinydb.table"})
+    # aquarium:begin variant reef
+    assert tool_findings("variants/reef/src/app/platform/document_writer.py", {"tinydb.table"})
     assert tool_findings("src/app/modules/system/adapters/json.py", {"tinydb_smartcache"})
+    # aquarium:end variant reef
     assert tool_findings("src/app/modules/connections/adapters/http.py", {"httpx2"})
     assert tool_findings("src/app/modules/connections/adapters/http.py", {"requests"})
     assert tool_findings("src/app/modules/connections/adapters/http.py", {"httpx"})
     assert tool_findings("src/app/platform/log.py", {"apprise"})
     assert tool_findings("src/app/platform/notify.py", {"httpx2"})
-    assert tool_findings("src/app/platform/documents.py", {"tinydb.storages"}) == []
+    # aquarium:begin variant reef
+    assert tool_findings("variants/reef/src/app/platform/documents.py", {"tinydb.storages"}) == []
+    # aquarium:end variant reef
     assert tool_findings("src/app/platform/notify.py", {"apprise"}) == []
     assert tool_findings("src/app/platform/outgoing_requests.py", {"requests"}) == []
     assert tool_findings("src/app/platform/outgoing_httpx.py", {"httpx"}) == []
@@ -513,7 +519,7 @@ def wrapper_findings(source: str) -> list[str]:
 def test_a_tool_s_wrapper_has_no_way_of_its_own_to_data() -> None:
     found = [
         f"{path.relative_to(ROOT)}: {finding}"
-        for path in sorted(SOURCE.rglob("*.py"))
+        for path in sources()
         for finding in wrapper_findings(path.read_text(encoding="utf-8"))
     ]
     assert found == []

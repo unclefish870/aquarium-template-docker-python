@@ -133,6 +133,57 @@ things differ from Linux and Windows:
   fast; with older ways of sharing, the tests and the build are much slower. Colima uses it with
   `--vm-type vz --mount-type virtiofs`; with another tool, choose `virtiofs` where its settings offer a choice.
 
+<!-- aquarium:begin template -->
+## Variants
+
+Aquarium comes in sizes, the variants ([terms.md](terms.md#aquarium-and-its-family)): Reef today, Cove and Atoll later.
+None is the base of another ([ADR 0020](decisions/0020-three-variants-side-by-side.md)).
+
+| Where | What |
+| --- | --- |
+| at its normal place | everything the variants share, once |
+| `variants/<name>/` | only what this variant has for itself, under the path it has in a project (`variants/reef/src/app/platform/database.py`) |
+| a marker `aquarium:variant <name>` | lines of a shared file for one variant: at the end of a line, or `aquarium:begin variant <name>` to `aquarium:end variant <name>`; `aquarium:variant layout` marks what only the two source folders need |
+| `[variant.<name>]` in `config/build/blocks.toml` | the variant's files, its packages, its files of the toolchain, its texts, and the `names` no other variant may show |
+| `variants/parts.toml` | the register: each part the variants have for themselves, why it is not shared, and its files per variant |
+
+**A file lies at exactly one place.** Python reads `src/` and `variants/reef/src/` as one package, since the folders both
+have in common carry no `__init__.py`; so do the tests, mypy, the linters and the image. Nothing is copied or put
+together to work on it: edit the file where it lies, and use `scripts/gates` and `scripts/dev` as always.
+
+**Shared or per variant?** Shared, as long as that takes little work and little risk: as it is, or with a few marked
+lines. Where files would have to be taken apart for it, each variant has its own.
+
+**A change reaches every variant.** `scripts/maintain/variant_parts.py check` runs with the tests of the template, so
+before every push and every merge. As soon as two variants have a part, a change to one of them fails until the others
+have it too, or until it is confirmed as that variant's alone, with the reason:
+
+```bash
+scripts/dev python3 scripts/maintain/variant_parts.py confirm "database access" --why "Cove has no log to fold"
+```
+
+The pull request says the same for its reader in the section `## Variants`, which `check_pr.py` asks for from the second
+variant on.
+
+**A project holds one variant.** The setup moves the files of the chosen variant to their normal place and removes
+`variants/`, every other variant and its lines, packages, texts and tests; it writes `variant` into `[standards]` of
+`config/build/targets.toml`. Then it searches what is left for the `names` of the others and names every finding.
+`tests/template/test_variants.py` does the same with a made-up second variant and fails when a trace of Reef stays in the
+code. `tests/template/variant_texts.json` lists the documents that still speak of Reef alone; the list may only shrink,
+and it must be empty with the second variant.
+
+**Adding a variant:**
+
+1. Add `[variant.<name>]` to `config/build/blocks.toml`, and its files to every part of `variants/parts.toml`; a part it
+   does not have gets an empty list. The tests of the register name what is missing.
+2. Write its own files below `variants/<name>/`, with the same functions and classes the shared code calls in the others.
+3. Mark the lines of the shared files that are not for it with the variants they are for.
+4. Make the texts of `variant_texts.json` speak of every variant or move them to the skill of one.
+5. Let the gates and the plan of the CI (`scripts/workflow.py`) run for each variant a change touches, each laid out as a
+   project has it (`scripts/prune.py --variant <name>` in a copy); with a single variant there was nothing to choose.
+6. Set up a probe with it (`scripts/maintain/probe_project.py`); its gates are green and nothing of the others is in it.
+<!-- aquarium:end template -->
+
 ## The gates
 <!-- aquarium:begin template -->
 

@@ -87,10 +87,12 @@ _CODE_CHANGES = re.compile(r"^### Code changes\s*$(.*?)(?=^### |\Z)", re.MULTILI
 _DIFF_STEP = re.compile(r"diff --name-status v\S+ v\S+ -- ([^`]+)`")
 # What `scripts/update_standards apply` brings itself: skills, chat package, AGENTS.md (REL-12).
 _UPDATED_ALONE = (".agents/", ".claude/skills/", "chat/", "AGENTS.md")
+# The command that puts Aquarium's code before and after the update into Git: it brings every file.
+_CODE_STEP = "scripts/update_standards code"
 # Files a command writes: a step that runs the command brings them.
 _WRITTEN_BY = {
     "THIRD_PARTY_NOTICES.md": "licenses generate",
-    "reference/seed/reference.tinydb": "licenses generate",
+    "reference/seed/reference.tinydb": "licenses generate",  # aquarium:variant reef
     "uv.lock": "uv lock",
     "docs/cli.md": "generate_docs.py",
     "docs/openapi.json": "generate_docs.py",
@@ -369,7 +371,8 @@ def _check_code_changes(
 
     A project takes code only through those steps (REL-12): a file no step names stays old in
     it, as a test with the old version did in 1.0.1. A step names a file, runs the command that
-    writes it, or lists the changes of its folder with `git diff --name-status`.
+    writes it, or lists the changes of its folder with `git diff --name-status`;
+    `scripts/update_standards code` brings them all. Each step says whom it concerns.
     """
     before = previous or _last_release(root, target)
     end = _end_ref(root, target.tag)
@@ -389,9 +392,12 @@ def _check_code_changes(
     found = _CODE_CHANGES.search(section)
     if found is None:
         return [f"{target} changes Aquarium Core but has no Code changes section (REL-12)"]
+    unmarked = _unmarked_steps(found.group(1), prune.variant_names(manifest))
     steps = " ".join(found.group(1).split())
+    if _CODE_STEP in steps:
+        return unmarked
     folders = [folder for step in _DIFF_STEP.finditer(steps) for folder in step.group(1).split()]
-    return [
+    return unmarked + [
         f"{name} changed since v{before}, but no step of Code changes for {target} brings it "
         "(REL-12)"
         for name in core
@@ -401,6 +407,27 @@ def _check_code_changes(
             name == folder or name.startswith(f"{folder.rstrip('/')}/") for folder in folders
         )
     ]
+
+
+def _unmarked_steps(steps: str, variants: list[str]) -> list[str]:
+    """The code steps that do not say which variants they concern, once there are variants."""
+    if not variants:
+        return []
+    known = {"all", *variants}
+    problems = []
+    for line in steps.splitlines():
+        if not re.match(r"\d+\. ", line):
+            continue
+        marked = std.STEP_FOR.match(line)
+        if marked is None or not set(marked.group(1).lower().split(", ")) <= known:
+            allowed = ", ".join(
+                f"[{name if name == 'all' else name.capitalize()}]" for name in sorted(known)
+            )
+            problems.append(
+                f"a step of Code changes does not say whom it concerns ({allowed}): {line[:60]} "
+                "(REL-12)"
+            )
+    return problems
 
 
 def _only_the_version(
@@ -647,7 +674,7 @@ def untried_files(
 ) -> list[str]:
     """The archived files at `end` that neither the release `since` nor a candidate after it held.
 
-    Such a file, a new sqlite-multiwriter for example, comes from Aquarium's own releases alone, so
+    Such a file, a new SQLite extension for example, comes from Aquarium's own releases alone, so
     a release candidate carries it before a release does (maintaining/release.md).
     """
     tried = _archived_files(root, since.tag).union(

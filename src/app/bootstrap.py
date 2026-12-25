@@ -37,7 +37,10 @@ from app.entrypoints.web.serve import (
     WebServer,
 )
 from app.entrypoints.web.site import Scheduler, SecondFactorCheck, TransferParts, WebParts
-from app.entrypoints.web.steward_state import scribe_counts, serve_spool
+from app.entrypoints.web.steward_state import (
+    scribe_counts,  # aquarium:variant reef
+    serve_spool,
+)
 from app.entrypoints.web.update_failed import serve_update_failed
 from app.kernel.errors import (
     AppError,
@@ -163,7 +166,7 @@ from app.modules.connections.adapters.waiting_events import EventStore, WaitingE
 
 # aquarium:begin block dashboard
 from app.modules.dashboard import AccountLayouts, DeleteLayout, EditLayout, ShowLayout
-from app.modules.dashboard.adapters.tinydb_layouts import TinyDbLayouts
+from app.modules.dashboard.adapters.document_layouts import DocumentLayouts
 
 # aquarium:end block dashboard
 from app.modules.jobs import (
@@ -242,6 +245,7 @@ from app.modules.system.adapters.django_settings import (
     DjangoSettingsRepository,
     peek_system_values,
 )
+from app.modules.system.adapters.document_tool_directory import DocumentToolDirectory
 
 # aquarium:begin block external-db
 from app.modules.system.adapters.external_db_migrations import ExternalDatabaseSchema
@@ -263,7 +267,6 @@ from app.modules.system.adapters.machine import (
     kept_entries,
 )
 from app.modules.system.adapters.measured_tool_directory import MeasuredToolDirectory
-from app.modules.system.adapters.tinydb_tool_directory import TinyDbToolDirectory
 from app.modules.system.domain.settings_document import MAX_BYTES as MAX_SETTINGS_BYTES
 from app.modules.transfer import (
     EXPORT,
@@ -304,13 +307,13 @@ from app.modules.vault.adapters.django_user_secrets import DjangoUserSecretStore
 # aquarium:end block user-secrets
 from app.platform import (
     cache_store,
+    database_engine,
     database_owner,
     django_setup,
     host,
     locks,
     log,
     memory_share,
-    multiwriter,
     once,
     request_ids,
     restore_handover,
@@ -331,6 +334,7 @@ from app.platform.data_volume import (
     prepare_data_volume,
 )
 from app.platform.database import Database
+from app.platform.document_writer import DocumentFiles, writer_of, writers_lock
 from app.platform.encryption import AesGcmCipher  # aquarium:block backup-encryption
 from app.platform.event_table import (
     KEPT_EVENTS,
@@ -374,7 +378,6 @@ from app.platform.reference import facts
 from app.platform.restore_handover import CALLER
 from app.platform.results import FILE as RESULTS_FILE
 from app.platform.results import KeptResults
-from app.platform.scribe import DocumentFiles, writer_of, writers_lock
 from app.platform.sealed import Sealer
 from app.platform.secrets import SecretRegistry, SecretsReader
 from app.platform.serve_state import state_path
@@ -544,7 +547,7 @@ class Bootstrap:
             host.check_kernel()
             check_config_volume(self._paths.config)
         # Before any database is opened, for every command.
-        multiwriter.check(self._paths.program / "config" / "build" / "targets.toml")
+        database_engine.check(self._paths.program / "config" / "build" / "targets.toml")
         scratch.check()
         if not options.peek_settings:
             host.check_shared_memory()
@@ -743,7 +746,7 @@ class Bootstrap:
         document_files = DocumentFiles(paths.documents, parts.files, paths.locks)
         write_documents = writer_of(self._environ, document_files)
         # aquarium:begin block dashboard
-        layouts = TinyDbLayouts(paths.documents, write_documents)
+        layouts = DocumentLayouts(paths.documents, write_documents)
         parts.wired.account_documents.append(_wire_dashboard(actions, parts, layouts))
         # aquarium:end block dashboard
         _wire_setting_files(actions, parts, exports, uploads, downloads)
@@ -759,7 +762,7 @@ class Bootstrap:
         # The tool directory (DAT-07): every wrapper of a tool is added here, the start records
         # them with the system profile, and a task that needs a tool checks the record first.
         wrappers: list[ToolWrapper] = []
-        directory = TinyDbToolDirectory(paths.documents, write_documents)
+        directory = DocumentToolDirectory(paths.documents, write_documents)
         starts: dict[str, JobStart] = {}  # what must hold before a job of a task starts
         # Signs every backup; the restore trusts what it signed (BAK-03).
         signing_key = SigningKey(lambda: parts.secrets.read(SECRET), parts.files)
@@ -1335,7 +1338,7 @@ def _server(paths: AppPaths, settings: Settings) -> ServeStateServer:
     """The status of `serve`, the caps of the environment and what its helpers counted."""
     files = ServerFiles(
         watcher_state=watcher_state_file(paths.watcher),
-        scribe_counts=scribe_counts(paths),
+        scribe_counts=scribe_counts(paths),  # aquarium:variant reef
         rack_cache=paths.rack_cache,
     )
     ceilings = Ceilings(
@@ -1459,7 +1462,7 @@ def _wire_setting_files(
 
 # aquarium:begin block dashboard
 def _wire_dashboard(
-    actions: dict[str, Callable[..., object]], parts: _Parts, store: TinyDbLayouts
+    actions: dict[str, Callable[..., object]], parts: _Parts, store: DocumentLayouts
 ) -> AccountLayouts:
     """The layouts of the accounts' dashboards (UI-14), with the program's documents (DAT-07).
 

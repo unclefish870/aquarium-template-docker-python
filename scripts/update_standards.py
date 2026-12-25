@@ -10,6 +10,11 @@ Commands:
   template-owned blocks of `AGENTS.md` and `chat/**` (when present); a skill the template dropped
   goes. Respects pruned building blocks (their skills and those skills' pointers too), languages
   and unused AI tool pointers and never restores them or touches project code.
+- `code --target <folder>`: lays out the code of Aquarium Core before and after the update as this
+  project has it: its variant, without the building blocks, languages and tools it left out. The
+  folder is a Git repository with the commits `before` and `after`, so that the project takes what
+  changed with `git fetch <folder>` and `git cherry-pick --no-commit FETCH_HEAD`, a three-way merge
+  that keeps the project's own changes. It changes nothing in the project itself.
 - `decline <version>`: records a version in `[standards].declined` of `config/build/targets.toml`
   so it is not offered again.
 """
@@ -21,6 +26,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import ssl
 import subprocess
 import sys
@@ -61,6 +67,10 @@ _BUILT_WITH = re.compile(
     re.MULTILINE,
 )
 _MAX_INLINE_LIST = 96
+# Whom a step of `### Code changes` concerns: `1. [all] …`, `2. [Reef] …`, `3. [Cove, Atoll] …`.
+STEP_FOR = re.compile(r"\d+\. \[([A-Za-z]+(?:, [A-Za-z]+)*)\] ")
+# What the project's own commands write after an update; two versions of it only make conflicts.
+_WRITTEN_ANEW = (*prune.GENERATED_LATER, "THIRD_PARTY_NOTICES.md", "reference/seed/reference.*")
 _SUMMARY_LINES = 12
 # Tool settings go and come with their tool in setup/prune, yet stay project-editable afterward so
 # standards updates never overwrite a project's own permissions or hooks (SET-05).
@@ -713,8 +723,32 @@ def _update_targets_standards(
             path.write_text(after, encoding="utf-8")
 
 
-def extract_changelog_range(changelog: Path, old: SemVer, new: SemVer) -> str:
-    """Extracts `CHANGELOG.md` sections strictly after `old` up to `new`."""
+def steps_for(section: str, variant: str) -> str:
+    """A changelog entry with the code steps that concern a project of `variant` alone.
+
+    A step of `### Code changes` says in brackets whom it concerns, `[all]` or variants by name
+    (maintaining/release.md); one without, from before the variants, concerns every project.
+    """
+    kept, inside, mine, any_step, any_mine = [], False, True, False, False
+    for line in section.splitlines(keepends=True):
+        if line.startswith("### "):
+            inside, mine = line.strip() == "### Code changes", True
+        elif inside and re.match(r"\d+\. ", line):
+            marked = STEP_FOR.match(line)
+            names = marked.group(1).lower().split(", ") if marked else ["all"]
+            mine = "all" in names or variant in names
+            any_step, any_mine = True, any_mine or mine
+        if mine:
+            kept.append(line)
+    if any_step and not any_mine:
+        kept.append(f"\nNo step concerns a project of the variant {variant.capitalize()}.\n")
+    return "".join(kept)
+
+
+def extract_changelog_range(
+    changelog: Path, old: SemVer, new: SemVer, variant: str = prune.FIRST_VARIANT
+) -> str:
+    """Extracts `CHANGELOG.md` sections strictly after `old` up to `new`, for `variant`."""
     if not changelog.is_file():
         return ""
     heading = re.compile(r"^##\s+\[?(v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\]?")
@@ -737,7 +771,105 @@ def extract_changelog_range(changelog: Path, old: SemVer, new: SemVer) -> str:
             current_lines.append(line)
     if keep and current_lines:
         sections.append("".join(current_lines).strip())
-    return "\n\n".join(sections)
+    return "\n\n".join(steps_for(section, variant) for section in sections)
+
+
+def _as_the_project(root: Path, template: Path, target: Path) -> None:
+    """Writes the template into the empty folder `target` as the project's setup left it."""
+    prune.copy_files(template, target)
+    prune.choose_variant(target, prune.project_variant(root))
+    mine, theirs = prune.load_manifest(root), prune.load_manifest(target)
+    blocks, languages, pointers = (
+        frozenset(theirs.get(kind, {})) - frozenset(mine.get(kind, {}))
+        for kind in ("block", "language", "pointer")
+    )
+    selection = prune.Selection(
+        blocks=blocks,
+        languages=languages,
+        pointers=pointers,
+        template_only="template_only" in theirs,
+    )
+    if not selection.is_empty():
+        prune.prune_repository(target, selection, relock=False, regenerate_docs=False)
+    # What `apply` brings itself is no code, and what a command writes is written anew afterward.
+    globs = [glob for entry in theirs.get("pointer", {}).values() for glob in entry["files"]]
+    globs += _WRITTEN_ANEW
+    for name in prune.repo_files(target):
+        taken = name == AGENTS_PATH.as_posix() or name.startswith(
+            (f"{SKILLS_DIR}/", f"{CHAT_DIR}/")
+        )
+        if taken or any(PurePosixPath(name).full_match(glob) for glob in globs):
+            (target / name).unlink()
+
+
+def _git(folder: Path, *args: str) -> None:
+    identity = ("-c", "user.name=Aquarium", "-c", "user.email=aquarium@localhost")
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    subprocess.run(["git", *identity, *args], cwd=folder, env=env, check=True)  # noqa: S603, S607 - git from PATH
+
+
+def _version_of_the_project(folder: Path) -> None:
+    """Gives the template's own version number the same value before and after.
+
+    The number is the project's own in its files, so an update brings no change of it.
+    """
+    if not (folder / "pyproject.toml").is_file():
+        return
+    project = tomllib.loads((folder / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    named = f'name = "{project["name"]}"\nversion = "'
+    labeled = 'org.opencontainers.image.version="'
+    for name, lead in (("pyproject.toml", named), ("uv.lock", named), ("Dockerfile", labeled)):
+        if (path := folder / name).is_file():
+            text = path.read_text(encoding="utf-8")
+            own = f'{lead}{project["version"]}"'
+            path.write_text(text.replace(own, f'{lead}0.0.0"', 1), encoding="utf-8")
+
+
+def lay_out_code(root: Path, before: Path, after: Path, target: Path) -> None:
+    """Writes the templates `before` and `after`, as the project has them, as two commits.
+
+    Raises:
+        ValueError: `target` holds something already.
+    """
+    if target.exists() and any(target.iterdir()):
+        raise ValueError(f"{target} is not empty; name an empty folder with --target")
+    target.mkdir(parents=True, exist_ok=True)
+    _git(target, "init", "--quiet", "--initial-branch", "main")
+    for name, template in (("before", before), ("after", after)):
+        for path in target.iterdir():
+            if path.name != ".git":
+                shutil.rmtree(path) if path.is_dir() else path.unlink()
+        with tempfile.TemporaryDirectory(prefix="aquarium-code-") as temp:
+            laid_out = Path(temp) / "project"
+            _as_the_project(root, template, laid_out)
+            _version_of_the_project(laid_out)
+            shutil.copytree(laid_out, target, dirs_exist_ok=True, symlinks=True)
+        _git(target, "add", "--all", "--force")
+        _git(target, "commit", "--quiet", "--allow-empty", "--message", name)
+        _git(target, "tag", name)
+
+
+def lay_out_update(
+    root: Path, target: Path, *, old: str, new: str | None, source: Path | None
+) -> None:
+    """Lays out the code of Aquarium Core of the version `old` and of the new one.
+
+    Args:
+        root: The project; it is only read.
+        target: The new folder for the two commits.
+        old: The version whose code the project has.
+        new: The version whose code it is to get; the one of its rules by default.
+        source: A template checkout of the new version, instead of its tag.
+    """
+    config = load_standards(root)
+    with tempfile.TemporaryDirectory(prefix="aquarium-standards-") as temp:
+        before = _fetch_template_tag(config.repository, parse_version(old), Path(temp) / "before")
+        if source is None:
+            wanted = parse_version(new) if new else config.version
+            after = _fetch_template_tag(config.repository, wanted, Path(temp) / "after")
+        else:
+            after = source.resolve()
+        lay_out_code(root, before, after, target)
 
 
 def _apply_from_dir(
@@ -768,14 +900,20 @@ def _apply_from_dir(
         kind=kind,
         skipped_pointers=skipped_pointers,
         migration_notes=extract_changelog_range(
-            template / CHANGELOG_PATH, project_cfg.version, template_cfg.version
+            template / CHANGELOG_PATH,
+            project_cfg.version,
+            template_cfg.version,
+            prune.project_variant(root),
         ),
     )
 
     # Skill files stay exact (SHA256SUMS protects them, PRI-06); a skill the template dropped goes,
-    # and so does the skill of a block the project pruned, with its pointer (BLK-03).
+    # and so does the skill of a block the project pruned, with its pointer (BLK-03), and that of
+    # another variant.
     pruned_blocks = set(tpl_manifest.get("block", {})) - set(proj_manifest.get("block", {}))
+    others = set(prune.variant_names(tpl_manifest)) - {prune.project_variant(root)}
     away = prune.block_skills(tpl_manifest, pruned_blocks)
+    away |= prune.variant_skills(tpl_manifest, others)
     template_skills = [rel for rel in skill_dirs(template) if rel.name not in away]
     for rel in template_skills:
         _sync_tree(root, template, rel, report, dry_run=dry_run, removed_markers=set())
@@ -935,6 +1073,11 @@ def _print_apply(report: UpdateReport, *, dry_run: bool) -> int:
     if report.migration_notes:
         sys.stdout.write("\n--- Standards changelog ---\n" + report.migration_notes + "\n")
     if not dry_run:
+        if "### Code changes" in report.migration_notes:
+            sys.stdout.write(
+                "  the code: scripts/update_standards code --old "
+                f"{report.old_version} --target <empty folder>, then follow the code steps above\n"
+            )
         sys.stdout.write(
             "  next: run scripts/licenses generate (if notices track the template version) and "
             "scripts/gates fast\n"
@@ -961,6 +1104,14 @@ def _parser() -> argparse.ArgumentParser:
     apply_p.add_argument("--dry-run", action="store_true", help="show what would change only")
     apply_p.add_argument("--include-prerelease", action="store_true", help="include pre-releases")
 
+    code = sub.add_parser(
+        "code", help="lay out the code of Aquarium Core before and after, as the project has it"
+    )
+    code.add_argument("--target", type=Path, required=True, help="an empty folder")
+    code.add_argument("--old", required=True, help="the version whose code the project has")
+    code.add_argument("--version", default=None, help="the version it is to get (default: its own)")
+    code.add_argument("--from", dest="source", type=Path, help="local checkout of that version")
+
     decline = sub.add_parser("decline", help="record a declined version in targets.toml (REL-13)")
     decline.add_argument("version", help="SemVer version to decline, e.g. 1.1.0")
     return parser
@@ -982,6 +1133,15 @@ def main(argv: list[str] | None = None) -> int:
             declined = decline_version(args.root, args.version)
             sys.stdout.write(
                 f"update_standards: recorded declined version(s): {', '.join(declined)}\n"
+            )
+            return 0
+        if command == "code":
+            lay_out_update(
+                args.root, args.target, old=args.old, new=args.version, source=args.source
+            )
+            sys.stdout.write(
+                f"update_standards: {args.target} holds the commits `before` and `after`; in the "
+                f"project: git fetch {args.target} && git cherry-pick --no-commit FETCH_HEAD\n"
             )
             return 0
         report = apply_update(

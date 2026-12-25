@@ -138,7 +138,7 @@ The template code is the reference, and new code copies it (ARC-08). Before writ
 | --- | --- |
 | a business module with domain, ports, use cases, adapters, fakes, contract tests | `modules/example/` with `tests/unit/modules/example/`, `tests/fakes/exclusions.py`, `tests/contract/test_exclusion_store_contract.py` |
 | a store of the program's own table | `modules/example/adapters/django_exclusions.py` |
-| a document store | `modules/dashboard/adapters/tinydb_layouts.py` |
+| a document store | `modules/dashboard/adapters/document_layouts.py` |
 | files on `/data` | `modules/example/adapters/area_files.py` |
 | a tool adapter | `modules/example/adapters/sha256sum.py` with `platform/tools.py` |
 | a table in the external database; a foreign database | `modules/example/adapters/sql_run_history.py`; `sql_foreign_catalog.py` |

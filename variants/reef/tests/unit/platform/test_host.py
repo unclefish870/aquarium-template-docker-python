@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.kernel.errors import ConfigError
-from app.platform import host, multiwriter
+from app.platform import database_engine, host
 from app.platform.database import uri
 
 MIB = 1024 * 1024
@@ -85,13 +85,13 @@ def test_an_unmeasurable_dev_shm_is_refused(tmp_path: Path) -> None:
 
 def test_the_index_multiwriter_maps_has_the_size_the_check_counts(tmp_path: Path) -> None:
     """Another version of multiwriter may size its files otherwise: then `SHM_NEEDED` changes."""
-    multiwriter.load()
+    database_engine.load()
     path = tmp_path / "probe.sqlite"
     with closing(sqlite3.connect(uri(path, created=False), uri=True)) as connection:
         connection.execute("CREATE TABLE t (x)")
         connection.commit()
-        index = multiwriter.sidecar(path, "mwidx").stat()
-        lock = multiwriter.sidecar(path, "mwlock").stat()
+        index = database_engine.sidecar(path, "mwidx").stat()
+        lock = database_engine.sidecar(path, "mwlock").stat()
         assert (index.st_size, lock.st_size) == (host.INDEX_BYTES, host.LOCK_BYTES)
         assert index.st_blocks * 512 < host.INDEX_BYTES // 10  # sparse: it fills as it is used
     assert os.statvfs(host.SHM).f_blocks * os.statvfs(host.SHM).f_frsize >= host.SHM_NEEDED

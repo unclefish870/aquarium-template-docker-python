@@ -17,7 +17,7 @@ The caches of every file of a process are one participant of the memory regulato
 documents' first level, which each cached result copies, and above the budget the query cache or
 index used longest ago goes first.
 
-Writing: only through the scribe (platform/scribe.py), which bundles the changes of every
+Writing: only through the scribe (platform/document_writer.py), which bundles the changes of every
 process into one write per file, under the file's lock, atomically with `fsync` (BAK-02). A change
 sets a document under its ID, whole, or deletes it (platform/document_record.py); nothing is
 appended or counted up, so that a change sent again after the scribe ended in the middle does no

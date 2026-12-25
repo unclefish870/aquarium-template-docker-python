@@ -7,10 +7,10 @@ database itself and loads no Django. Every process with a database registers its
 
 1. `pidfd`: the kernel tells it at once that a registered process ended;
 2. every `LOOK_SECONDS` it looks whether each still runs, a second net beside the first;
-3. a heartbeat every `HEARTBEAT_SECONDS`: a probe process reads the databases through multiwriter
-   within `DATABASE_SECONDS`, and every web worker's Granian (and MCP's) answers `/health` over its
-   own socket within `HTTP_SECONDS`; a web worker the steward got answers from since the last
-   heartbeat, or whose answers delivered bytes since then (a long download begins no new one),
+3. a heartbeat every `HEARTBEAT_SECONDS`: a probe process reads the databases through the database
+   engine within `DATABASE_SECONDS`, and every web worker's Granian (and MCP's) answers `/health`
+   over its own socket within `HTTP_SECONDS`; a web worker the steward got answers from since the
+   last heartbeat, or whose answers delivered bytes since then (a long download begins no new one),
    counts as answering too, as its `/health` may wait behind a worker the steward keeps full;
 4. the request watch: every request a worker runs has its mark (entrypoints/web/stewarded.py), every
    call of the command line its own (entrypoints/cli/steward.py); a request that runs longer than
@@ -19,19 +19,19 @@ database itself and loads no Django. Every process with a database registers its
    A process that froze, stopped by a signal or writing no stacks when asked, ran nothing of the
    request meanwhile: its end is no fault of the request (`halted`), as a freeze is none. Once a
    process ended as frozen (`halted`, `unhealthy`, `frozen`), the other overdue requests get
-   `FROZEN_GRACE_SECONDS` more: they may wait behind the write lock it held, which multiwriter
-   takes back from the dead process. Only one still overdue after that is `stuck`.
+   `FROZEN_GRACE_SECONDS` more: they may wait behind the write lock it held, which the database
+   engine takes back from the dead process. Only one still overdue after that is `stuck`.
 
 A registered process that ended without its clean exit (a signal, a crash) is a hard end: the
 stacks a crash left are logged, and the database is probed at once. A probe that gets no answer in
-time means a frozen database: the watcher ends every registered process (multiwriter finishes the
-commits of dead processes itself), and their owners start them again: `serve` its children,
-Granian its worker, the command line's parent its child. On a slow disk, or with every core taken,
-above all while a small machine starts, an answer takes longer without a freeze: the kernel shows
-what holds the probe back (`_Holdup`), and the watcher waits on, `HELD_SECONDS` at most. A stopped
-process excuses nothing, as it may hold a lock for ever. It ends a web worker's Granian that
-answers no more, but never one that has not answered once since its start, nor one `serve`
-drains: it ends that one itself, and its end is no fault. A Granian whose worker process the
+time means a frozen database: the watcher ends every registered process (the database engine
+finishes the commits of dead processes itself), and their owners start them again: `serve` its
+children, Granian its worker, the command line's parent its child. On a slow disk, or with every
+core taken, above all while a small machine starts, an answer takes longer without a freeze: the
+kernel shows what holds the probe back (`_Holdup`), and the watcher waits on, `HELD_SECONDS` at
+most. A stopped process excuses nothing, as it may hold a lock for ever. It ends a web worker's
+Granian that answers no more, but never one that has not answered once since its start, nor one
+`serve` drains: it ends that one itself, and its end is no fault. A Granian whose worker process the
 watcher ended starts it again and counts as starting anew. As a last net, it ends a web worker's
 Granian that runs longer than `LIFETIME_MOST_SECONDS`, also while its answers flow: the regulator
 renews a worker after a day, but only while the load lets it, and a fault that streams without end
@@ -146,7 +146,8 @@ HELD_SECONDS = 15.0
 # How often it looks what holds back a probe that has not answered yet.
 HELD_LOOK_SECONDS = 0.25
 # A probe that was ready to run at two looks in a row, but got less than this share of a core in
-# between, waits for a core. One that waits for a lock of multiwriter runs in a loop meanwhile.
+# between, waits for a core. One that waits for a lock of the database engine runs in a loop
+# meanwhile.
 STARVED_SHARE = 0.1
 # Above this pressure on the memory (PSI "some", percent over 10 s) a late probe may be the memory's
 # fault, not the database's: only the second late one in a row counts as a freeze.
@@ -163,7 +164,7 @@ RESTORE_GRACE_SECONDS = 5.0
 REQUEST_SECONDS = 10.0
 # How long the other overdue requests wait after a process ended as frozen, and the most any one
 # waits so: a process that waits behind the write lock a frozen one held gets through once
-# multiwriter took the lock back from the dead process.
+# the database engine took the lock back from the dead process.
 FROZEN_GRACE_SECONDS = 5.0
 # The ends of a process that froze: what waited behind it is no fault of its request.
 _FROZEN_ENDS = frozenset({HALTED, UNHEALTHY, FROZEN})
@@ -222,7 +223,7 @@ type Held = Callable[[int], str]
 
 
 class Probe(Protocol):
-    """Reads the databases through multiwriter in a process of its own."""
+    """Reads the databases through the database engine in a process of its own."""
 
     def check(self, timeout: float, held: Held | None = None) -> tuple[Verdict, str]:
         """Probes once.
@@ -1702,9 +1703,9 @@ def _wait_unended() -> None:
 class ProbeProcess:
     """The database probe in a process of its own (`python -m app.watching probe`).
 
-    It reads both databases through multiwriter whenever asked and answers `ok`, or `error` with
-    why. The watcher counts the database as frozen when no answer comes within the time and nothing
-    held the probe back; a probe that hangs is ended and started anew at the next check.
+    It reads both databases through the database engine whenever asked and answers `ok`, or `error`
+    with why. The watcher counts the database as frozen when no answer comes within the time and
+    nothing held the probe back; a probe that hangs is ended and started anew at the next check.
 
     Args:
         command: Its command line.

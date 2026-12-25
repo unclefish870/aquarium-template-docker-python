@@ -90,7 +90,7 @@ def test_a_changeset_travels_as_json(record: list[Put | Delete]) -> None:
         "put",
     ],
 )
-def test_a_change_the_scribe_does_not_know_is_refused(entry: object) -> None:
+def test_a_change_the_writer_does_not_know_is_refused(entry: object) -> None:
     with pytest.raises(DocumentsError) as raised:
         from_wire([entry])
     assert raised.value.message_key == "documents_change_refused"
@@ -128,7 +128,7 @@ def test_a_conditional_changeset_sent_again_after_its_write_passes(
     tables: Tables = {"a": {"1": {"version": 2}}}
     Changeset(record).execute(tables)
     after = {name: dict(table) for name, table in tables.items()}
-    Changeset(record).execute(tables)  # the scribe ended before its answer
+    Changeset(record).execute(tables)  # the writer ended before its answer
     assert tables == after
 
 

@@ -38,7 +38,16 @@ TEXTS = {
 }
 # A verb of the program's own never borrows a shell command or the name of a part of Aquarium.
 SHELL_WORDS = {"cls", "exit"}
-PART_NAMES = {"steward", "watcher", "scribe", "regulator", "halo", "sanctum", "gateway", "deputy"}
+PART_NAMES = {
+    "steward",
+    "watcher",
+    "scribe",  # aquarium:variant reef
+    "regulator",
+    "halo",
+    "sanctum",
+    "gateway",
+    "deputy",
+}
 OWN_NAME = re.compile(r"[a-z]{3,}")
 NAME = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
 GLOBAL_NAMES = {"help", "version", "json", "yes", "dry-run", "lang", "no-color"}

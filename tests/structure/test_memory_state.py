@@ -8,6 +8,7 @@ below with its reason: a cache of data that can be read again, or the wiring of 
 import ast
 from pathlib import Path
 
+from blocks import sources
 from conftest import ROOT
 
 # Module-level names that are changed at run time, by file, with the reason.
@@ -83,7 +84,7 @@ def _locals(function: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]:
 
 
 def test_no_module_level_state_is_changed_at_run_time() -> None:
-    paths = [p for f in ("entrypoints", "modules") for p in (ROOT / "src/app" / f).rglob("*.py")]
+    paths = [*sources("entrypoints"), *sources("modules")]
     found = []
     for path in sorted(paths):
         tree = ast.parse(path.read_text(encoding="utf-8"))

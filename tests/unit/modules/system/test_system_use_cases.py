@@ -147,7 +147,7 @@ def test_show_status_shows_the_tool_directory_the_start_recorded() -> None:
 
     def directory() -> ToolDirectory | None:
         if not records:
-            raise AdapterError("documents_damaged", file="system.tinydb")
+            raise AdapterError("documents_damaged", file="system.json")
         return records.pop(0)
 
     show = ShowStatus(

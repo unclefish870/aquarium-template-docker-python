@@ -33,9 +33,9 @@ from app.modules.system.adapters.machine import (
 from app.platform import cache_store, versions
 from app.platform.cache_blade import BladeCache
 from app.platform.capacity import Memory
+from app.platform.document_writer import ScribeCounts  # aquarium:variant reef
 from app.platform.gateways.file_gateway import LocalArea
 from app.platform.host import SharedMemory
-from app.platform.scribe import ScribeCounts
 from app.platform.serve_state import ServeState, state_path
 from app.platform.watcher_state import WatcherState
 
@@ -218,7 +218,7 @@ def test_without_serve_the_status_measures_the_container_now(tmp_path: Path) -> 
 
 
 def test_the_status_shows_the_caps_the_helpers_and_what_they_counted(tmp_path: Path) -> None:
-    """`WEB_MAX_WORKERS` and `JOBS_MAX_PARALLEL`, the watcher, the scribe, the rack cache."""
+    """`WEB_MAX_WORKERS` and `JOBS_MAX_PARALLEL`, the watcher, the rack cache."""
     state = tmp_path / "s.json"
     ServeState(
         cores=8, workers=2, workers_by_cores=8, steward_requests=51, draining=["web-3"]
@@ -227,8 +227,10 @@ def test_the_status_shows_the_caps_the_helpers_and_what_they_counted(tmp_path: P
     watcher.counts.hard_ends, watcher.counts.freezes = 2, 1
     watcher.memory.caches = {"rack": {"used": 4096}}
     watcher.write(tmp_path / "watcher.json")
-    counts = tmp_path / "scribe.json"
+    counts = tmp_path / "counts.json"
+    # aquarium:begin variant reef
     counts.write_text(json.dumps(asdict(ScribeCounts(queue=3, failed=1))), encoding="utf-8")
+    # aquarium:end variant reef
     files = ServerFiles(tmp_path / "watcher.json", counts, tmp_path / "cache")
     server = ServeStateServer(
         state, files=files, ceilings=Ceilings(6, 3, jobs_capped=True), shared_memory=_shm
@@ -236,7 +238,7 @@ def test_the_status_shows_the_caps_the_helpers_and_what_they_counted(tmp_path: P
     assert (server.workers_most, server.workers_ceiling, server.draining) == (6, 6, 1)
     assert (server.jobs_most, server.jobs_ceiling, server.steward_requests) == (3, 3, 51)
     assert (server.watched, server.crashes, server.freezes) == (7, 2, 1)
-    assert (server.scribe_queue, server.scribe_failed) == (3, 1)
+    assert (server.scribe_queue, server.scribe_failed) == (3, 1)  # aquarium:variant reef
     assert (server.cache_rack, server.cache_entries) == (4096, None)  # no shard yet
     uncapped = ServeStateServer(state, ceilings=Ceilings(None, 8), shared_memory=_shm).server()
     assert (uncapped.workers_most, uncapped.jobs_most, uncapped.jobs_ceiling) == (8, 8, None)

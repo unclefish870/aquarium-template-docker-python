@@ -28,7 +28,7 @@ from pathlib import Path
 from app.kernel import background
 from app.kernel.errors import AppError, UpdateFailedError
 from app.kernel.events import Event
-from app.platform import locks, multiwriter
+from app.platform import database_engine, locks
 from app.platform.config_files import ConfigFiles
 from app.platform.database import reading
 
@@ -59,8 +59,8 @@ class ProgramUpdate:
             and the migration refuses the data.
         files: The writer of the config volume, which holds all of these files.
         close: Closes this process's connections to the databases before the copies go back:
-            multiwriter keeps a database's commits in its log beside the file while any process
-            has it open, and that log would come over the copy again (DAT-11).
+            the database engine keeps a database's commits in its log beside the file while any
+            process has it open, and that log would come over the copy again (DAT-11).
     """
 
     def __init__(  # noqa: PLR0913 - the files and the two checks of one update
@@ -191,7 +191,7 @@ class ProgramUpdate:
     def _put_back(self, reason: str) -> None:
         """Puts the copies back while no process has a database open (DAT-11).
 
-        What multiwriter kept beside each database belongs to the failed migration and goes
+        What the database engine kept beside each database belongs to the failed migration and goes
         first; then the copy is written over the file.
         """
         listed = _read(self._folder / _EXISTED)
@@ -199,7 +199,7 @@ class ProgramUpdate:
         existed = None if listed is None else set(listed.splitlines())
         self._close()
         background.nudge()  # this process's writers close theirs: a restore runs meanwhile
-        with multiwriter.exclusive(self._databases, wait=_CLOSE_SECONDS, again=self._close):
+        with database_engine.exclusive(self._databases, wait=_CLOSE_SECONDS, again=self._close):
             for database in self._databases:
                 copy = self._folder / database.name
                 created = existed is not None and database.name not in existed
@@ -233,8 +233,9 @@ def _copy(source: Path, target: Path, *, live: bool) -> None:
     Args:
         source: The database to copy.
         target: Where the copy goes.
-        live: The source is one of the program's databases, read through multiwriter (DAT-11):
-            its newest commits may still be in multiwriter's log; a copy is plain SQLite.
+        live: The source is one of the program's databases, read through the database engine
+            (DAT-11): its newest commits may still be in the database engine's log; a copy is plain
+            SQLite.
     """
     opened = reading(source) if live else sqlite3.connect(source)
     with closing(opened) as reader, closing(sqlite3.connect(target)) as writer:
@@ -242,6 +243,9 @@ def _copy(source: Path, target: Path, *, live: bool) -> None:
 
 
 def _companions(database: Path) -> tuple[Path, ...]:
-    """The files SQLite and multiwriter keep next to a database (`-wal`, `-shm`, `-mw*`)."""
+    """The files SQLite and the database engine keep next to a database."""
     named = (database.with_name(database.name + suffix) for suffix in ("-wal", "-shm"))
-    return (*named, *database.parent.glob(database.name + "-mw*"))
+    return (
+        *named,
+        *database.parent.glob(database.name + "-mw*"),  # aquarium:variant reef
+    )

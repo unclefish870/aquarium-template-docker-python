@@ -58,7 +58,7 @@ from app.kernel.errors import AppError, ChangedMeanwhileError
 from app.kernel.events import Event
 from app.platform import locks
 from app.platform.config_files import ConfigFiles
-from app.platform.document_record import Changeset, from_wire
+from app.platform.document_record import Changeset, Write, from_wire
 from app.platform.documents import GROUP, DocumentsError, encode, group_file, read_file
 from app.platform.files import decode_json, encode_json, parse_json
 
@@ -97,9 +97,6 @@ _MARK = "documents"
 _CHANGED = "changed_meanwhile"
 # The lock in the lock folder that every write holds shared and a restore's switch exclusively.
 WRITERS_LOCK = "documents.lock"
-
-type Write = Callable[[str, Changeset], None]
-"""Writes the changeset of one group of documents."""
 
 
 class DocumentFiles:

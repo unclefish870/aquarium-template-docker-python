@@ -15,6 +15,8 @@ import tomllib
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
+from blocks import in_app, sources
+
 ROOT = Path(__file__).resolve().parents[2]
 ENTRY_POINTS = ROOT / "src" / "app" / "entrypoints"
 URLS = ENTRY_POINTS / "web" / "urls.py"
@@ -131,7 +133,7 @@ def _route_files(paths: Iterable[Path]) -> list[str]:
 
 def test_program_functions_reach_the_web_only_through_the_catalog() -> None:
     assert _route_findings(URLS.read_text(encoding="utf-8")) == []
-    assert _route_files(sorted((ROOT / "src").rglob("*.py"))) == []
+    assert _route_files(sources()) == []
 
 
 def test_the_route_check_finds_a_new_route_and_a_second_url_file(tmp_path: Path) -> None:
@@ -234,9 +236,9 @@ def test_entry_points_take_only_results_from_the_modules() -> None:
     """The catalog's use cases are the way in; CALLERS lists the exceptions."""
     found = [
         finding
-        for path in sorted(ENTRY_POINTS.rglob("*.py"))
+        for path in sources("entrypoints")
         for finding in _module_findings(
-            path.relative_to(ENTRY_POINTS).as_posix(), path.read_text(encoding="utf-8")
+            in_app(path).removeprefix("entrypoints/"), path.read_text(encoding="utf-8")
         )
     ]
     assert found == []
@@ -318,9 +320,9 @@ def _action_findings(relative: str, source: str) -> list[str]:
 def test_use_cases_are_called_only_through_perform() -> None:
     found = [
         finding
-        for path in sorted(ENTRY_POINTS.rglob("*.py"))
+        for path in sources("entrypoints")
         for finding in _action_findings(
-            path.relative_to(ENTRY_POINTS).as_posix(), path.read_text(encoding="utf-8")
+            in_app(path).removeprefix("entrypoints/"), path.read_text(encoding="utf-8")
         )
     ]
     assert found == []
@@ -361,7 +363,7 @@ WEB_PARTS = {
     "store_events",
     "transfer",
     "connections",
-    # What `serve`, the watcher and the scribe measured, for `/metrics`, as `queue_figures`.
+    # What `serve`, the watcher and the writer measured, for `/metrics`, as `queue_figures`.
     "server",
     "accounts_exist",
     "tidy_exports",
@@ -419,9 +421,9 @@ def test_entry_points_neither_parse_nor_calculate() -> None:
     forbidden = _forbidden()
     found = [
         finding
-        for path in sorted(ENTRY_POINTS.rglob("*.py"))
+        for path in sources("entrypoints")
         for finding in _import_findings(
-            path.relative_to(ENTRY_POINTS).as_posix(), path.read_text(encoding="utf-8"), forbidden
+            in_app(path).removeprefix("entrypoints/"), path.read_text(encoding="utf-8"), forbidden
         )
     ]
     assert found == []
@@ -458,13 +460,12 @@ def granian_without_interface(sources: Iterable[tuple[str, str]]) -> list[str]:
 
 
 def test_every_granian_names_its_interface() -> None:
-    sources = [
+    texts = [
         (str(path.relative_to(ROOT)), path.read_text(encoding="utf-8"))
-        for folder in (ROOT / "src", ROOT / "scripts")
-        for path in folder.rglob("*.py")
+        for path in (*sources(), *(ROOT / "scripts").rglob("*.py"))
     ]
-    assert granian_without_interface(sources) == []
-    commands = "".join(text for _, text in sources if '"granian"' in text)
+    assert granian_without_interface(texts) == []
+    commands = "".join(text for _, text in texts if '"granian"' in text)
     assert '"--interface", "wsgi"' in commands
     assert '"--interface", "asgi"' in commands  # aquarium:block external-access
 

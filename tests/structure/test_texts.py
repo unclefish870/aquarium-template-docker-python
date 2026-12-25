@@ -22,6 +22,7 @@ from app.kernel.exit_codes import ExitCode
 from app.kernel.settings import Language, Source
 from app.modules.accounts.domain.account import Theme
 from app.platform.i18n import load_texts, plural_forms
+from blocks import sources
 from conftest import shipped_definition
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -91,7 +92,7 @@ def _literal_keys() -> Iterator[tuple[str, str, set[str] | None]]:
 
     Covers error messages and direct lookups.
     """
-    for path in sorted((ROOT / "src").rglob("*.py")):
+    for path in sources():
         tree = ast.parse(path.read_text(encoding="utf-8"))
         modules, functions = _sql_names(tree)
         for node in ast.walk(tree):

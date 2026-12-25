@@ -154,7 +154,7 @@ describe("the status page", () => {
     );
   });
 
-  it("shows how the program runs: the caps with their source, the stewards, shared memory, scribe and watcher", async () => {
+  it("shows how the program runs: the caps with their source, the stewards, shared memory and the watcher", async () => {
     const { wrapper } = await mountApp("/");
     const card = wrapper.find("#operation-title").element.closest(".card");
     const text = card?.textContent ?? "";
@@ -164,7 +164,7 @@ describe("the status page", () => {
     expect(text).toContain("at most 12 requests at once");
     expect(text).toContain("2 MB of 1,074 MB");
     expect(text).toContain("8 MB, 120 entries, at most 512 MB");
-    expect(text).toContain("0 changes waiting, 0 failed");
+    expect(text).toContain("0 changes waiting, 0 failed"); // aquarium:variant reef
     expect(text).toContain("7 processes");
   });
 
@@ -177,7 +177,7 @@ describe("the status page", () => {
           workers_ceiling: null,
           workers_most: 4,
           watched: null,
-          scribe_queue: null,
+          scribe_queue: null, // aquarium:variant reef
         },
       }),
     );
@@ -185,7 +185,7 @@ describe("the status page", () => {
     const text = wrapper.find("#operation-title").element.closest(".card")?.textContent ?? "";
     expect(text).toContain("at most 4 (one per core)");
     expect(text).not.toContain("Watcher");
-    expect(text).not.toContain("Scribe");
+    expect(text).not.toContain("Scribe"); // aquarium:variant reef
   });
 
   it("shows no placeholder right after the start: what is not counted or measured yet stays out", async () => {

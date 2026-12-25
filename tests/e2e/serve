@@ -275,6 +275,7 @@ sys.exit(f"wrong Cache-Control: {wrong}" if wrong else 0)
 '
 }
 
+# aquarium:begin variant reef
 scribe_killed() {  # DAT-07: kill -9 of the scribe under serve; serve starts it again, no document is lost
   # Four senders set 60 documents each through the scribe's socket, one changeset each; the scribe is killed while
   # they send. A sender whose changeset got no answer sends it again once the new scribe answers.
@@ -284,7 +285,7 @@ from app.bootstrap import paths_from
 from app.entrypoints.web.steward_state import scribe_socket
 from app.platform.document_record import transaction
 from app.platform.documents import Documents, group_file
-from app.platform.scribe import ScribeClient
+from app.platform.document_writer import ScribeClient
 from app.platform.serve_state import SCRIBE, read_state, state_path
 
 paths = paths_from(os.environ)
@@ -316,6 +317,7 @@ assert scribe() not in {None, killed}
 assert [s.exitcode for s in senders] == [0] * 4 and len(items) == 240
 '
 }
+# aquarium:end variant reef
 
 cli_announced() {  # DAT-11: `docker exec` runs the command through its parent, which announces it to serve's steward
   local container=$1
@@ -620,8 +622,10 @@ fi
 check "large files go up in pieces and down as a stream, memory stays flat" 0 "Transfer: upload" large_files "$web"
 check "a download goes on when its web worker is killed in the middle" 0 "SHA-256 matches" \
   download_survives_its_worker "$web"
+# aquarium:begin variant reef
 check "the scribe killed under serve: serve starts it again, no document is lost (DAT-07)" 0 "documents 240" \
   scribe_killed "$web"
+# aquarium:end variant reef
 check "pages and the API are never kept, the build's hashed files for good" 0 "immutable" cache_headers "$web"
 # aquarium:begin block external-access
 check "MCP over the network on 8081, signed in with an access's token" 0 "mcp over the network" \

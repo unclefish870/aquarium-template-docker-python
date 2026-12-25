@@ -127,14 +127,17 @@ def test_a_wrong_backup_entry_is_found() -> None:
         (
             _place(kind="config-folder", where="/config", module="example", name="example/"),
             "/config/example/: a module keeps its files on /config only in program/example/"
-            " or as documents/example.tinydb",
+            f" or as documents/example{data_map.DOCUMENTS}",
         ),
         (
             _place(
-                kind="config-file", where="/config", module="example", name="documents/x.tinydb"
+                kind="config-file",
+                where="/config",
+                module="example",
+                name=f"documents/x{data_map.DOCUMENTS}",
             ),
-            "/config/documents/x.tinydb: a module keeps its files on /config only in"
-            " program/example/ or as documents/example.tinydb",
+            f"/config/documents/x{data_map.DOCUMENTS}: a module keeps its files on /config only in"
+            f" program/example/ or as documents/example{data_map.DOCUMENTS}",
         ),
         (
             _place(kind="external-path", where="external_paths.scans", name="photos"),
@@ -152,7 +155,10 @@ def test_a_module_folder_and_a_listed_twice_entry() -> None:
     )
     assert data_map.check([folder]) == []
     group = _place(
-        kind="config-file", where="/config", module="example", name="documents/example.tinydb"
+        kind="config-file",
+        where="/config",
+        module="example",
+        name=f"documents/example{data_map.DOCUMENTS}",
     )
     assert data_map.check([group]) == []
     assert data_map.check([_place(), _place()]) == ["/data/files/ is listed twice"]

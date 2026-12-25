@@ -4,7 +4,7 @@
 // program's name beside it is the heading screen readers hear. Its font grows with the card's width, so that every
 // line fits on a phone too, without scrolling or a break. Below it stand what the last start of the program recorded
 // (DAT-07), read from `status`, and the searchable directory of shipped third-party components and licenses from
-// `reference.tinydb` (LIC-01, LIC-05); from about 200 of them only the rows in view are drawn (STK-02).
+// the reference document (LIC-01, LIC-05); from about 200 of them only the rows in view are drawn (STK-02).
 import { useQuery } from "@pinia/colada";
 import { useVirtualizer } from "@tanstack/vue-virtual";
 import { BAlert, BFormGroup, BFormInput, BFormSelect } from "bootstrap-vue-next";

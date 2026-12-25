@@ -1,12 +1,12 @@
 """Crashes under the real `serve`: no caller hears an error, nothing changes twice (DAT-11, CTR-15).
 
-`serve` runs on temporary volumes (tests/support/serving.py) with its real watcher, stewards, scribe
+`serve` runs on temporary volumes (tests/support/serving.py) with its real watcher, stewards and
 and Granians. Callers read and write the whole time; each writer makes roles of its own names, so
 that a request run twice would answer 409 and one lost would be missing. Meanwhile processes are
 killed or frozen as a crash, the kernel or a fault would: a web worker while the capacity regulator
 starts it, while it is drained and while `serve` ends it; a web worker frozen while it holds the
-write lock of the database; the scribe. Afterward every answer was 200, the roles are exactly those
-that were answered, and both databases pass SQLite's `integrity_check`.
+write lock of the database; the process that writes the documents. Afterward every answer was 200,
+the roles are exactly those that were answered, and both databases pass SQLite's `integrity_check`.
 """
 
 import json
@@ -27,12 +27,18 @@ from multiprocessing.process import BaseProcess
 from pathlib import Path
 
 import pytest
+from writing_documents import send  # aquarium:variant reef
 
 from app.bootstrap import paths_from
-from app.entrypoints.web.steward_state import scribe_socket
+from app.entrypoints.web.steward_state import scribe_socket  # aquarium:variant reef
 from app.kernel.paths import PATHS_VARIABLE, AppPaths
-from app.platform.documents import decode, group_file
-from app.platform.serve_state import SCRIBE, ServeState, read_state, state_path
+from app.platform.documents import decode, group_file  # aquarium:variant reef
+from app.platform.serve_state import (
+    SCRIBE,  # aquarium:variant reef
+    ServeState,
+    read_state,
+    state_path,
+)
 from app.platform.watcher_state import (
     HALTED,
     STUCK,
@@ -43,7 +49,6 @@ from app.platform.watcher_state import (
 )
 from conftest import ROOT
 from databases import live
-from fakes.documents import send
 from load_test import PASSWORD, Browser
 from ports import free_port
 
@@ -58,18 +63,20 @@ DOWN_SECONDS = 150.0
 FROZEN_SECONDS = 30.0
 # How often the test freezes a worker until it caught one holding the write lock, how long writes
 # must stay still to prove it holds the lock, and how long each try watches so responses already
-# committed (or writers already ahead in multiwriter's FIFO turn queue) can drain before the stall.
+# committed (or writers already ahead in the engine's FIFO turn queue) can drain before the stall.
 FREEZE_TRIES = 120
 STILL_SECONDS = 0.5
 FREEZE_OBSERVE_SECONDS = 1.2
 FREEZE_POLL_SECONDS = 0.05
 FREEZE_PAUSE_STEP = 0.05
 FREEZE_PAUSE_STEPS = 5
+# aquarium:begin variant reef
 # Documents through the scribe: writers and how many each sets.
 DOCUMENT_WRITERS = 4
 DOCUMENTS_EACH = 60
 GROUP = "crashes"
 CONTEXT = multiprocessing.get_context("forkserver")
+# aquarium:end variant reef
 
 logger = logging.getLogger(__name__)
 
@@ -355,8 +362,8 @@ def _writes_stopped(
 ) -> bool:
     """Whether no write completes for `still` seconds in a row within `within` seconds.
 
-    After `SIGSTOP` on a worker that holds multiwriter's turn or write lock, responses that already
-    committed may still return over HTTP and writers already ahead of it in multiwriter's FIFO turn
+    After `SIGSTOP` on a worker that holds the engine's turn or write lock, responses that already
+    committed may still return over HTTP and writers already ahead of it in the engine's FIFO turn
     queue finish first; only then do all writes stall behind the frozen worker.
     """
     now = time.monotonic()
@@ -399,12 +406,12 @@ def _freeze_write_holder(serving: Serving, load: Load) -> int | None:
 def test_a_web_worker_frozen_with_the_write_lock_costs_no_caller_an_error(
     serving: Serving, admin: Browser
 ) -> None:
-    """A worker that froze in the middle of a commit holds multiwriter's write lock (CTR-15).
+    """A worker that froze in the middle of a commit holds the engine's write lock (CTR-15).
 
     The test freezes a web worker (SIGSTOP) until it caught one holding it: then no write gets
     through for a while. The other workers' commits wait behind it; the watcher ends the frozen one
     once its `/health` fails or its request runs beyond the limit, as frozen (`halted`), which is
-    no fault of its requests; multiwriter takes the lock from the dead process, and every request
+    no fault of its requests; the engine takes the lock from the dead process, and every request
     the frozen worker had is sent again. A healthy worker whose commit waited behind the lock gets
     the watcher's grace and is never ended as `stuck`.
     """
@@ -435,6 +442,7 @@ def test_a_web_worker_frozen_with_the_write_lock_costs_no_caller_an_error(
     assert not serving.state().failed
 
 
+# aquarium:begin variant reef
 def _senders(socket_path: Path) -> list[BaseProcess]:
     processes: list[BaseProcess] = [
         CONTEXT.Process(target=send, args=(str(socket_path), GROUP, n * 1000, DOCUMENTS_EACH))
@@ -463,3 +471,6 @@ def test_the_scribe_killed_under_serve_loses_no_document(serving: Serving, admin
     stored = decode(path.read_bytes(), path).get("items", {})
     assert len(stored) == DOCUMENT_WRITERS * DOCUMENTS_EACH
     assert not serving.state().failed
+
+
+# aquarium:end variant reef

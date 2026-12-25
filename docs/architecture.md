@@ -10,6 +10,11 @@ through them, and which tool serves which purpose. The rules behind it are in th
 [installation.md](installation.md), how it is run in [operations.md](operations.md), where its data lives in
 [data.md](data.md).
 
+<!-- aquarium:begin template -->
+In Aquarium's own repository, a few of the files named here lie below `variants/reef/`: they are what the variant Reef
+has for itself ([development.md](development.md#variants)). In a project they are at the place given here.
+<!-- aquarium:end template -->
+
 ## The Aquarium Principles
 
 The program is built on the Aquarium Principles (ARC-15), and each choice below follows from one of them: **The Glass
@@ -128,7 +133,7 @@ data has exactly one tool, and nothing reaches its data past that tool:
 | World | Side | Tool | Place |
 | --- | --- | --- | --- |
 | `core.sqlite`, `program.sqlite` | Sanctum | Django's ORM on SQLite with multiwriter, many writers at once | the Django adapters of the modules and the platform |
-| the program's documents in `/config/documents/` | Sanctum | TinyDB, read in every process, written only by the Scribe | `src/app/platform/documents.py`, `src/app/platform/scribe.py` |
+| the program's documents in `/config/documents/` | Sanctum | TinyDB, read in every process, written only by the Scribe | `variants/reef/src/app/platform/documents.py`, `variants/reef/src/app/platform/document_writer.py` |
 | every other file on `/config` | Sanctum | `ConfigFiles`: atomic writes with `fsync` | `src/app/platform/config_files.py` |
 | the caches | Sanctum | Aquarium Halo (below) | `src/app/platform/cache_blade.py`, `src/app/platform/cache_backend.py` |
 | the temporary databases of large intermediate data, in `/tmp`, `/config/work/` or `/data/.work/` | Sanctum | SQLite through scratchvfs, Aquarium's extension: a VFS for each place keeps the sort files beside the database and stops every file at the place's line, give or take a MiB for each file that grows at the same time (DAT-08) | `src/app/platform/scratch.py`, `src/native/scratchvfs.c` |
@@ -186,13 +191,13 @@ flowchart TB
 
 | Process | Does | Code |
 | --- | --- | --- |
-| `serve` | PID 1: holds the instance lock on `/config/.instance.lock`, starts the Watcher, lets a short-lived child migrate the databases and make the setup code, then starts the others; restarts a child that crashed with a growing pause and ends after five restarts within ten minutes, so that Docker's restart policy takes over; starts and drains web workers as the Regulator decides; switches the files of a restore. It never loads Django | `src/app/entrypoints/web/serve.py`, `src/app/entrypoints/web/supervisor.py` |
+| `serve` | PID 1: holds the instance lock on `/config/.instance.lock`, starts the Watcher, lets a short-lived child migrate the databases and make the setup code, then starts the others; restarts a child that crashed with a growing pause and ends after five restarts within ten minutes, so that Docker's restart policy takes over; starts and drains web workers as the Regulator decides; switches the files of a restore. It never loads Django | `src/app/entrypoints/web/serve.py`, `variants/reef/src/app/entrypoints/web/supervisor.py` |
 | the **Watcher** | watches every process that opens a database: by `pidfd`, by a look every tenth of a second, by a heartbeat every two seconds and by the marks of the requests; ends a process that froze or a request that runs longer than ten seconds, with its stacks in the log. It runs the Regulator every second and opens no database itself | `src/app/entrypoints/watcher.py`, `src/app/platform/watched.py` |
 | the web's **Steward** | the one listener on the published port 8080: takes each request whole (at most 8 MiB), gives it a request ID, sends it to the web worker with the fewest short requests open and holds it while none has a place, first come, first served; sends it again to another worker when one ends in the middle, and continues an answer that flows. It never opens a database | `src/app/entrypoints/web/steward.py` |
 | `web-1`, `web-2` … | one Granian with Django per web worker, on a Unix socket of its own, each with up to 32 threads; the Regulator runs between two and one per usable core | `src/app/processes.py` (`web`) |
 | the worker process | the job runner, the clock of the schedules, the upkeep of the databases at intervals, and the events of the processes that write no database | `src/app/processes.py` |
 | job processes | one per running job, started by the job runner with a lower priority, so that the web stays quick | `src/app/processes.py` (`job`) |
-| the **Scribe** | the one writer of the documents: every process sends its changes over a Unix socket, and the Scribe writes each file once for all that wait | `src/app/platform/scribe.py` |
+| the **Scribe** | the one writer of the documents: every process sends its changes over a Unix socket, and the Scribe writes each file once for all that wait | `variants/reef/src/app/platform/document_writer.py` |
 | the command line's **Steward** | gives every command line, shell line, job and run of a schedule its request ID, so that a command that changes data runs exactly once | `src/app/entrypoints/cli/steward.py` |
 | MCP and MCP's Steward | MCP over the network: a Granian on its own socket, and MCP's Steward on port 8081 | `src/app/entrypoints/mcp/` | <!-- aquarium:block external-access -->
 
@@ -202,7 +207,7 @@ sends again finds its answer and gets it as it was, without running twice. When 
 caller gets 503 with `Retry-After`; a request that ended a worker twice is a poison request and gets 500.
 
 **The Regulator** fits the program to the machine every second (CTR-16): the capacity regulator
-(`src/app/platform/regulator.py`) adds a web worker when requests wait or the places fill, removes one when the load
+(`variants/reef/src/app/platform/regulator.py`) adds a web worker when requests wait or the places fill, removes one when the load
 fits into one fewer, and gives the jobs the cores the web does not use; the memory regulator
 (`src/app/platform/memory_regulator.py`) gives every cache its budget, so that the memory used stays between 75 and
 80% of the limit. Only when every cache holds its least does the emergency mode follow, in three stages. Two optional

@@ -5,8 +5,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from app.platform.config_files import ConfigFiles
+from app.platform.document_record import Write
+from app.platform.document_writer import DocumentFiles
 from app.platform.results import KeptResults
-from app.platform.scribe import DocumentFiles, Write
 
 
 def results_in(

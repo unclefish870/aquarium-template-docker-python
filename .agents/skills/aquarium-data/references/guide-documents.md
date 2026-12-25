@@ -2,8 +2,8 @@
 
 The three ways program information that is no ordinary table reaches the internal databases: documents in TinyDB,
 shipped reference data, and mirrors of files that stay in Git. Not binding by itself; the rules are DAT-03, DAT-07,
-DAT-09 and DAT-15 in `rules-persistence.md`. References in the template: `modules/dashboard/adapters/tinydb_layouts.py`
-(documents per account), `modules/system/adapters/tinydb_tool_directory.py` (a record of the start),
+DAT-09 and DAT-15 in `rules-persistence.md`. References in the template: `modules/dashboard/adapters/document_layouts.py`
+(documents per account), `modules/system/adapters/document_tool_directory.py` (a record of the start),
 `platform/reference/` with `reference/seed/media_type.csv` (reference data), `platform/system.py` (shipped documents),
 `platform/shipped.py` (mirrors of the catalog and the texts).
 

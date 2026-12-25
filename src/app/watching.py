@@ -4,8 +4,8 @@
   migrations; the command line's deputy starts it beside its steward while `serve` does not run. It
   runs until SIGTERM or SIGINT, never loads Django and never opens a database.
 - `python -m app.watching probe`: the watcher's probe, its own child. It reads both databases
-  through multiwriter each time the watcher asks; when no answer comes in time, the database counts
-  as frozen. It opens fresh connections for each probe and holds none in between.
+  through the database engine each time the watcher asks; when no answer comes in time, the database
+  counts as frozen. It opens fresh connections for each probe and holds none in between.
 
 Like the stewards, they find the program's paths in `AQUARIUM_PATHS` (app/stewards.py).
 """
@@ -32,7 +32,7 @@ from app.entrypoints.web.steward_state import (
 )
 from app.kernel.errors import SettingsError
 from app.kernel.paths import AppPaths
-from app.platform import multiwriter, watched
+from app.platform import database_engine, watched
 from app.platform.capacity import MIN_WORKERS, ceiling
 from app.platform.database import reading
 from app.platform.serve_state import state_path
@@ -101,7 +101,7 @@ def probe() -> int:
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl+C belongs to the watcher, which ends it
     paths = children_paths(os.environ)
     try:
-        multiwriter.load()
+        database_engine.load()
     except Exception as error:  # the watcher logs why its probe does not start
         _answer(f"error {error}")
         return 1
@@ -119,12 +119,12 @@ def _answer(line: str) -> None:
 
 
 def _probed(databases: tuple[Path, ...]) -> str:
-    """Reads each database that exists through multiwriter: `ok`, or `error` with why.
+    """Reads each database that exists through the database engine: `ok`, or `error` with why.
 
     One the program is making just now is not there yet: to open it would wait for the program.
     """
     try:
-        for database in filter(multiwriter.made, databases):
+        for database in filter(database_engine.made, databases):
             with closing(reading(database, timeout=PROBE_BUSY_SECONDS)) as connection:
                 connection.execute("SELECT count(*) FROM sqlite_schema").fetchone()
     except sqlite3.Error as error:

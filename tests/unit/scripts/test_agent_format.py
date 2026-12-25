@@ -339,7 +339,7 @@ def _runs(pid: int) -> bool:
     """Whether the process runs: neither gone nor a zombie its new parent has yet to collect."""
     try:
         stat_line = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
-    except FileNotFoundError:
+    except FileNotFoundError, ProcessLookupError:  # gone, also while it is read
         return False
     return stat_line.rsplit(")", 1)[1].split()[0] != "Z"
 

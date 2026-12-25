@@ -16,7 +16,7 @@ import pytest
 import yaml
 
 from app.platform import config
-from blocks import ROOT
+from blocks import ROOT, sources
 from project_stores import PROJECT_FIXED, PROJECT_STORES
 from stores import Store
 
@@ -281,7 +281,7 @@ IN_MEMORY = (
 
 
 def _modeled() -> set[str]:
-    texts = [path.read_text(encoding="utf-8") for path in SRC.rglob("models.py")]
+    texts = [path.read_text(encoding="utf-8") for path in sources(pattern="models.py")]
     return {m.group(1) for text in texts for m in re.finditer(r'db_table = "(\w+)"', text)}
 
 
@@ -377,7 +377,7 @@ def test_every_value_a_function_keeps_is_in_the_list() -> None:
     listed = {(file, bound) for file, bound, _ in IN_MEMORY}
     missing = [
         f"{path.relative_to(ROOT)}:{name}"
-        for path in sorted((SRC / "app").rglob("*.py"))
+        for path in sources()
         for name in memo.findall(path.read_text(encoding="utf-8"))
         if not any(
             file == path.relative_to(ROOT).as_posix() and f"def {name}(" in bound

@@ -1,7 +1,7 @@
 """The tool directory with the system profile: what the start of the program found (DAT-07).
 
 Every start describes the external programs the wrappers name (SEC-02) and the system it runs
-on, and records both as documents in `/config/documents/system.tinydb`. `status` and the pages
+on, and records both as documents in the documents' group `system`. `status` and the pages
 "Status" and "About" show the record, and a job that needs a tool reads it before it starts.
 """
 

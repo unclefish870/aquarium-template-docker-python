@@ -1,10 +1,10 @@
 """One container at a time on the databases of a config volume (DAT-11, CTR-13).
 
-The processes of a database share multiwriter's files in `/dev/shm` (platform/multiwriter.py),
-and each container has a `/dev/shm` of its own. Two containers on the same `/config` would each
-keep their own sidecars of the same database: neither sees the other's commits, and the last one
-to close folds its log over the other's. `serve`'s instance lock keeps a second `serve` away, but
-not a command in a second container, with or without `serve` in the first.
+The processes of a database share the database engine's files in `/dev/shm`
+(platform/database_engine.py), and each container has a `/dev/shm` of its own. Two containers on the
+same `/config` would each keep their own sidecars of the same database: neither sees the other's
+commits, and the last one to close folds its log over the other's. `serve`'s instance lock keeps a
+second `serve` away, but not a command in a second container, with or without `serve` in the first.
 
 So every process that works with the databases holds a shared lock on `locks/databases.users`
 for as long as it lives, and the first one of its container writes the container's mark into
@@ -24,7 +24,7 @@ from pathlib import Path
 from app.kernel.errors import BlockedError
 from app.platform import locks
 from app.platform.config_files import ConfigFiles
-from app.platform.multiwriter import SIDECARS
+from app.platform.database_engine import SIDECARS
 
 USERS = "databases.users"
 OWNER = "databases.owner"
@@ -40,7 +40,8 @@ _held: dict[Path, contextlib.ExitStack] = {}
 def mark(folder: Path = SIDECARS) -> str:
     """The mark of this container: made by the first process that asks, read by the others.
 
-    The folder is multiwriter's, which the caller has checked already (`multiwriter.load`).
+    The folder is the database engine's, which the caller has checked already
+    (`database_engine.load`).
     """
     found = read_mark(folder)
     if found is not None:
@@ -70,7 +71,7 @@ def claim(lock_folder: Path, folder: Path = SIDECARS) -> None:
 
     Args:
         lock_folder: The volume's lock folder (`AppPaths.locks`).
-        folder: Where the mark lies, multiwriter's sidecars.
+        folder: Where the mark lies, the database engine's sidecars.
 
     Raises:
         BlockedError: `database_other_container`, processes of another container work with the

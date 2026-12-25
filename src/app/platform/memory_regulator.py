@@ -12,8 +12,8 @@ Each process reports what its caches hold and how often they were hit (platform/
 the regulator answers with a budget per unit of each kind, which each process applies itself.
 
 - **The need** is the memory the container cannot give back: `anon` and `shmem` of its cgroup
-  (`capacity.read_memory`); the tmpfs of the rack cache and multiwriter's files in `/dev/shm`
-  count in full, the page cache of files does not.
+  (`capacity.read_memory`); the tmpfs of the rack cache and the database engine's files in
+  `/dev/shm` count in full, the page cache of files does not.
 - **The aim** lies between `GROW_BELOW` (75%) and `SHRINK_ABOVE` (80%) of the limit, less the
   reserve of the stewards, which may hold that much at once (`steward_requests`).
 - **Shrinking is fast:** above the aim, or while tasks wait for memory, it frees at once what lies

@@ -138,7 +138,7 @@ def test_the_upkeep_removes_old_entries_and_updates_the_statistics(
         )
     parts = cast("WebServer", app.sessions["serve"]).parts
     parts.housekeeping()
-    parts.upkeep()  # SQLite's statistics; multiwriter folds its log itself, no checkpoint
+    parts.upkeep()  # SQLite's statistics; the engine folds its log itself, no checkpoint
     pruned = logged(events, Event.DATA_PRUNED)
     assert (pruned["events"], pruned["audit"]) == (2, 1)
     assert _rows(paths, "SELECT event FROM event WHERE event IN ('kept', 'gone')") == [("kept",)]

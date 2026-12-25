@@ -333,7 +333,8 @@ def _calls(node: ast.AST, inside: tuple[str, ...]) -> Iterator[tuple[str, ast.Ca
 def find(root: Path) -> dict[Find, bool]:
     """Every find below `src/app`, and whether it needs an entry: an empty collection needs none."""
     found: dict[Find, bool] = {}
-    for file in sorted((root / SOURCE).rglob("*.py")):
+    folders = [folder / SOURCE.relative_to("src") for folder in prune.source_folders(root)]
+    for file in sorted(path for folder in folders for path in folder.rglob("*.py")):
         path = file.relative_to(root).as_posix()
         if "migrations" in file.parts or path == READS_THE_FORMATS:
             continue

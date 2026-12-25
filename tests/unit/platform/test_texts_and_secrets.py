@@ -53,8 +53,8 @@ def test_several_counted_numbers_and_placeholders_in_one_text() -> None:
         "{who}: {queue, plural, one {# change waits} other {# changes wait}}, "
         "{freezes, plural, one {# freeze} other {# freezes}}"
     )
-    assert fill(text, {"who": "Scribe", "queue": 1, "freezes": 3}) == (
-        "Scribe: 1 change waits, 3 freezes"
+    assert fill(text, {"who": "Steward", "queue": 1, "freezes": 3}) == (
+        "Steward: 1 change waits, 3 freezes"
     )
     assert Translator({"en": {"k": FILES}}, "en").text("k", count=1) == "1 file"
 

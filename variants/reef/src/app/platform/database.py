@@ -5,13 +5,13 @@ This module stays for raw SQL without Django: `serve`'s own events (it loads no 
 the seeds of the reference database, which `scripts/reference.py dump` writes from its tables.
 Each connection here is short-lived and used by one thread.
 
-Every database the program writes is opened through sqlite-multiwriter (platform/multiwriter.py):
-several processes and threads write it at the same time, each on a snapshot of its own, and a
-commit that lost against another one on the same page fails with `SQLITE_BUSY_SNAPSHOT`. The
-whole transaction is then run again (`attempts`), after a short random wait that grows with each
-try, until it commits or `RETRY_SECONDS` have passed; then `DatabaseBusyError`. multiwriter folds
-its own log into the file, so there is no checkpoint; when the last connection closes, an
-ordinary SQLite file remains.
+Every database the program writes is opened through sqlite-multiwriter
+(platform/database_engine.py): several processes and threads write it at the same time, each on a
+snapshot of its own, and a commit that lost against another one on the same page fails with
+`SQLITE_BUSY_SNAPSHOT`. The whole transaction is then run again (`attempts`), after a short random
+wait that grows with each try, until it commits or `RETRY_SECONDS` have passed; then
+`DatabaseBusyError`. multiwriter folds its own log into the file, so there is no checkpoint; when
+the last connection closes, an ordinary SQLite file remains.
 """
 
 import logging
@@ -26,7 +26,7 @@ from pathlib import Path
 from types import TracebackType
 
 from app.kernel.errors import AdapterError
-from app.platform import multiwriter
+from app.platform import database_engine
 from app.platform.config_files import ConfigFiles
 from app.platform.files import write_csv
 from app.platform.meter import Meter, labels, measured
@@ -247,8 +247,8 @@ def reading(path: Path, *, timeout: float = _BUSY_TIMEOUT_MS / 1000) -> sqlite3.
         sqlite3.Error: SQLite cannot open it.
         ConfigError: The extension is missing or does not load.
     """
-    multiwriter.load()
-    with multiwriter.opening(path):
+    database_engine.load()
+    with database_engine.opening(path):
         return sqlite3.connect(uri(path, created=True), uri=True, timeout=timeout)
 
 
@@ -339,8 +339,8 @@ class Database:
         if self._plain:
             plain = read_only_uri(self.path)
             return sqlite3.connect(plain, uri=True, autocommit=True, timeout=timeout)
-        multiwriter.load()
-        with multiwriter.opening(self.path):
+        database_engine.load()
+        with database_engine.opening(self.path):
             if not self._opened:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
                 check_sidecars(self.path)

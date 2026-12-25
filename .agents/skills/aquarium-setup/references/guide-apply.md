@@ -49,6 +49,7 @@ Every other value can come from the plan or from a flag; a flag wins:
 
 | Plan key | Flag | Read as |
 | --- | --- | --- |
+| `variant` | `--variant <name>` | the name of one `[variant.<name>]` of `config/build/blocks.toml`; needed only when there are several |
 | `program_name` | `--name` | lowercase letters, digits and `-`, starting with a letter, at most 64 characters |
 | `start_kind` | `--start-kind new\|convert\|extend` | "new", "convert"/"Umbau", "extend"/"Erweiterung" |
 | `working_language` | `--working-language <code>` | one language, by its code or its name (English, Deutsch, French) |

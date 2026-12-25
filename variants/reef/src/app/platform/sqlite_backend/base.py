@@ -1,8 +1,8 @@
 """Django's SQLite backend with the program's rules (DAT-11, DAT-14, LOG-13).
 
 - Every database the program writes is opened through sqlite-multiwriter
-  (platform/multiwriter.py), so that the web workers, their threads, the jobs and the command line
-  write it at the same time. The extension is loaded once per process, before the first
+  (platform/database_engine.py), so that the web workers, their threads, the jobs and the command
+  line write it at the same time. The extension is loaded once per process, before the first
   connection.
 - Every `atomic()` starts with a plain, deferred `BEGIN`: there is no lock for one writer. A
   transaction that loses against another commit fails with `SQLITE_BUSY_SNAPSHOT`; the outermost
@@ -58,7 +58,7 @@ from typing import Any
 
 from django.db.backends.sqlite3 import base
 
-from app.platform import memory_share, multiwriter
+from app.platform import database_engine, memory_share
 from app.platform.database import (
     check_sidecars,
     read_only_uri,
@@ -286,8 +286,8 @@ class DatabaseWrapper(base.DatabaseWrapper):
             conn_params = {**conn_params, "database": read_only_uri(path)}
         if self.plain:
             return self._prepared(path, conn_params)
-        multiwriter.load()
-        with multiwriter.opening(path):  # until its identity is known, the file stays (BAK-04)
+        database_engine.load()
+        with database_engine.opening(path):  # until its identity is known, the file stays (BAK-04)
             if str(path) not in _OPENED:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 check_sidecars(path)

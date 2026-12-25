@@ -20,13 +20,13 @@ from app.modules.system import (
     ToolState,
     ToolUnusableError,
 )
+from app.modules.system.adapters.document_tool_directory import GROUP, TABLE, DocumentToolDirectory
 from app.modules.system.adapters.measured_tool_directory import MeasuredToolDirectory
-from app.modules.system.adapters.tinydb_tool_directory import GROUP, TABLE, TinyDbToolDirectory
 from app.modules.system.domain.tool_directory import require
 from app.platform.config_files import ConfigFiles
 from app.platform.document_record import Changeset, Put
-from app.platform.documents import Documents, DocumentsError
-from app.platform.scribe import DocumentFiles
+from app.platform.document_writer import DocumentFiles
+from app.platform.documents import Documents, DocumentsError, group_file
 from app.platform.tools import ToolFacts
 from fakes.system import FakeDirectoryProbe, InMemoryToolDirectory
 
@@ -110,7 +110,7 @@ def test_a_record_that_cannot_be_read_is_replaced() -> None:
     class Unreadable(InMemoryToolDirectory):
         def recorded(self) -> ToolDirectory | None:
             if self.writes == 0:
-                raise DocumentsError("documents_damaged", file="system.tinydb")
+                raise DocumentsError("documents_damaged", file="system.json")
             return super().recorded()
 
     store = Unreadable()
@@ -130,12 +130,12 @@ def test_the_check_before_a_job_reads_the_record_each_time() -> None:
         check()
 
 
-def _store(tmp_path: Path) -> tuple[TinyDbToolDirectory, Path, DocumentFiles]:
-    """The store as a process without a scribe has it: it writes itself, under the file's lock."""
+def _store(tmp_path: Path) -> tuple[DocumentToolDirectory, Path, DocumentFiles]:
+    """The store as a process on its own has it: it writes itself, under the file's lock."""
     Documents.forget_all()
     files = DocumentFiles(tmp_path / "documents", ConfigFiles(tmp_path), tmp_path / "locks")
-    path = tmp_path / "documents" / f"{GROUP}.tinydb"
-    return TinyDbToolDirectory(tmp_path / "documents", files.write_one), path, files
+    path = group_file(tmp_path / "documents", GROUP)
+    return DocumentToolDirectory(tmp_path / "documents", files.write_one), path, files
 
 
 def test_the_record_is_one_document_beside_the_program_s_other_documents(tmp_path: Path) -> None:

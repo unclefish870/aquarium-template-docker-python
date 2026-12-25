@@ -6,6 +6,7 @@ project has them (registers that the formatter put on one line included), and no
 that stays out comes back with it.
 """
 
+import shutil
 from pathlib import Path
 
 import pytest
@@ -32,3 +33,30 @@ def test_a_block_comes_back_without_work_by_hand(without_every_block: Path, bloc
         regenerate_docs=False,
     )
     assert restored.manual_hunks == []
+
+
+@pytest.mark.parametrize("block", OPTIONAL)
+def test_a_block_comes_back_without_a_line_of_what_stays_out(
+    without_every_block: Path, block: str, tmp_path: Path
+) -> None:
+    """Whole files and marked parts alike: no marker of a block the project still leaves out."""
+    project = tmp_path / "project"
+    shutil.copytree(without_every_block, project, symlinks=True)
+    restored = prune.restore_repository(
+        project,
+        prune.Selection(blocks=frozenset({block})),
+        source=ROOT,
+        relock=False,
+        regenerate_docs=False,
+    )
+    there = set(prune.load_manifest(project)["block"])
+    assert block in there
+    strange = {
+        f"{name}: {marked}"
+        for name in {*restored.restored_files, *restored.updated_files}
+        if name != "config/build/blocks.toml" and (project / name).is_file()
+        for line in (prune.read_text(project / name) or "").splitlines()
+        for _, (kind, marked) in prune.markers_in(line)
+        if kind == "block" and marked in OPTIONAL and marked not in there
+    }
+    assert strange == set()

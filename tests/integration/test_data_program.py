@@ -14,7 +14,7 @@ from app.entrypoints.cli.run import main
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
-from app.platform import django_setup, multiwriter
+from app.platform import database_engine, django_setup
 from conftest import ROOT, Run, volumes_in
 from databases import live
 from next_version import TAG, NextVersion
@@ -114,9 +114,11 @@ def test_a_missing_program_database_is_created_after_a_backup(
 
     assert _run(program, "status").code == ExitCode.SUCCESS
     # As a restore switches the files: once no connection of any thread holds the database, which
-    # removes multiwriter's sidecars too; a log still open would bring the old file back.
+    # removes the engine's sidecars too; a log still open would bring the old file back.
     django_setup.close_connections()
-    with multiwriter.exclusive([program.program_db], wait=30, again=django_setup.close_connections):
+    with database_engine.exclusive(
+        [program.program_db], wait=30, again=django_setup.close_connections
+    ):
         for file in program.config.glob("program.sqlite*"):
             file.unlink()
     forget(program.program_db)  # as a new process, which never opened it
@@ -153,7 +155,7 @@ def test_an_extension_that_is_not_the_tested_one_stops_every_start(tmp_path: Pat
     shutil.copytree(ROOT / "config", program / "config")
     shutil.copy(ROOT / "pyproject.toml", program)
     targets = program / "config" / "build" / "targets.toml"
-    version, _ = multiwriter.tested_pair(targets)
+    version, _ = database_engine.tested_pair(targets)
     text = targets.read_text(encoding="utf-8")
     old = f'version = "{version}"\nsqlite = '
     assert old in text

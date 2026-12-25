@@ -1,4 +1,4 @@
-"""Write transactions under sqlite-multiwriter (DAT-11): every one can run again whole.
+"""Write transactions with several writers (DAT-11): every one can run again whole.
 
 Several processes and threads write the databases at the same time. A transaction that lost
 against another commit fails at its commit and runs again, so every write transaction runs in
@@ -6,22 +6,22 @@ against another commit fails at its commit and runs again, so every write transa
 that the backend runs again by itself. Django's `atomic()` is opened in platform/orm.py only, and in
 the build of the reference database, which writes its new file alone with plain SQLite.
 
-A reader that never ends holds back what multiwriter folds into the file, and it does not warn:
+A reader that never ends holds back what the engine folds into the file, and it does not warn:
 no query keeps its cursor open while the program works on its rows (`QuerySet.iterator()`); a long
 list is read page by page, each page a query of its own. For the same reason a copy through
 SQLite's backup API runs in one step (BAK-02): a step-wise one begins anew at every commit of
 another connection and never ends while the program writes (`backup(..., pages=...)`).
 
-Every connection through multiwriter is opened in `multiwriter.opening()` (BAK-04): past this lock
-one could go on with a file that a restore replaced, and spoil the new one with its first commit.
+Every connection through the database engine is opened in `database_engine.opening()` (BAK-04): past
+this lock one could go on with a file that a restore replaced, and spoil the new one with its
+first commit.
 """
 
 import ast
 from pathlib import Path
 
-from blocks import ROOT
+from blocks import ROOT, sources
 
-SOURCE = ROOT / "src" / "app"
 # The files that open Django's `atomic()` themselves, and why.
 OWN_ATOMIC = {
     "src/app/platform/orm.py": "`retrying()`: the tries of every write transaction",
@@ -33,7 +33,7 @@ _TRIES = {"retrying", "transactions", "attempts"}
 
 
 def _sources() -> list[Path]:
-    return sorted(path for path in SOURCE.rglob("*.py") if "migrations" not in path.parts)
+    return [path for path in sources() if "migrations" not in path.parts]
 
 
 def _atomic(source: str) -> list[int]:
@@ -102,7 +102,7 @@ def test_the_atomic_check_finds_each_form() -> None:
 
 
 def test_no_transaction_takes_the_lock_of_one_writer() -> None:
-    """DAT-11: multiwriter has none; `BEGIN IMMEDIATE` would only serialize the writers again.
+    """DAT-11: the engine has none; `BEGIN IMMEDIATE` would only serialize the writers again.
 
     The external database may be a plain SQLite file (DAT-13), which has that lock: one process
     migrates it at a time.
@@ -233,6 +233,7 @@ def test_the_step_check_finds_pages() -> None:
     assert _stepwise("source.backup(target, 100)\n") == [1]
 
 
+# aquarium:begin variant reef
 def _names(node: ast.AST) -> bool:
     """Whether the code names a database for multiwriter."""
     return any(_called(inner) == "uri" for inner in ast.walk(node))
@@ -276,7 +277,7 @@ def test_every_connection_through_multiwriter_is_opened_in_its_lock() -> None:
     """BAK-04: only `database.uri()` names multiwriter's VFS, and only in `opening()`."""
     sources = {str(path.relative_to(ROOT)): path.read_text(encoding="utf-8") for path in _sources()}
     naming = [name for name, source in sources.items() if "vfs=multiwriter" in source]
-    assert naming == ["src/app/platform/database.py"]
+    assert naming == ["variants/reef/src/app/platform/database.py"]
     found = [
         f"{name}:{line}" for name, source in sources.items() for line in _past_the_lock(source)
     ]
@@ -286,7 +287,7 @@ def test_every_connection_through_multiwriter_is_opened_in_its_lock() -> None:
 def test_the_lock_check_finds_a_connection_past_it() -> None:
     source = (
         "def reading(path):\n"
-        "    with multiwriter.opening(path):\n"
+        "    with database_engine.opening(path):\n"
         "        connect(uri(path, created=True))\n"
         "        name = uri(path, created=True)\n"
         "        connect(name)\n"
@@ -298,3 +299,6 @@ def test_the_lock_check_finds_a_connection_past_it() -> None:
         "    pass\n"
     )
     assert _past_the_lock(source) == [6, 9, 10]
+
+
+# aquarium:end variant reef

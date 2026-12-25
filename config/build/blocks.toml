@@ -22,7 +22,7 @@
 
 [core]
 # always present, never pruned (BLK-01): the program with its web interface and the API the interface uses, jobs,
-# schedules and backup, parallel workers, the protection of changed files, the reference database, TinyDB,
+# schedules and backup, parallel workers, the protection of changed files, the reference database,
 # notifications, the tool adapter, charts, the log view, and the calls out: the one way to services outside the
 # program with its connections and webhooks, and external folders on WebDAV and SFTP servers (UI-20)
 files = [
@@ -41,8 +41,7 @@ files = [
     ".github/workflows/ci.yml", ".github/workflows/release.yml", ".github/zizmor.yml",
     ".env.example", ".pre-commit-config.yaml", "AGENTS.md", "Dockerfile", "LICENSE", "THIRD_PARTY_NOTICES.md",
     "chat/**", "cliff.toml", "compose.yaml", "compose.dev.yaml",
-    "config/backend/**", "config/build/**", "config/frontend/i18n/en.json", "config/settings/**", "reference/README.md",
-    "reference/seed/reference.tinydb",
+    "config/backend/**", "config/build/*", "config/build/patches/.gitkeep", "config/frontend/i18n/en.json", "config/settings/**", "reference/README.md",
     "docs/README.md", "docs/installation.md", "docs/development.md", "docs/faq.md", "docs/troubleshooting.md", "docs/api.md", "docs/build.md", "docs/cli.md", "docs/openapi.json", "docs/configuration.md",
     "docs/data.md", "docs/architecture.md", "docs/operations.md", "docs/reference/tabler/**", "docs/security.md",
     "pyproject.toml", "uv.lock", "scripts/agent_format.py", "scripts/chat_package.py", "scripts/commit_message.py", "scripts/core_changed.py", "scripts/dev", "scripts/doctor", "scripts/gates", "scripts/workflow.py", "scripts/hooks/**",
@@ -51,17 +50,17 @@ files = [
     "scripts/update_standards.py",
     "scripts/convert", "scripts/convert.py", "scripts/current_state.py",
     "scripts/fetch_toolchain.py", "scripts/toolchain.py", "scripts/update_toolchain", "scripts/mirror_images",
-    "scripts/python_audit.py", "scripts/python_mutation.py", "src/app/platform/multiwriter.py", "tests/unit/platform/test_multiwriter.py",
-    "scripts/generate_docs.py", "scripts/data_map.py", "scripts/facts_in_code.py", "scripts/migrations.py", "src/app/__init__.py", "src/app/__main__.py", "src/app/bootstrap.py", "src/app/project_parts.py",
-    "src/app/kernel/**", "src/app/platform/__init__.py", "src/app/platform/config.py", "src/app/platform/files.py",
+    "scripts/python_audit.py", "scripts/python_mutation.py",
+    "scripts/generate_docs.py", "scripts/data_map.py", "scripts/facts_in_code.py", "scripts/migrations.py", "src/app/__main__.py", "src/app/bootstrap.py", "src/app/project_parts.py",
+    "src/app/kernel/**", "src/app/platform/config.py", "src/app/platform/files.py",
     "src/app/platform/i18n.py", "src/app/platform/locks.py", "src/app/platform/log.py", "src/app/platform/sealed.py",
     "src/app/platform/secrets.py",
     "src/app/platform/system.py", "src/app/platform/settings_definition.py",
     "src/app/platform/live_settings.py", "src/app/platform/capacity.py",
-    "src/app/platform/regulator.py", "src/app/platform/memory_regulator.py",
+    "src/app/platform/memory_regulator.py",
     "src/app/platform/event_loop.py", "tests/unit/platform/test_event_loop.py",
     "src/app/platform/waiting_board.py", "tests/unit/platform/test_waiting_board.py",
-    "src/app/platform/memory_share.py", "src/app/platform/host.py", "src/app/platform/database_owner.py",
+    "src/app/platform/memory_share.py", "src/app/platform/database_owner.py",
     "src/app/platform/volumes.py", "src/app/platform/config_files.py", "src/app/platform/signing.py",
     "src/app/platform/safe_walk.py", "src/app/platform/gateways/__init__.py",
     "src/app/platform/gateways/file_gateway/**", "tests/unit/platform/test_file_gateway.py",
@@ -80,7 +79,7 @@ files = [
     "tests/integration/test_capacity_program.py", "tests/integration/test_crashes_program.py",
     "tests/integration/test_steady_program.py", "tests/steady/sitecustomize.py",
     "src/app/entrypoints/web/update_failed.py", "tests/unit/entrypoints/web/test_update_failed.py", "src/app/catalog/**",
-    "src/app/entrypoints/__init__.py", "src/app/entrypoints/application.py", "src/app/entrypoints/cli/__init__.py",
+    "src/app/entrypoints/application.py", "src/app/entrypoints/cli/__init__.py",
     "src/app/entrypoints/cli/help.py", "src/app/entrypoints/cli/output.py", "src/app/entrypoints/cli/parser.py",
     "src/app/entrypoints/cli/render.py", "src/app/entrypoints/cli/run.py", "src/app/entrypoints/cli/units.py",
     "src/app/entrypoints/cli/steward.py", "src/app/entrypoints/cli/calls.py", "src/app/entrypoints/cli/parent.py",
@@ -122,9 +121,9 @@ files = [
     "tests/unit/platform/test_files.py", "tests/unit/platform/test_locks.py", "tests/unit/platform/test_log.py",
     "tests/unit/platform/test_sealed.py", "tests/unit/platform/test_system.py",
     "tests/unit/platform/test_texts_and_secrets.py",
-    "tests/unit/platform/test_capacity.py", "tests/unit/platform/test_regulator.py",
+    "tests/unit/platform/test_capacity.py",
     "tests/unit/platform/test_memory_regulator.py", "tests/unit/platform/test_memory_share.py",
-    "tests/unit/platform/test_volumes.py", "tests/unit/platform/test_host.py",
+    "tests/unit/platform/test_volumes.py",
     "tests/unit/platform/test_database_owner.py",
     "tests/unit/platform/test_data_volume.py", "tests/unit/platform/test_config_files.py",
     "tests/unit/platform/test_update.py",
@@ -135,13 +134,13 @@ files = [
     "tests/unit/modules/system/test_serve_probe.py",
     "tests/unit/scripts/**", "tests/contract/test_settings_repository_contract.py",
     "tests/integration/test_program.py", "tests/integration/test_cli_calls_program.py", "tests/e2e/run", "tests/e2e/serve", "tests/e2e/network", "tests/structure/**", "toolchain/README.md",
-    "toolchain/.dockerignore", "src/app/platform/database.py", "src/app/platform/django_setup.py",
+    "toolchain/.dockerignore", "src/app/platform/django_setup.py",
     "src/app/platform/orm.py", "src/app/platform/versions.py", "src/app/platform/cache_backend.py",
     "src/app/platform/cache_store.py", "src/app/platform/cache_shards.py",
     "src/app/platform/group_folder.py",
     "src/app/platform/cache_disk.py", "src/app/platform/cache_blade.py",
     "src/app/platform/sessions.py", "src/app/platform/results.py",
-    "src/app/platform/sqlite_backend/**", "src/app/platform/apps.py", "src/app/platform/routers.py",
+    "src/app/platform/apps.py", "src/app/platform/routers.py",
     "src/app/platform/models.py", "src/app/platform/request_ids.py", "src/app/platform/once.py",
     "src/app/platform/once_run.py",
     "src/app/platform/change_connections.py",
@@ -154,7 +153,7 @@ files = [
     "tests/unit/platform/test_cache_blade.py",
     "tests/unit/platform/test_results.py",
     "src/app/modules/system/adapters/models.py", "src/app/modules/system/adapters/migrations/**",
-    "src/app/entrypoints/cli/render_data.py", "tests/unit/platform/test_database.py",
+    "src/app/entrypoints/cli/render_data.py",
     "tests/integration/test_data_program.py", "src/app/modules/jobs/**",
     "tests/contract/test_job_output_contract.py",
     "src/app/platform/meter.py", "src/app/platform/metrics.py",
@@ -222,11 +221,9 @@ files = [
     "src/app/platform/reference/migrations/0001_initial.py", "reference/seed/media_type.csv",
     "reference/seed/schedule_form.csv", "reference/seed/sign_in_way.csv", "reference/seed/color_pair.csv", "scripts/reference.py",
     "tests/unit/platform/test_reference.py", "tests/unit/platform/test_reference_script.py", "tests/unit/platform/test_migrations_script.py",
-    # TinyDB for the program's documents, written by the scribe (DAT-07)
-    "src/app/platform/documents.py", "src/app/platform/document_record.py", "src/app/platform/scribe.py",
-    "src/app/scribing.py", "tests/fakes/documents.py", "tests/unit/platform/test_documents.py",
-    "tests/unit/platform/test_document_record.py", "tests/unit/platform/test_scribe.py",
-    "tests/structure/test_documents_writer.py", "tests/integration/test_documents_program.py",
+    # the program's documents; the store and its writer are the variant's (DAT-07)
+    "src/app/platform/document_record.py",
+    "tests/unit/platform/test_document_record.py",
     # parallel workers, tuned by adaptive-concurrency, and the benchmark script (DAT-11)
     "src/app/platform/parallel.py", "scripts/benchmark", "tests/fakes/workers.py",
     "tests/unit/platform/test_parallel.py",
@@ -240,7 +237,7 @@ files = [
     "src/app/modules/system/domain/tool_directory.py",
     "src/app/modules/system/application/ports/tool_directory.py",
     "src/app/modules/system/application/use_cases/tool_directory.py",
-    "src/app/modules/system/adapters/tinydb_tool_directory.py",
+    "src/app/modules/system/adapters/document_tool_directory.py",
     "src/app/modules/system/adapters/measured_tool_directory.py",
     "tests/unit/modules/system/test_tool_directory.py", "tests/contract/test_tool_directory_store_contract.py",
     # notifications through Apprise for chosen log events (UI-16)
@@ -267,7 +264,7 @@ requirements = [
     "elementpath", "fsspec", "granian", "h11", "httpcore", "httpcore2", "httpx", "httpx2", "idna", "markdown",
     "markdown-it-py", "mdurl", "oauthlib", "pathvalidate", "prompt-toolkit", "psutil", "pycparser", "pygments",
     "python-dateutil", "pyyaml", "requests", "requests-oauthlib", "rich", "sortedcontainers", "sqlparse", "sshfs",
-    "stamina", "tenacity", "tinydb", "tinydb-smartcache", "truststore", "typing-extensions", "tzdata", "urllib3",
+    "stamina", "tenacity", "truststore", "typing-extensions", "tzdata", "urllib3",
     "wcwidth", "webdav4", "whitenoise", "xmlschema"
 ]
 requirements_dev = [
@@ -285,7 +282,7 @@ requirements_dev = [
 ]
 toolchain = [
     "actionlint", "adaptive-concurrency", "ca-certificates", "chromium-headless-shell", "git", "gitleaks", "native",
-    "node", "procps", "python", "sqlite-multiwriter", "syft", "tinydb-smartcache", "zizmor"
+    "node", "procps", "python", "syft", "zizmor"
 ]
 npm = [
     "@biomejs/biome", "@codemirror/autocomplete", "@codemirror/commands", "@codemirror/lang-json",
@@ -475,7 +472,7 @@ identifiers = ["SortableList", "WorkbenchSortable", "sortable.scss", "vue.sortab
 [block.dashboard]
 # an arrangeable dashboard: GridStack in one wrapper component that owns the tile frames (STK-04), moved and resized
 # by pointer and by keyboard, every step announced (UI-14); the layout per account in the module dashboard, one
-# document per account in documents/dashboard.tinydb (DAT-07), through type, edit and del layout
+# document per account (DAT-07), through type, edit and del layout
 kind = "by need"
 about = "A view whose tiles the user arranges and resizes."
 files = [
@@ -492,8 +489,8 @@ texts = [
 ]
 identifiers = [
     "DashboardGrid", "WorkbenchDashboard", "dashboard.scss", "vue.dashboard", "useDashboardLayout", "app.modules.dashboard",
-    "TinyDbLayouts", "AccountLayouts", "LayoutReport", "TYPE_LAYOUT", "EDIT_LAYOUT", "DEL_LAYOUT", "render_layout",
-    "dashboard.tinydb",
+    "DocumentLayouts", "AccountLayouts", "LayoutReport", "TYPE_LAYOUT", "EDIT_LAYOUT", "DEL_LAYOUT", "render_layout",
+    "documents/dashboard",
 ]
 
 [block.panes]
@@ -638,6 +635,43 @@ files = [".cursor/rules/aquarium-*.mdc"]
 [pointer.aider]
 files = [".aider.conf.yml"]
 
+[variant.reef]
+# Reef: the program and its databases in one container. The internal databases are SQLite with several writers at the
+# same time, the program's documents lie in TinyDB, and one process writes them. "names" are regular expressions for
+# the names of the variant's parts: none of them may match anywhere in a program that is another variant.
+files = [
+    "variants/reef/src/app/entrypoints/web/supervisor.py",
+    "variants/reef/src/app/platform/database.py",
+    "variants/reef/src/app/platform/database_engine.py",
+    "variants/reef/src/app/platform/document_writer.py",
+    "variants/reef/src/app/platform/documents.py",
+    "variants/reef/src/app/platform/host.py",
+    "variants/reef/src/app/platform/regulator.py",
+    "variants/reef/src/app/scribing.py",
+    "variants/reef/tests/integration/test_documents_program.py",
+    "variants/reef/tests/structure/test_documents_writer.py",
+    "variants/reef/tests/support/writing_documents.py",
+    "variants/reef/tests/unit/entrypoints/web/test_supervisor.py",
+    "variants/reef/tests/unit/platform/test_database.py",
+    "variants/reef/tests/unit/platform/test_database_engine.py",
+    "variants/reef/tests/unit/platform/test_document_writer.py",
+    "variants/reef/tests/unit/platform/test_documents.py",
+    "variants/reef/tests/unit/platform/test_host.py",
+    "variants/reef/tests/unit/platform/test_regulator.py",
+    "variants/reef/src/app/platform/sqlite_backend/**",
+    "reference/seed/reference.tinydb",
+    "config/build/patches/sqlite-multiwriter-*.patch",
+]
+requirements = ["tinydb", "tinydb-smartcache"]
+toolchain = ["sqlite-multiwriter", "tinydb-smartcache"]
+texts = [
+    "status.scribe", "error.documents_scribe_unreachable", "vue.status.op_scribe", "vue.status.op_scribe_value",
+    "error.multiwriter_missing", "error.multiwriter_not_loaded", "error.multiwriter_version",
+    "error.multiwriter_sqlite_version", "error.multiwriter_folder_unusable", "error.multiwriter_folder_foreign",
+    "error.multiwriter_folder_unsafe",
+]
+names = ['(?i:multi-?writer|tinydb|smartcache)', '-mw(\b|_)', '(?<![A-Za-z])(?i:scrib(e|ing))|Scribe']
+
 [project]
 # Files of the project, not Aquarium Core (BLK-03, QUA-14). The template ships these as the
 # project's own registers, the reference module in them between its markers; the setup step keeps
@@ -665,6 +699,7 @@ files = [
 # go with the files.
 files = [
     "tests/template/**",
+    "variants/*",  # aquarium:variant layout
     ".github/workflows/standards-release.yml",
     "scripts/standards_release.py",
     "scripts/api_exceptions.toml",

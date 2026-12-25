@@ -14,7 +14,7 @@ from fnmatch import fnmatchcase
 # Any (QUA-02): TOML as tomllib reads it.
 from typing import Any
 
-from blocks import ROOT, files, text
+from blocks import ROOT, files, placed, text
 
 BLOCKED: list[dict[str, Any]] = tomllib.loads(
     (ROOT / "config" / "build" / "blocked.toml").read_text(encoding="utf-8")
@@ -109,7 +109,7 @@ def test_no_python_file_imports_a_blocked_module() -> None:
     hits = [
         hit
         for name in files()
-        if name.startswith(("src/", "scripts/", "tests/")) and name.endswith(".py")
+        if placed(name).startswith(("src/", "scripts/", "tests/")) and name.endswith(".py")
         for hit in python_hits(name, text(name) or "")
     ]
     assert hits == []
@@ -134,7 +134,9 @@ def test_no_django_template_uses_a_blocked_attribute() -> None:
     hits = [
         hit
         for name in files()
-        if name.startswith("src/") and "/templates/" in name and name.endswith((".html", ".txt"))
+        if placed(name).startswith("src/")
+        and "/templates/" in name
+        and name.endswith((".html", ".txt"))
         for hit in source_hits(name, text(name) or "", imports=False)
     ]
     assert hits == []

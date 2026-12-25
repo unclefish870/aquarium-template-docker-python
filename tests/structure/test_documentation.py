@@ -15,6 +15,7 @@ from app.catalog.model import Command
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.platform.config import setting_keys, yaml_only_keys
+from blocks import sources
 from conftest import shipped_definition
 from documents import (
     FRAME,
@@ -308,7 +309,7 @@ def test_every_database_table_is_documented() -> None:
 
     Django's own tables (auth, sessions, migrations) are Django's documentation's.
     """
-    models = [path.read_text(encoding="utf-8") for path in (ROOT / "src").rglob("models.py")]
+    models = [path.read_text(encoding="utf-8") for path in sources(pattern="models.py")]
     modeled = {m.group(1) for text in models for m in re.finditer(r'db_table = "(\w+)"', text)}
     assert {"job", "event", "web_account"} <= modeled
     created = modeled

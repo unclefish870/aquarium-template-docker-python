@@ -101,11 +101,11 @@ def test_pruning_external_access_drops_jwcrypto_and_swagger_from_notices(tmp_pat
     # Link frontend/node_modules read-only so license collection sees package files.
     (copy / "frontend" / "node_modules").symlink_to(ROOT / "frontend" / "node_modules")
 
-    count, notices_path, tinydb_path = license_tool.generate(copy)
+    count, notices_path, reference_path = license_tool.generate(copy)
     assert count > 100
     notices = notices_path.read_text(encoding="utf-8")
-    tinydb = json.loads(tinydb_path.read_text(encoding="utf-8"))
-    names = {entry["name"] for entry in tinydb["components"].values()}
+    reference = json.loads(reference_path.read_text(encoding="utf-8"))
+    names = {entry["name"] for entry in reference["components"].values()}
 
     assert "jwcrypto" not in names
     assert "swagger-ui-dist" not in names
@@ -208,6 +208,7 @@ def test_cpython_names_the_archive_of_each_image_architecture() -> None:
     )
 
 
+# aquarium:begin variant reef
 def test_a_patched_extension_names_its_patch_and_an_unchanged_one_does_not() -> None:
     """STK-08, LIC-02: the notices say what Aquarium changed in a component."""
     targets = tomllib.loads((ROOT / "config/build/targets.toml").read_text(encoding="utf-8"))
@@ -218,6 +219,9 @@ def test_a_patched_extension_names_its_patch_and_an_unchanged_one_does_not() -> 
         targets["sqlite_multiwriter"]["version"] = version
         found = license_tool.collect_targets(ROOT, targets)
         assert [c.changes for c in found if c.name == "sqlite-multiwriter"] == [changes]
+
+
+# aquarium:end variant reef
 
 
 def test_a_vendor_program_of_the_image_is_in_the_inventory_with_its_license() -> None:
@@ -605,14 +609,14 @@ def test_equal_license_texts_stand_once_with_every_component_that_ships_them(
     assert notices.count("Apache License") == 1
     assert "### Text a2 (LICENSE-APACHE, LICENSE.txt)" in notices
     assert "Shipped by: core_detect 1.0.0, openssl 3.5.9" in notices
-    tinydb = json.loads(license_tool.render_tinydb(components))
-    assert [t["id"] for t in tinydb["notice_texts"].values()] == ["a2", "b51", "m17"]
-    by_name = {c["name"]: c for c in tinydb["components"].values()}
+    reference = json.loads(license_tool.render_reference(components))
+    assert [t["id"] for t in reference["notice_texts"].values()] == ["a2", "b51", "m17"]
+    by_name = {c["name"]: c for c in reference["components"].values()}
     assert by_name["core_detect"]["texts"] == ["a2", "m17"]
-    assert tinydb["components"]["1"]["notice"] == ""
+    assert reference["components"]["1"]["notice"] == ""
     (root / "reference" / "seed").mkdir(parents=True)
-    (root / "reference" / "seed" / "reference.tinydb").write_text(
-        license_tool.render_tinydb(components), encoding="utf-8"
+    (root / license_tool.REFERENCE_PATH).write_text(
+        license_tool.render_reference(components), encoding="utf-8"
     )
     out = tmp_path / "image-licenses"
     assert license_tool.collect_image_licenses(root, out) == 3

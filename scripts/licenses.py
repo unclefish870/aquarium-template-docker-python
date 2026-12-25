@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Shipped component inventory, THIRD_PARTY_NOTICES.md, reference.tinydb and license audit.
+"""Shipped component inventory, THIRD_PARTY_NOTICES.md, the reference document and license audit.
 
 Implements LIC-01, LIC-02, LIC-05 and QUA-14 from one inventory:
-- `generate` writes `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` (TinyDB JSON
-  for the About page, DAT-07) covering only what ships in the runtime image or browser bundle.
+- `generate` writes `THIRD_PARTY_NOTICES.md` and the reference document `REFERENCE_PATH` for the
+  About page (DAT-07), covering only what ships in the runtime image or browser bundle.
 - `audit` checks every shipped and development component against the license matrix of
   `config/build/licenses.toml`, verifies weak-copyleft approvals and checks that the generated
   files are up to date (verify and full gates, QUA-14). A component the user decided to keep
@@ -46,11 +46,13 @@ UV_LOCK_PATH = Path("uv.lock")
 PACKAGE_JSON_PATH = Path("frontend/package.json")
 PACKAGE_LOCK_PATH = Path("frontend/package-lock.json")
 NOTICES_PATH = Path("THIRD_PARTY_NOTICES.md")
-REFERENCE_TINYDB_PATH = Path("reference/seed/reference.tinydb")
+REFERENCE_PATH = Path("reference/seed/reference.tinydb")  # aquarium:variant reef
 DEBIAN_INVENTORY_PATH = Path("config/build/debian_runtime.toml")
 BUNDLED_INVENTORY_PATH = Path("config/build/bundled_runtime.toml")
+# aquarium:begin variant reef
 # The dev and build stages copy the extension's LICENSE and NOTICE here (Dockerfile, stage native).
 SQLITE_MULTIWRITER_LICENSES = Path("/opt/aquarium/licenses/sqlite-multiwriter")
+# aquarium:end variant reef
 ARCH_NAMES = {"x86_64": "x86-64", "aarch64": "ARM64"}
 
 # Standard MIT text for the Aquarium template entry in THIRD_PARTY_NOTICES.md and the image
@@ -898,6 +900,7 @@ def collect_targets(root: Path, targets: dict[str, Any]) -> list[Component]:
                 notice=str(bundled.get("text", "")),
             )
         )
+    # aquarium:begin variant reef
     mw = targets.get("sqlite_multiwriter", {})
     if mw:
         mw_entry: dict[str, Any] = next(
@@ -923,6 +926,7 @@ def collect_targets(root: Path, targets: dict[str, Any]) -> list[Component]:
                 license_text=mw_lic,
             )
         )
+    # aquarium:end variant reef
     items += _vendor_programs(targets)
     for key, vendored in sorted(targets.get("vendored", {}).items()):
         if not isinstance(vendored, dict):
@@ -1120,8 +1124,8 @@ def render_notices(components: list[Component]) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def render_tinydb(components: list[Component]) -> str:
-    """Renders TinyDB JSON for `reference/seed/reference.tinydb` (DAT-07, LIC-01).
+def render_reference(components: list[Component]) -> str:
+    """Renders the reference document of the About page (DAT-07, LIC-01).
 
     A component names the shared license texts it ships with (`texts`); each stands once in
     the table `notice_texts` (LIC-05).
@@ -1405,17 +1409,15 @@ def audit_report(root: Path = ROOT, *, check_drift: bool = True) -> tuple[list[s
 
     if check_drift:
         notices_file = root / NOTICES_PATH
-        tinydb_file = root / REFERENCE_TINYDB_PATH
+        reference_file = root / REFERENCE_PATH
         if not notices_file.is_file() or notices_file.read_text(encoding="utf-8") != render_notices(
             shipped
         ):
             problems.append("THIRD_PARTY_NOTICES.md is out of date; run scripts/licenses generate")
-        if not tinydb_file.is_file() or tinydb_file.read_text(encoding="utf-8") != render_tinydb(
-            shipped
-        ):
-            problems.append(
-                "reference/seed/reference.tinydb is out of date; run scripts/licenses generate"
-            )
+        if not reference_file.is_file() or reference_file.read_text(
+            encoding="utf-8"
+        ) != render_reference(shipped):
+            problems.append(f"{REFERENCE_PATH} is out of date; run scripts/licenses generate")
     return problems, warnings
 
 
@@ -1456,7 +1458,7 @@ def _notice_file(item: dict[str, Any], lic_text: str, own_texts: list[str]) -> s
 def collect_image_licenses(root: Path, out: Path, *, top_files_dir: Path | None = None) -> int:
     """Writes the runtime image's license collection below `out` from shipped files (LIC-05).
 
-    Reads only `LICENSE`, `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` so it
+    Reads only `LICENSE`, `THIRD_PARTY_NOTICES.md` and the reference document so it
     works inside the Dockerfile `build` stage without network, `node_modules` or `toolchain/`.
     The license texts that compiled-in components share stand once in `notices/texts/`.
     """
@@ -1466,13 +1468,13 @@ def collect_image_licenses(root: Path, out: Path, *, top_files_dir: Path | None 
         src = top / name
         if src.is_file():
             shutil.copyfile(src, out / name)
-    tinydb = json.loads((root / REFERENCE_TINYDB_PATH).read_text(encoding="utf-8"))
-    components: list[dict[str, Any]] = list(tinydb.get("components", {}).values())
+    reference = json.loads((root / REFERENCE_PATH).read_text(encoding="utf-8"))
+    components: list[dict[str, Any]] = list(reference.get("components", {}).values())
     texts_by_key = {
         (str(entry["ecosystem"]), str(entry["name"])): str(entry["text"])
-        for entry in tinydb.get("license_texts", {}).values()
+        for entry in reference.get("license_texts", {}).values()
     }
-    shared = {str(entry["id"]): entry for entry in tinydb.get("notice_texts", {}).values()}
+    shared = {str(entry["id"]): entry for entry in reference.get("notice_texts", {}).values()}
     written = 0
     notices_dir = out / "notices"
     notices_dir.mkdir(exist_ok=True)
@@ -1500,29 +1502,31 @@ def collect_image_licenses(root: Path, out: Path, *, top_files_dir: Path | None 
 
 
 def generate(root: Path = ROOT) -> tuple[int, Path, Path]:
-    """Writes `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb`."""
+    """Writes `THIRD_PARTY_NOTICES.md` and the reference document."""
     components = collect_shipped(root)
     notices = root / NOTICES_PATH
-    tinydb = root / REFERENCE_TINYDB_PATH
-    tinydb.parent.mkdir(parents=True, exist_ok=True)
+    reference = root / REFERENCE_PATH
+    reference.parent.mkdir(parents=True, exist_ok=True)
     notices.write_text(render_notices(components), encoding="utf-8")
-    tinydb.write_text(render_tinydb(components), encoding="utf-8")
-    return len(components), notices, tinydb
+    reference.write_text(render_reference(components), encoding="utf-8")
+    return len(components), notices, reference
 
 
 def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     """CLI entry point for `scripts/licenses.py`."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else "")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("generate", help="write THIRD_PARTY_NOTICES.md and reference.tinydb")
+    sub.add_parser("generate", help="write THIRD_PARTY_NOTICES.md and the reference document")
     audit_cmd = sub.add_parser("audit", help="check all licenses and verify generated files")
     audit_cmd.add_argument(
-        "--no-drift", action="store_true", help="skip checking THIRD_PARTY_NOTICES.md/tinydb drift"
+        "--no-drift",
+        action="store_true",
+        help="skip checking whether the generated files are up to date",
     )
     collect_cmd = sub.add_parser("collect", help="write the image license collection to a folder")
     collect_cmd.add_argument("--out", required=True, type=Path, help="target folder")
     collect_cmd.add_argument(
-        "--root", default=None, type=Path, help="app root holding reference/seed/reference.tinydb"
+        "--root", default=None, type=Path, help="app root holding the reference document"
     )
     collect_cmd.add_argument(
         "--top-files", default=None, type=Path, help="folder with LICENSE and THIRD_PARTY_NOTICES"
@@ -1538,8 +1542,10 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
 def _run(args: argparse.Namespace, root: Path) -> int:
     """Runs one command of `main`."""
     if args.command == "generate":
-        count, notices, tinydb = generate(root)
-        sys.stdout.write(f"licenses: {count} shipped components -> {notices.name}, {tinydb.name}\n")
+        count, notices, reference = generate(root)
+        sys.stdout.write(
+            f"licenses: {count} shipped components -> {notices.name}, {reference.name}\n"
+        )
         return 0
     if args.command == "audit":
         problems, warnings = audit_report(root, check_drift=not args.no_drift)

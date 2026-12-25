@@ -36,7 +36,7 @@ OTHER_WAYS = (
 # The other ways the program has, each to a place an administrator set: the probe of `health` asks
 # the program's own web server on the loopback; the command line speaks to its own steward over a
 # Unix socket, the watcher to each Granian of its own program over its socket, every process to the
-# scribe of its documents over its Unix socket, where the scribe listens; the one way resolves
+# writer of its documents over its Unix socket, where the writer listens; the one way resolves
 # names itself; its library bridges adapt `requests` and classic `httpx` through `Outgoing.relay`;
 # notifications go through Apprise to the services of `notifications`; a remote area of the file
 # gateway reaches its connection's SFTP server through asyncssh and sshfs, its WebDAV server through
@@ -45,7 +45,7 @@ OWN_SERVER = {
     "src/app/modules/system/adapters/machine.py": {"http.client"},
     "src/app/entrypoints/cli/calls.py": {"http.client", "socket"},
     "src/app/entrypoints/watcher.py": {"http.client", "socket"},
-    "src/app/platform/scribe.py": {"socket"},
+    "variants/reef/src/app/platform/document_writer.py": {"socket"},
     ONE_WAY: {"socket"},
     "src/app/platform/outgoing_requests.py": {"requests"},
     "src/app/platform/outgoing_httpx.py": {"httpx"},

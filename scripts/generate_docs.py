@@ -78,7 +78,7 @@ WORDS = {
         "`serve`, and `restore` while `serve` is stopped run without the announcement. While "
         "`serve` does not run, as with `docker compose run --rm app <command>`, the command line "
         "starts a deputy for the length of the command: the command line's Steward, the Watcher "
-        "and the Scribe."
+        "and the program's other services."
     ),
     "options": "Global options",
     "option": "Option",

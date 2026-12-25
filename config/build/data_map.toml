@@ -16,11 +16,12 @@
 #   backup   whether a backup holds it, with the default settings (only /config and the program's own external database)
 #
 # A module keeps files on /config only in its own folder program/<module>/, or as its group of documents
-# documents/<module>.tinydb (DAT-07), each with its own entry here. A building block's places stand between
-# `aquarium:begin block <name>` and `aquarium:end block <name>`.
+# documents/<module> (DAT-07), each with its own entry here. A building block's places stand between
+# `aquarium:begin block <name>` and `aquarium:end block <name>`, those of one variant between its markers.
 
 # ---- /config: the program's own data ----
 
+# aquarium:begin variant reef
 [[place]]
 name = "core.sqlite"
 kind = "database"
@@ -56,8 +57,10 @@ module = "kernel"
 purpose = "the kept results: what is expensive to compute and cheap to keep, such as the last check of each backup archive and the version and checksum of each external program; one document per result; a missing one is computed again; never replaced by a restore"
 kept = "at most `cache.files_max_mb` (256) megabytes; the clean-up removes the oldest results first"
 backup = false
+# aquarium:end variant reef
 
 # aquarium:begin block dashboard
+# aquarium:begin variant reef
 [[place]]
 name = "documents/dashboard.tinydb"
 kind = "config-file"
@@ -66,6 +69,7 @@ module = "dashboard"
 purpose = "where each account put the tiles of the dashboards: one document per account with its layouts and their version, written by `edit layout` and `del layout` and taken over by `import preference`"
 kept = "one document per account, at most 50 dashboards of 200 tiles; deleted with the account"
 backup = true
+# aquarium:end variant reef
 # aquarium:end block dashboard
 
 [[place]]

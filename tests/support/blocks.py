@@ -48,6 +48,27 @@ def files() -> list[str]:
     )
 
 
+def sources(below: str = "", pattern: str = "*.py") -> list[Path]:
+    """Every file of the program below `src/app/<below>` that matches `pattern`, sorted.
+
+    In the template the files of its variants too, which lie below `variants/<name>/src/app/`
+    (docs/development.md); in a project all lie in `src/`.
+    """
+    roots = [ROOT / "src" / "app", *sorted(ROOT.glob("variants/*/src/app"))]
+    return sorted(path for root in roots for path in (root / below).rglob(pattern))
+
+
+def in_app(path: Path) -> str:
+    """The place of a file of the program within the package `app`, wherever it lies."""
+    parts = path.relative_to(ROOT).parts
+    return "/".join(parts[parts.index("app") + 1 :])
+
+
+def placed(name: str) -> str:
+    """The path of `name` as it is in a project: a variant's own file at its place."""
+    return prune.placed(name)
+
+
 def text(name: str) -> str | None:
     """The content of a text file, `None` for binary files."""
     return prune.read_text(ROOT / name)
@@ -89,7 +110,24 @@ def pruned(
     pointers: set[str] = frozenset(),  # type: ignore[assignment]
     template_only: bool = False,
 ) -> Path:
-    """A copy of the repository as scripts/prune leaves it without the chosen parts."""
+    """A copy of the repository as scripts/prune leaves it without the chosen parts.
+
+    In the template it becomes the first variant before, as the setup step settles it.
+    """
+    copied(tmp_path)
+    prune.choose_variant(tmp_path, prune.project_variant(tmp_path))
+    selection = prune.Selection(
+        blocks=frozenset(blocks),
+        languages=frozenset(languages),
+        pointers=frozenset(pointers),
+        template_only=template_only,
+    )
+    prune.prune_repository(tmp_path, selection, dry_run=False, relock=False, regenerate_docs=False)
+    return tmp_path
+
+
+def copied(tmp_path: Path) -> Path:
+    """A copy of the repository's files as they are."""
     for name in files():
         source = ROOT / name
         target = tmp_path / name
@@ -100,13 +138,6 @@ def pruned(
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
         shutil.copymode(source, target)  # scripts stay executable
-    selection = prune.Selection(
-        blocks=frozenset(blocks),
-        languages=frozenset(languages),
-        pointers=frozenset(pointers),
-        template_only=template_only,
-    )
-    prune.prune_repository(tmp_path, selection, dry_run=False, relock=False, regenerate_docs=False)
     return tmp_path
 
 

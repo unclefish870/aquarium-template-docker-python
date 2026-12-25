@@ -22,16 +22,16 @@ from app.modules.jobs import JobEnding, JobRunner, JobStart, Task
 from app.modules.jobs.adapters.django_jobs import DjangoJobStore
 from app.modules.protection import ProtectChange
 from app.modules.system import AccountDocuments
-from app.modules.system.adapters.tinydb_tool_directory import TinyDbToolDirectory
+from app.modules.system.adapters.document_tool_directory import DocumentToolDirectory
 from app.modules.transfer import DownloadPurpose, UploadPurpose
 from app.modules.vault import SecretVault  # aquarium:block user-secrets
 from app.platform.config_files import ConfigFiles
+from app.platform.document_record import Write
 from app.platform.gateways.file_gateway import Area
 from app.platform.gateways.relational_gateway.connection import (  # aquarium:block external-db
     ExternalDatabase,  # aquarium:block external-db
 )  # aquarium:block external-db
 from app.platform.live_settings import LiveSettings
-from app.platform.scribe import Write
 from app.platform.sealed import Sealer
 from app.platform.secrets import SecretsReader
 from app.platform.tools import ToolRunner, ToolWrapper
@@ -64,7 +64,7 @@ class ProjectParts:
         secrets: Reads a Docker secret by its name (SEC-05).
         sealer: Seals secrets kept in a database, one purpose each (SEC-05).
         mask: Masks a secret in the log from now on, once it is opened (SEC-05).
-        write_documents: Writes documents of /config (`TinyDb…` stores, DAT-07).
+        write_documents: Writes documents of /config (`Document…` stores, DAT-07).
         jobs: The store of the jobs, for `RunJob`.
         runner: Runs the items of a job, for `RunJob`.
         directory: The tool directory, for `RequireTools` (DAT-07).
@@ -101,7 +101,7 @@ class ProjectParts:
     write_documents: Write
     jobs: DjangoJobStore
     runner: JobRunner
-    directory: TinyDbToolDirectory
+    directory: DocumentToolDirectory
     tools: ToolRunner
     tool_files: ToolFiles
     protect: ProtectChange

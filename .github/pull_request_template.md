@@ -11,6 +11,11 @@
 <!-- The checks that prove the change, one per line: the gates you ran, with their level and architecture, and the
 tests that matter. Never a check that only reads texts. -->
 
+## Variants
+
+<!-- Only once `variants/` holds more than one: a line per variant with the reason, "- Reef: changed, …" or
+"- Cove: not affected, …". Otherwise remove this section. -->
+
 ## Checklist
 
 - [ ] One thing, on a branch of its own whose name says what it does

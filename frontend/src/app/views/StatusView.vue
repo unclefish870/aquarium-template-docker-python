@@ -179,7 +179,7 @@ const connection = (key: string) => connections.value.find((item) => item.key ==
 const tools = computed(() => report.data.value?.tools ?? []);
 
 // How the program runs (CTR-15, CTR-16, DAT-18): the caps and their source, the regulators, the stewards, the shared
-// memory and cache, the scribe and the watcher; a value nobody measured yet stays out, never a placeholder.
+// memory and cache, the variant's own services and the watcher; a value nobody measured yet stays out, never a placeholder.
 const operation = computed(() => {
   const found = server.value;
   if (found === undefined) {
@@ -251,12 +251,14 @@ const operation = computed(() => {
     "op_shm",
     shm === null ? null : or(found.shm_used, (used) => t("vue.status.op_shm_value", { used: size(used), size: size(shm) })),
   );
+  // aquarium:begin variant reef
   add(
     "op_scribe",
     or(found.scribe_queue, (queue) =>
       t("vue.status.op_scribe_value", { queue, failed: found.scribe_failed ?? 0 }),
     ),
   );
+  // aquarium:end variant reef
   add(
     "op_watcher",
     or(found.watched, (watched) =>

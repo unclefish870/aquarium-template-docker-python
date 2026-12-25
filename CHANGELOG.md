@@ -60,7 +60,7 @@ for that is about the template alone. A file the project changed itself: merge t
 steps belong together, since every start refuses any pair of extension and SQLite but the tested one: all of them are
 one step (`fix(core): apply the code changes of Aquarium 1.5.0-rc.1`).
 
-1. **Security and safe data: the extension and Python.**
+1. [Reef] **Security and safe data: the extension and Python.**
    - Take the stage `native` of the `Dockerfile` and the folder `config/build/patches/`, with
      `config/build/patches/sqlite-multiwriter-0.7.0.patch` and `config/build/patches/.gitkeep`.
    - In `config/build/targets.toml`, take the section `[sqlite_multiwriter]`, `version` and `build` of `[python]`, the
@@ -72,7 +72,7 @@ one step (`fix(core): apply the code changes of Aquarium 1.5.0-rc.1`).
      and in its path under `[project]` in `config/build/blocks.toml`. In a release of the project, with the user's
      permission: `scripts/update_toolchain upload` when the project does not publish releases, or
      `scripts/update_toolchain stage` when it does, so that the archive stays staged until the next release.
-2. **The files of Aquarium Core.** `git -C <template checkout> diff --name-status v1.4.0 v1.5.0-rc.1 -- src tests
+2. [all] **The files of Aquarium Core.** `git -C <template checkout> diff --name-status v1.4.0 v1.5.0-rc.1 -- src tests
    scripts docs` lists them: take each changed (`M`) and new (`A`) file whose owner in `config/build/blocks.toml` is
    Aquarium Core or a building block the project has; leave template-only files such as `scripts/maintain/`,
    `tests/template/` and `docs/decisions/` out, and `docs/openapi.json`, which step 3 writes. Among them are
@@ -82,14 +82,15 @@ one step (`fix(core): apply the code changes of Aquarium 1.5.0-rc.1`).
      in each further language the project's documentation has.
    - The other changes in the template's own `config/build/blocks.toml` are about its template-only files; a project
      has none of them.
-3. **What is written from them:** `scripts/update_toolchain update` (it loads Python 3.15.3 and writes its entries and
-   `config/build/bundled_runtime.toml`), `scripts/licenses generate`, `scripts/dev python scripts/generate_docs.py`, and
-   `scripts/dev bash -c 'ruff check --fix-only --select I src tests scripts && ruff format src tests scripts'`, which
-   puts the imports and the blank lines in order.
-4. **The project's own code:** whatever opens one of the program's databases itself, past `app.platform.database`, holds
-   `multiwriter.opening()` around it; `tests/structure/test_transactions.py` names such a place.
-5. `scripts/gates full`, since this changes the foundation the data is stored on, then the commit with "Current state"
-   (GIT-12). Databases, documents, backups and settings stay as they are.
+3. [all] **What is written from them:** `scripts/update_toolchain update` (it loads Python 3.15.3 and writes its entries
+   and `config/build/bundled_runtime.toml`), `scripts/licenses generate`, `scripts/dev python scripts/generate_docs.py`,
+   and `scripts/dev bash -c 'ruff check --fix-only --select I src tests scripts && ruff format src tests scripts'`,
+   which puts the imports and the blank lines in order.
+4. [Reef] **The project's own code:** whatever opens one of the program's databases itself, past
+   `app.platform.database`, holds `multiwriter.opening()` around it; `tests/structure/test_transactions.py` names such a
+   place.
+5. [all] `scripts/gates full`, since this changes the foundation the data is stored on, then the commit with "Current
+   state" (GIT-12). Databases, documents, backups and settings stay as they are.
 
 ## [1.4.0] - 2026-12-24
 

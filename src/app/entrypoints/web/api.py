@@ -66,6 +66,7 @@ from app.modules.accounts import AccountReport
 from app.modules.accounts.accesses import Refusal  # aquarium:block external-access
 from app.modules.jobs import JobDetails, JobNotFoundError, QueuedJob
 from app.platform.audit import Way
+from app.platform.documents import group_file
 from app.platform.event_table import StoredEvent
 from app.platform.files import parse_json, parse_received_json
 from app.platform.meter import labels
@@ -392,11 +393,11 @@ def about(request: HttpRequest) -> HttpResponseBase:
     """The program, its Aquarium template, Python and shipped components for "About" (LIC-01).
 
     With the banner that heads the page (CLI-05) and the shipped third-party components from
-    `reference.tinydb` (DAT-07), with the license texts the compiled-in ones share, each once
+    the shipped documents (DAT-07), with the license texts the compiled-in ones share, each once
     (LIC-05); every account reads it.
     """
     web = site(request)
-    reference = web.app.paths.reference_documents
+    reference = group_file(web.app.paths.seed, "reference")
     components = [_fields(item) for item in read_components(reference)]
     body = {
         "schema_version": SCHEMA_VERSION,

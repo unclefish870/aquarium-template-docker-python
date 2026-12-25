@@ -7,6 +7,7 @@
 #
 #   scripts/update_standards [check [--include-prerelease] [--force] [--json]]
 #   scripts/update_standards apply [--version <ver>] [--from <path>] [--include-prerelease] [--dry-run]
+#   scripts/update_standards code --old <ver> [--version <ver> | --from <path>] --target <empty folder>
 #   scripts/update_standards decline <version>
 set -euo pipefail
 scripts=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)

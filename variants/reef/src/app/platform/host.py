@@ -3,7 +3,7 @@
 - **A kernel of at least 5.3** (`KERNEL`): the watcher learns of every ended process through a
   `pidfd` (`os.pidfd_open`), which older kernels lack.
 - **Room in `/dev/shm`** (`SHM_NEEDED`): multiwriter maps its shared files there, sparse files of a
-  fixed size (platform/multiwriter.py). They take memory only as they fill, but a first touch of
+  fixed size (platform/database_engine.py). They take memory only as they fill, but a first touch of
   a page that finds the file system full is a SIGBUS that ends the process, not an error. So every
   process checks at its start that `/dev/shm` holds the files of three databases whole: the core's,
   the program's and one a restore checks. Docker gives a container 64 MiB unless told otherwise;
@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app.kernel.errors import ConfigError
-from app.platform.multiwriter import SIDECARS
+from app.platform.database_engine import SIDECARS
 
 KERNEL = (5, 3)
 SHM = Path("/dev/shm")  # noqa: S108 - the shared memory of the container

@@ -719,7 +719,7 @@ def test_an_encrypted_backup_is_named_so(volumes: Volumes) -> None:
 def test_the_snapshot_is_consistent_while_another_connection_writes(volumes: Volumes) -> None:
     ready, done = threading.Event(), threading.Event()
 
-    def writer() -> None:  # through multiwriter, as every writer of the program (DAT-11)
+    def writer() -> None:  # through the engine, as every writer of the program (DAT-11)
         connection = sqlite3.connect(
             uri(volumes.database, created=True), uri=True, isolation_level=None
         )

@@ -63,7 +63,7 @@ def read_banner() -> str:
 
 
 def read_components(reference_documents: Path) -> tuple[ComponentNotice, ...]:
-    """Reads shipped third-party components from `reference.tinydb` (DAT-07, LIC-01).
+    """Reads shipped third-party components from the shipped documents (DAT-07, LIC-01).
 
     Returns an empty tuple when the file is missing or unreadable so the About page stays usable.
     """
@@ -106,7 +106,7 @@ def read_components(reference_documents: Path) -> tuple[ComponentNotice, ...]:
 def read_notice_texts(reference_documents: Path) -> dict[str, str]:
     """Reads the license texts that compiled-in components share, by id (LIC-05, DAT-07).
 
-    Each text stands once in `reference.tinydb`, and a component names the ones it ships with
+    Each text stands once in the shipped documents, and a component names the ones it ships with
     (`ComponentNotice.texts`). Empty when the file is missing or unreadable, as for the components.
     """
     if not reference_documents.is_file():
@@ -213,8 +213,8 @@ def part_sizes(folder: Path) -> dict[str, int]:
     """The bytes each top-level entry of a folder takes, for `status` and `/metrics` (DAT-17).
 
     A SQLite database counts with the files next to it: SQLite's write-ahead log and shared
-    memory (`-wal`, `-shm`) and multiwriter's log (`-mw`, `-mw.<n>`); a folder counts with
-    everything below it. Files that vanish meanwhile count as nothing.
+    memory (`-wal`, `-shm`) and the database engine's log; a folder counts with everything below
+    it. Files that vanish meanwhile count as nothing.
 
     Returns:
         By name, largest first; empty if the folder is missing.

@@ -8,7 +8,7 @@ their reason, or on a line that says `# not /config:` and why.
 
 import ast
 
-from blocks import ROOT
+from blocks import ROOT, sources
 
 # Whole modules that write on their own, and why.
 OWN_WRITERS = {
@@ -17,8 +17,8 @@ OWN_WRITERS = {
     "src/app/platform/gateways/file_gateway/area.py": "the file gateway: /data, the external paths",
     "src/app/platform/locks.py": "lock files: a lock needs the open file itself, and it is empty",
     "src/app/platform/log.py": "the log files (LOG-08)",
-    "src/app/platform/database.py": "SQLite: the database files and their folder",
-    "src/app/platform/sqlite_backend/base.py": "SQLite: the folder of the database",
+    "variants/reef/src/app/platform/database.py": "SQLite: the database files and their folder",
+    "variants/reef/src/app/platform/sqlite_backend/base.py": "SQLite: the folder of the database",
     "src/app/platform/django_setup.py": "SQLite: the folder of the migration lock",
     "src/app/platform/shipped.py": "the folder of the lock of the shipped catalog",
     "src/app/platform/serve_state.py": "the state file of `serve` in /tmp",
@@ -33,10 +33,12 @@ OWN_WRITERS = {
     "src/app/platform/memory_share.py": "a process's report of its caches in /run (CTR-16)",
     "src/app/entrypoints/watcher.py": "the registrations of ended processes and its state in /run",
     "src/app/watching.py": "the watcher's folder in /run (CTR-15)",
-    "src/app/platform/scribe.py": "the scribe's socket, mark and counts in /run (DAT-07)",
+    # aquarium:begin variant reef
+    "variants/reef/src/app/platform/document_writer.py": "the scribe's files in /run (DAT-07)",
+    # aquarium:end variant reef
     "src/app/platform/event_table.py": "the spool of the steward's events in /run (LOG-09)",
     "src/app/platform/cache_store.py": "the rack cache's folder on its tmpfs (DAT-18)",
-    "src/app/platform/group_folder.py": "the folders of the rack cache and multiwriter (CTR-13)",
+    "src/app/platform/group_folder.py": "the folders of the rack cache and the engine (CTR-13)",
     "src/app/platform/cache_shards.py": "the rack cache's shards, folders and files (DAT-18)",
     "src/app/platform/cache_disk.py": "the files of large values in the rack cache (DAT-18)",
     "src/app/platform/cache_backend.py": "the rack cache's entries; `touch` is a new expiry",
@@ -44,7 +46,7 @@ OWN_WRITERS = {
     "src/app/platform/system.py": "the probe whether a folder can be written",
     "src/app/platform/reference/__init__.py": "the reference database, built in the image (DAT-09)",
     "src/app/modules/backup/adapters/local_data.py": "the snapshot of a backup, in /config/outbox",
-    "src/app/platform/multiwriter.py": "the lock of a restore's switch among the sidecars (BAK-04)",
+    "variants/reef/src/app/platform/database_engine.py": "the lock of a restore's switch (BAK-04)",
     "src/app/platform/restore_handover.py": "the handover of a restore in /run (BAK-04)",
     "src/app/platform/scratch.py": "the temporary databases of large intermediate data (DAT-08)",
     "src/app/platform/gateways/file_gateway/remote.py": "the file gateway: a remote area's server",
@@ -121,7 +123,7 @@ def _writes(source: str) -> list[tuple[int, str]]:
 
 def test_only_the_writer_of_the_config_volume_writes_files() -> None:
     found = []
-    for path in sorted((ROOT / "src").rglob("*.py")):
+    for path in sources():
         name = path.relative_to(ROOT).as_posix()
         if name in OWN_WRITERS or "/domain/" in name or "/application/" in name:
             continue
@@ -196,7 +198,7 @@ def _uses(names: set[str], package: str) -> bool:
 def test_only_the_two_writers_walk_safely() -> None:
     found = [
         path.relative_to(ROOT).as_posix()
-        for path in sorted((ROOT / "src").rglob("*.py"))
+        for path in sources()
         if _uses(_imported(path.read_text(encoding="utf-8")), "app.platform.safe_walk")
         and path.relative_to(ROOT).as_posix() not in _SAFE_WALK_USERS
     ]

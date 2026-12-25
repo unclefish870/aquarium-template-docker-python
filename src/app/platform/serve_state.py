@@ -23,8 +23,10 @@ STEWARD = "steward"
 CLI_STEWARD = "steward-cli"
 # The watcher of every process with a database, the first child and among the last to end.
 WATCHER = "watcher"
-# The one writer of the program's documents (platform/scribe.py), among the last to end.
+# aquarium:begin variant reef
+# The one writer of the program's documents (platform/document_writer.py), among the last to end.
 SCRIBE = "scribe"
+# aquarium:end variant reef
 # aquarium:begin block external-access
 MCP_STEWARD = "steward-mcp"
 # aquarium:end block external-access

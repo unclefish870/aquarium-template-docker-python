@@ -19,9 +19,6 @@ from typing import Any
 
 from asgiref.sync import sync_to_async
 from django.db import close_old_connections
-from mcp import types
-from mcp.server.lowlevel import Server
-from mcp.server.stdio import stdio_server
 
 from app.entrypoints.application import Application, Terminal
 from app.entrypoints.mcp.calls import Agent, Answer, Caller
@@ -38,6 +35,9 @@ from app.kernel.requester import READ
 from app.kernel.threads import ProgramThread
 from app.platform.call_limit import CallLimit
 from app.platform.event_loop import quiet_canceled_wakeups
+from mcp import types
+from mcp.server.lowlevel import Server
+from mcp.server.stdio import stdio_server
 
 logger = logging.getLogger(__name__)
 

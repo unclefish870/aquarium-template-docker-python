@@ -13,9 +13,9 @@ reports it, in the program's language.
 While `serve` runs, its command line's steward takes the calls and its watcher watches the child.
 While it does not run, as in `docker compose run --rm app <command>`, the parent starts the deputy
 for the length of the command: the command line's steward on its socket, the watcher
-(entrypoints/watcher.py) and the scribe, which writes the program's documents
-(platform/scribe.py). Several commands at once share one deputy; the last that ends stops it. A
-command whose steward does not answer within `HOLD_SECONDS` is not run.
+(entrypoints/watcher.py) and, where the variant has one, the process that writes the program's
+documents (platform/document_writer.py). Several commands at once share one deputy; the last that
+ends stops it. A command whose steward does not answer within `HOLD_SECONDS` is not run.
 
 Without announcement, as before, run `--help`, `--version`, `health`, which Docker calls every half
 minute, and `serve`, which is PID 1 itself; and with `serve` stopped the commands that replace the
@@ -53,8 +53,8 @@ from app.entrypoints.web.steward_state import (
     CLI,
     cli_socket,
     places_of,
-    scribe_socket,
-    scribe_spool,
+    scribe_socket,  # aquarium:variant reef
+    scribe_spool,  # aquarium:variant reef
     watcher_spool,
 )
 from app.kernel.errors import AppError
@@ -62,7 +62,7 @@ from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.platform import database_owner, locks, request_ids, watched
-from app.platform.scribe import SCRIBE_VARIABLE
+from app.platform.document_writer import SCRIBE_VARIABLE  # aquarium:variant reef
 
 # What the last child reports when the command is not started again, or never started.
 POISON = "poison"
@@ -78,8 +78,13 @@ DEPUTY_STOP_SECONDS = 10.0
 RUN_FOLDER_MODE = 0o770
 # The command line of the container's first process, which is `serve` while the program runs.
 PID_1_COMMAND = Path("/proc/1/cmdline")
-# The process IDs of the deputy's steward, watcher and scribe, for the command that stops them.
-DEPUTY_PIDS = ("deputy.pid", "deputy-watcher.pid", "deputy-scribe.pid")
+# The process IDs of the deputy's processes, for the command that stops them: the steward, the
+# watcher and what the variant adds.
+DEPUTY_PIDS = (
+    "deputy.pid",
+    "deputy-watcher.pid",
+    "deputy-scribe.pid",  # aquarium:variant reef
+)
 _LOOK_SECONDS = 0.05
 
 type Start = Callable[[Sequence[str], Mapping[str, str]], subprocess.Popen[bytes]]
@@ -248,7 +253,9 @@ class Parent:
             CALLS_VARIABLE: str(calls.socket),
             PATHS_VARIABLE: paths_variable(self._paths),
             watched.WATCHED_VARIABLE: "1",  # it registers itself for the watcher
+            # aquarium:begin variant reef
             SCRIBE_VARIABLE: str(scribe_socket(self._paths)),  # `serve`'s or the deputy's
+            # aquarium:end variant reef
         }
         process = self._start([*self._child, *argv], environ)
         self._running = process
@@ -312,7 +319,7 @@ class Parent:
 
 
 class Deputy:
-    """The deputy while `serve` does not run: the command line's steward, the watcher, the scribe.
+    """The deputy while `serve` does not run: the command line's steward, the watcher and more.
 
     Every command that uses it holds a shared lock on `deputy.lock` in the steward's folder. The
     first starts the steward and the watcher under an exclusive lock; the last one, whose exclusive
@@ -367,21 +374,24 @@ class Deputy:
         (self._paths.steward / DEPUTY_PIDS[0]).write_text(str(process.pid), encoding="ascii")
         watcher = self._start([sys.executable, "-m", "app.watching"], self._environ)
         (self._paths.steward / DEPUTY_PIDS[1]).write_text(str(watcher.pid), encoding="ascii")
-        # The scribe writes the documents of every command meanwhile (platform/scribe.py); it
-        # registers itself for the watcher, as `serve`'s does.
+        started = [watcher, process]
+        # aquarium:begin variant reef
+        # The scribe writes the documents of every command meanwhile (platform/document_writer.py);
+        # it registers itself for the watcher, as `serve`'s does.
         planning = {**self._environ, watched.WATCHED_VARIABLE: "1"}
         scribe = self._start([sys.executable, "-m", "app.scribing"], planning)
         (self._paths.steward / DEPUTY_PIDS[2]).write_text(str(scribe.pid), encoding="ascii")
+        started.insert(0, scribe)
+        # aquarium:end variant reef
         deadline = time.monotonic() + DEPUTY_START_SECONDS
         calls = Calls(self._socket)
         while not calls.ready():
             if process.poll() is not None or time.monotonic() >= deadline:
-                _stop(scribe)
-                _stop(watcher)
-                _stop(process)
+                for one in started:
+                    _stop(one)
                 raise CallsError(f"the command line's steward did not start at {self._socket}")
             time.sleep(_LOOK_SECONDS)
-        return [scribe, watcher, process]
+        return started
 
     def _end(self, lock: int, started: list[subprocess.Popen[bytes]] | None) -> None:
         """Stops the deputy when no other command holds it; the last one does."""
@@ -410,11 +420,11 @@ class Deputy:
                 time.sleep(_LOOK_SECONDS)
 
     def _store_events(self) -> None:
-        """What the steward, the watcher and the scribe warned of goes to the event table."""
+        """What the deputy's processes warned of goes to the event table."""
         spools = (
             places_of(self._paths, CLI).spool,
             watcher_spool(self._paths),
-            scribe_spool(self._paths),
+            scribe_spool(self._paths),  # aquarium:variant reef
         )
         waiting = False
         for spool in spools:

@@ -482,7 +482,7 @@ def _server_lines(server: ServerStatus, t: Translator) -> list[str]:
 
 
 def _operation_lines(server: ServerStatus, t: Translator) -> list[str]:
-    """The caps, the stewards, `/dev/shm`, the rack cache, the scribe and the watcher."""
+    """The caps, the stewards, `/dev/shm`, the rack cache, the watcher and the others."""
     lines = []
     if server.workers_most is not None:
         source = "environment" if server.workers_ceiling is not None else "cores"
@@ -520,10 +520,12 @@ def _operation_lines(server: ServerStatus, t: Translator) -> list[str]:
             lines.append(t.text("status.rack_cache_uncounted", used=used))
         else:
             lines.append(t.text("status.rack_cache", used=used, entries=server.cache_entries))
+    # aquarium:begin variant reef
     if server.scribe_queue is not None:
         lines.append(
             t.text("status.scribe", queue=server.scribe_queue, failed=server.scribe_failed or 0)
         )
+    # aquarium:end variant reef
     if server.watched is not None:
         lines.append(
             t.text(

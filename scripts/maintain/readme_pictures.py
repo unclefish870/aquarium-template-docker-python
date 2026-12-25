@@ -1199,7 +1199,7 @@ def workbench(target: Path, shots: list[dict[str, object]]) -> None:
                 "-e",
                 "PYTHONDONTWRITEBYTECODE=1",
                 "-e",
-                "PYTHONPATH=/app/src:/app/scripts:/app/tests:/app/tests/support",
+                "PYTHONPATH=/app/src:/app/variants/reef/src:/app/scripts:/app/tests:/app/tests/support",
                 "-e",
                 "TZ=Europe/Berlin",
                 "--shm-size",

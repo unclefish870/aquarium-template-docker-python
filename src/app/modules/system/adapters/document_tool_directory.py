@@ -1,9 +1,9 @@
-"""Adapter: the tool directory as one document in `/config/documents/system.tinydb` (DAT-07).
+"""Adapter: the tool directory as one document of the group `system` (DAT-07).
 
-The reference for a program's own documents in TinyDB (ARC-08): its group of documents in a file of
+The reference for a program's own documents (ARC-08): its group of documents in a file of
 its own, read in every process through the one open instance of the file, written through the
-scribe (platform/scribe.py) as one document set under its ID, so that a reader sees the old or the
-new record, never a part, and a change sent again changes nothing more (BAK-02).
+document writer (platform/document_writer.py) as one document set under its ID, so that a reader
+sees the old or the new record, never a part, and a change sent again changes nothing more (BAK-02).
 """
 
 from collections.abc import Callable, Mapping
@@ -16,21 +16,20 @@ from app.modules.system.domain.tool_directory import (
     ToolEntry,
     ToolState,
 )
-from app.platform.document_record import transaction
+from app.platform.document_record import Write, transaction
 from app.platform.documents import Documents, group_file
-from app.platform.scribe import Write
 
 GROUP = "system"
 TABLE = "tool_directory"
 _RECORD = 1  # the table holds this one document
 
 
-class TinyDbToolDirectory:
+class DocumentToolDirectory:
     """Keeps the record of the start with the program's documents.
 
     Args:
         folder: The documents' folder, `AppPaths.documents`.
-        write: How this process writes documents (platform/scribe.py).
+        write: How this process writes documents (platform/document_writer.py).
     """
 
     def __init__(self, folder: Path, write: Write) -> None:
