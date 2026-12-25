@@ -52,11 +52,11 @@ Carry these steps out in a project built with 1.4.0 (one built with an older ver
 version in between first). The files come from the tag `v1.5.0-rc.1` of the template (`git -C <template checkout> show
 v1.5.0-rc.1:<path>`, or the release's source archive). What a file marks for something the project does not have stays
 out: everything from `aquarium:begin block <name>` to `aquarium:end block <name>` and each line with `aquarium:block
-<name>`, the same with `language <code>` for a language it does not have, and in Markdown what stands between
-`aquarium:begin template` and `aquarium:end template`, for that is about the template alone. A file the project changed
-itself: merge the change in, never overwrite it. The steps belong together, since every start refuses any pair of
-extension and SQLite but the tested one: all of them are one step (`fix(core): apply the code changes of Aquarium
-1.5.0-rc.1`).
+<name>`, and the same with `language <code>` for a language it does not have. In Markdown, everything from the comment
+`aquarium:begin template` to `aquarium:end template` and each line with the comment `aquarium:template` stays out too,
+for that is about the template alone. A file the project changed itself: merge the change in, never overwrite it. The
+steps belong together, since every start refuses any pair of extension and SQLite but the tested one: all of them are
+one step (`fix(core): apply the code changes of Aquarium 1.5.0-rc.1`).
 
 1. **Security and safe data: the extension and Python.**
    - Take the stage `native` of the `Dockerfile` and the folder `config/build/patches/`, with
@@ -68,8 +68,8 @@ extension and SQLite but the tested one: all of them are one step (`fix(core): a
      delete the one of 0.6.5, and check the new one with `scripts/update_toolchain verify`.
    - Keep it where the project keeps the one of 0.6.5. In Git: write 0.7.0 instead of 0.6.5 in its line in `.gitignore`
      and in its path under `[project]` in `config/build/blocks.toml`. In a release of the project, with the user's
-     permission: `scripts/update_toolchain upload`, or `scripts/update_toolchain stage` when the project publishes
-     releases, where it waits for the next one.
+     permission: `scripts/update_toolchain upload` when the project does not publish releases, or
+     `scripts/update_toolchain stage` when it does, so that the archive stays staged until the next release.
 2. **The files of Aquarium Core.** `git -C <template checkout> diff --name-status v1.4.0 v1.5.0-rc.1 -- src tests
    scripts docs` lists them: take each changed (`M`) and new (`A`) file whose owner in `config/build/blocks.toml` is
    Aquarium Core or a building block the project has; leave template-only files such as `scripts/maintain/`,
