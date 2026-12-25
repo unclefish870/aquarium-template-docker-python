@@ -145,7 +145,7 @@ them keeps the previous Python (W5, the user decides).
 
 **The SQLite inside Python.** The program's databases run through sqlite-multiwriter, tested with exactly the SQLite
 of the bundled Python: `[sqlite_multiwriter] sqlite` in `targets.toml`. Every start compares it with
-`sqlite3.sqlite_version` and refuses to start on a difference (`platform/multiwriter.py`). A new Python build that
+`sqlite3.sqlite_version` and refuses to start on a difference (`platform/database_engine.py`). A new Python build that
 brings another SQLite therefore stops the program; there is no fallback to plain SQLite. Stay on the build whose
 SQLite matches, or take the pair from a standards update that tested it. Changing `sqlite` or the extension's
 `version` in a project is a change of the data's core: only with the user's yes and a green `scripts/gates full`. A

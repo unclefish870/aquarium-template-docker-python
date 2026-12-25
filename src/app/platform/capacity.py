@@ -9,8 +9,8 @@ cgroup, v2 and the older v1 of some NAS systems, so that the program sees what D
 the whole machine.
 
 The memory used is what the container cannot give back: `anon` and `shmem` of its cgroup, so the
-tmpfs of the rack cache and multiwriter's files in `/dev/shm` count in full, the page cache of
-files does not. The limit is the container's; a container without one has what it uses and what
+tmpfs of the rack cache and the database engine's files in `/dev/shm` count in full, the page cache
+of files does not. The limit is the container's; a container without one has what it uses and what
 the host has available (`MemAvailable`), at most the host's memory, so that the other services of
 the host, such as those of a NAS, come first. The memory emergency mode (CTR-16) steps down when
 memory runs short and the caches have nothing left to give (platform/memory_regulator.py), and back

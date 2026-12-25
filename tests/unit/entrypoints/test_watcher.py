@@ -657,7 +657,7 @@ def test_a_request_behind_a_frozen_process_gets_its_grace_and_is_never_stuck(
     clock.advance(watching.FROZEN_GRACE_SECONDS - 1)
     watcher.round(0)
     assert kernel.killed == [311]  # within its grace
-    waiting.unlink()  # multiwriter took the lock back: its commit got through
+    waiting.unlink()  # the engine took the lock back: its commit got through
     clock.advance(watching.FROZEN_GRACE_SECONDS)
     watcher.round(0)
     assert kernel.killed == [311]
@@ -1328,7 +1328,7 @@ def test_the_states_of_the_processes_tell_what_holds_a_probe_back(
 
 
 def test_a_stopped_process_excuses_nothing(late: Late) -> None:
-    """It may hold a lock of multiwriter for ever, whatever the others wait for."""
+    """It may hold a lock of the engine for ever, whatever the others wait for."""
     late.kernel.threads[201] = "D"
     late.kernel.halted.add(202)
     assert late.look("RS", 0.0) == ""

@@ -141,8 +141,8 @@ The full walk with code, the queries SQLite likes and the traps of the ORM:
   `Documents.of(group_file(folder, GROUP))` in every process; write only through `transaction(...)` and the Scribe's
   `write`: set a whole document under its ID or delete it. The ID comes from the subject (a hash of the account's
   name), never from a counter; a document that several may change carries `version`, and the change names the
-  version it read (`ChangedMeanwhileError`, 412). References: `tinydb_layouts.py` (module `dashboard`),
-  `tinydb_tool_directory.py` (module `system`).
+  version it read (`ChangedMeanwhileError`, 412). References: `document_layouts.py` (module `dashboard`),
+  `document_tool_directory.py` (module `system`).
 - **Reference data** (DAT-09): a model in `platform/reference/models.py` with its migration, the rows as
   `reference/seed/<table>.csv` (commas, UTF-8 with BOM, header row, FMT-08). Changed in the dev container directly in
   the database, written back with `scripts/dev scripts/reference.py dump`. The template's own

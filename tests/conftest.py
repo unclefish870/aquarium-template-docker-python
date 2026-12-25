@@ -5,6 +5,7 @@ import io
 import logging
 import multiprocessing.util
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -30,7 +31,7 @@ from app.kernel.paths import AppPaths
 from app.kernel.settings import Language, LogSettings, Settings
 from app.modules.backup.adapters.tar_archives import Reader
 from app.modules.backup.domain.archive import ENCRYPTED_SUFFIX, SUFFIX
-from app.platform import database_owner, multiwriter
+from app.platform import database_engine, database_owner
 from app.platform.config import AppConfig, load_app_config
 
 # aquarium:begin block backup-encryption
@@ -194,9 +195,11 @@ def _watch_reads(event: str, arguments: tuple[object, ...]) -> None:
     if not isinstance(path, str) or not (_collected or _all_collected):
         return
     name = os.path.abspath(path).removeprefix(f"{ROOT}/")  # noqa: PTH100 - fast, without touching the file
-    if name.startswith("/") or not any(fnmatch.fnmatchcase(name, one) for one in _LEFT_OUT):
+    # a file of a variant counts as at its place in the program, as in scripts/gates
+    placed = re.sub(r"^variants/[^/]+/", "", name)
+    if name.startswith("/") or not any(fnmatch.fnmatchcase(placed, one) for one in _LEFT_OUT):
         return
-    if (ROOT / name).is_file() and not any(fnmatch.fnmatchcase(name, one) for one in _KEPT):
+    if (ROOT / name).is_file() and not any(fnmatch.fnmatchcase(placed, one) for one in _KEPT):
         if _collected and _imported_by_a_helper():
             _read_by_helpers.append(name)
             return
@@ -388,11 +391,11 @@ def _root_handlers() -> Iterator[None]:
 def _databases_allowed() -> Iterator[None]:
     """Lets the next test open databases again after one ran `serve` in this process.
 
-    `serve` (PID 1) forbids itself every database once it started (platform/multiwriter.py); in a
-    test it runs in the test's own process.
+    `serve` (PID 1) forbids itself every database once it started (platform/database_engine.py); in
+    a test it runs in the test's own process.
     """
     yield
-    multiwriter.allow_again()
+    database_engine.allow_again()
 
 
 @pytest.fixture(autouse=True)

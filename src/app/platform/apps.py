@@ -1,5 +1,7 @@
 """The Django apps of the platform (DAT-03): its own, and the base of every program app."""
 
+from pathlib import Path
+
 from django.apps import AppConfig
 
 
@@ -7,6 +9,9 @@ class PlatformConfig(AppConfig):
     """Sign-in protection now; events, audit, metrics and the mirrors of shipped files follow."""
 
     name = "app.platform"
+    # Django asks for it: the package has no `__init__.py`, as a variant's own files join it from a
+    # second folder (docs/development.md).
+    path = str(Path(__file__).parent)
     label = "platform"
     default_auto_field = "django.db.models.BigAutoField"
 

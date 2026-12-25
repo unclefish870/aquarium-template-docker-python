@@ -1,7 +1,7 @@
 """`serve` (UI-02, CTR-15): instance lock, setup code, measured workers, the supervised children.
 
 The supervisor and the preparing child are replaced here;
-tests/unit/entrypoints/web/test_supervisor.py runs real child processes.
+variants/reef/tests/unit/entrypoints/web/test_supervisor.py runs real child processes.
 """
 
 import itertools
@@ -42,7 +42,7 @@ from app.entrypoints.web.serve import (
 )
 from app.entrypoints.web.site import Site
 from app.entrypoints.web.steward_state import STEWARD_VARIABLE
-from app.entrypoints.web.supervisor import Supervisor
+from app.entrypoints.web.supervisor import Child, Supervisor
 from app.kernel.errors import BlockedError, UpdateFailedError
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
@@ -50,8 +50,8 @@ from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.kernel.requester import TERMINAL
 from app.modules.system.adapters.machine import ServeProbe
 from app.platform import capacity, locks, watched
+from app.platform.document_writer import SCRIBE_VARIABLE  # aquarium:variant reef
 from app.platform.memory_regulator import rack_most
-from app.platform.scribe import SCRIBE_VARIABLE
 from app.platform.serve_state import state_path
 from app.platform.watcher_state import WatcherState
 from app.platform.watcher_state import state_file as watcher_state_file
@@ -162,6 +162,7 @@ def _serve(
     return server(app, Terminal(), ()), supervisors
 
 
+# aquarium:begin variant reef
 def test_serve_runs_the_scribe_of_the_documents_after_the_command_lines_steward(
     paths: AppPaths,
 ) -> None:
@@ -173,6 +174,17 @@ def test_serve_runs_the_scribe_of_the_documents_after_the_command_lines_steward(
     assert list(scribe.command()) == [sys.executable, "-m", "app.scribing"]
     assert (scribe.socket, scribe.database) == (paths.sockets / "scribe.sock", True)
     assert supervisor.environ[SCRIBE_VARIABLE] == str(paths.sockets / "scribe.sock")
+
+
+# aquarium:end variant reef
+
+
+def _shared_children(supervisor: Supervisor) -> list[Child]:
+    """The children every variant has; the variant's own have a test of their own."""
+    own = [
+        "scribe",  # aquarium:variant reef
+    ]
+    return [child for child in supervisor.children if child.name not in own]
 
 
 def _web_started(events: pytest.LogCaptureFixture) -> dict[str, object]:
@@ -200,7 +212,7 @@ def test_serve_measures_the_cores_and_supervises_the_web_and_the_worker(
     assert logged(events, Event.WEB_STOPPED) == {}
     # The watcher first, started before the migrations, then the command line's steward: the
     # worker process announces its jobs there.
-    watcher, cli_steward, _scribe, *children = supervisor.children  # the scribe: a test of its own
+    watcher, cli_steward, *children = _shared_children(supervisor)
     assert watcher.name == "watcher"
     assert list(watcher.command()) == [sys.executable, "-m", "app.watching"]
     ((started, environ),) = STARTED

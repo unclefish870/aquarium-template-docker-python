@@ -1,14 +1,15 @@
-"""Structural checks for shipped license inventory, THIRD_PARTY_NOTICES.md and reference.tinydb."""
+"""Structural checks for the license inventory, the notices and the reference document."""
 
 from pathlib import Path
 
 from app.platform.system import read_components, read_notice_texts
+from licenses import REFERENCE_PATH
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_reference_tinydb_holds_shipped_components_and_no_dev_tools() -> None:
-    components = read_components(ROOT / "reference" / "seed" / "reference.tinydb")
+def test_the_reference_document_holds_shipped_components_and_no_dev_tools() -> None:
+    components = read_components(ROOT / REFERENCE_PATH)
     assert len(components) > 100
     by_key = {(item.ecosystem, item.name): item for item in components}
 
@@ -20,7 +21,7 @@ def test_reference_tinydb_holds_shipped_components_and_no_dev_tools() -> None:
         ("python", "django"),
         ("python", "sortedcontainers"),
         ("python", "cachetools"),
-        ("python", "tinydb-smartcache"),
+        ("python", "tinydb-smartcache"),  # aquarium:variant reef
         ("python", "adaptive-concurrency"),
         ("python", "rich"),
         ("python", "prompt-toolkit"),
@@ -37,7 +38,7 @@ def test_reference_tinydb_holds_shipped_components_and_no_dev_tools() -> None:
         ("npm", "@tabler/core"),
         ("npm", "swagger-ui-dist"),  # aquarium:block external-access
         ("npm", "@scarf/scarf"),  # aquarium:block external-access
-        ("tool", "sqlite-multiwriter"),
+        ("tool", "sqlite-multiwriter"),  # aquarium:variant reef
         ("vendored", "htmx"),
         # compiled into the shipped binaries (config/build/bundled_runtime.toml)
         ("cargo", "pyo3"),
@@ -52,7 +53,7 @@ def test_reference_tinydb_holds_shipped_components_and_no_dev_tools() -> None:
     assert by_key[("native", "sqlite")].part_of == "CPython (_sqlite3)"
     # Replaced by Python's json (PYSEC-2026-4403 to 4406): neither shipped nor compiled in.
     assert all(item.name != "orjson" and "orjson" not in item.part_of for item in components)
-    texts = read_notice_texts(ROOT / "reference" / "seed" / "reference.tinydb")
+    texts = read_notice_texts(ROOT / REFERENCE_PATH)
     assert any("Apache License" in texts[key] for key in by_key[("native", "openssl")].texts)
     # LIC-05: every crate and library compiled into a binary ships its license texts, each once.
     compiled = [item for item in components if item.ecosystem in {"cargo", "native"}]

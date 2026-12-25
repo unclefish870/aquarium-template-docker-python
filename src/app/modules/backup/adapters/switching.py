@@ -22,7 +22,7 @@ from app.modules.backup.domain.archive import (
     RestoreFinding,
     RestoreReport,
 )
-from app.platform import locks, multiwriter, restore_handover
+from app.platform import database_engine, locks, restore_handover
 from app.platform.restore_handover import CALLER, SERVE, Handover
 
 # How long the switch waits for processes that still close a database.
@@ -45,7 +45,7 @@ class RestoreSwitching:
         job: The job this process runs, `None` outside a job.
         sleep: Waits while `serve` is to end this process.
         held: Lock files the switch holds exclusively once the databases are closed: the writers
-            of the documents hold theirs shared while they write (platform/scribe.py).
+            of the documents hold theirs shared while they write (platform/document_writer.py).
     """
 
     def __init__(  # noqa: PLR0913 - the parts tests replace
@@ -141,7 +141,7 @@ class RestoreSwitching:
         self._close()
         background.nudge()  # this process's writers, paused now, close theirs
         with (
-            multiwriter.exclusive(self._databases, wait=CLOSE_SECONDS, again=self._close),
+            database_engine.exclusive(self._databases, wait=CLOSE_SECONDS, again=self._close),
             contextlib.ExitStack() as held,
         ):
             for lock in self._held:

@@ -1,8 +1,13 @@
-"""What `/metrics` shows of the watcher, its regulator and the scribe (LOG-13, CTR-15, DAT-07)."""
+"""What `/metrics` shows of the watcher, its regulator and the variant's services (LOG-13)."""
 
-from app.entrypoints.web.metrics import _operation, _scribe, _server, _watcher
+from app.entrypoints.web.metrics import (
+    _operation,
+    _scribe,  # aquarium:variant reef
+    _server,
+    _watcher,
+)
 from app.modules.system import ServerStatus
-from app.platform.scribe import ScribeCounts
+from app.platform.document_writer import ScribeCounts  # aquarium:variant reef
 from app.platform.serve_state import ServeState
 from app.platform.watcher_state import CapacityState, MemoryState, WatcherCounts, WatcherState
 
@@ -77,6 +82,7 @@ def test_before_the_regulator_decided_there_is_nothing_of_it() -> None:
     assert not [line for line in lines if "regulator" in line]
 
 
+# aquarium:begin variant reef
 def test_the_scribes_queue_bundles_and_writes() -> None:
     counts = ScribeCounts(
         queue=2, changes=40, bundles=12, writes=15, failed=1, last_bundle=3, largest_bundle=9,
@@ -92,6 +98,9 @@ def test_the_scribes_queue_bundles_and_writes() -> None:
     assert samples["myprog_scribe_write_seconds_total"] == "0.750"
     assert "# TYPE myprog_scribe_writes_total counter" in lines
     assert list(_scribe("myprog", None)) == []
+
+
+# aquarium:end variant reef
 
 
 def test_the_memory_regulator_shows_its_budget_caches_and_steps() -> None:

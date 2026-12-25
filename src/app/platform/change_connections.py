@@ -1,6 +1,6 @@
 """The connections of a request that may change data, apart from the thread's others (DAT-11).
 
-sqlite-multiwriter serializes the transactions of a connection that lost against other commits,
+The database engine serializes the transactions of a connection that lost against other commits,
 its hot-spot turn: once a connection whose transactions stay open for more than a few
 milliseconds, as a whole request does (entrypoints/web/once.py), lost twice in a row, each of its
 next 256 transactions, the ones that only read included, first waits for the one turn of the

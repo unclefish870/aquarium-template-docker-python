@@ -26,8 +26,16 @@ max_line_length = 120
 [*.md]
 trim_trailing_whitespace = false
 
-[*.{png,ico,tinydb}]
+[*.{png,ico}]
 charset = unset
 end_of_line = unset
 insert_final_newline = unset
 trim_trailing_whitespace = unset
+
+# aquarium:begin variant reef
+[*.tinydb]
+charset = unset
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+# aquarium:end variant reef

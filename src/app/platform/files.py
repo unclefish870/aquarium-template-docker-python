@@ -207,7 +207,7 @@ def parse_received_json(content: bytes) -> Any:  # Any (QUA-02): whatever a clie
 
 
 def encode_json(value: object, *, indented: bool = False) -> bytes:
-    """The program's own JSON as UTF-8: documents, the blade cache, the scribe's lines (FMT-03).
+    """The program's own JSON as UTF-8: documents, the blade cache and more (FMT-03).
 
     Strict, so that what is written reads back as the same value: keys are text, integers fit
     in 64 bits, floats are finite, texts hold no lone surrogate, and arrays and objects nest at

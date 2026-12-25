@@ -16,10 +16,16 @@ KINDS = frozenset(
     {"database", "config-file", "config-folder", "data-folder", "external-path", "external-db"}
 )
 KERNEL = "kernel"
-# SQLite's own files beside a database, and multiwriter's log (DAT-11).
-COMPANIONS = ("-wal", "-shm", "-mw")
-# multiwriter's segments of its log: `<database>-mw.<n>`.
-_SEGMENT = re.compile(r"-mw\.\d+")
+# SQLite's own files beside a database, and the log of the database engine (DAT-11).
+COMPANIONS = (
+    "-wal",
+    "-shm",
+    "-mw",  # aquarium:variant reef
+)
+# The segments of the engine's log, after the database's name.
+_SEGMENT = re.compile(r"-mw\.\d+")  # aquarium:variant reef
+# The ending of a group of documents.
+DOCUMENTS = ".tinydb"  # aquarium:variant reef
 # Where each kind lies.
 _WHERE = {
     "database": "/config",
@@ -117,11 +123,11 @@ def _problems(place: Place) -> list[str]:
     found += [f"{label} lacks {name}" for name in _TEXTS if not getattr(place, name).strip()]
     folder = f"program/{place.module}/"
     own = place.kind == "config-folder" and place.name.startswith(folder)
-    documents = place.kind == "config-file" and place.name == f"documents/{place.module}.tinydb"
+    documents = place.kind == "config-file" and place.name == f"documents/{place.module}{DOCUMENTS}"
     if place.where == "/config" and place.module != KERNEL and not (own or documents):
         found.append(
             f"{label}: a module keeps its files on /config only in {folder}"
-            f" or as documents/{place.module}.tinydb"
+            f" or as documents/{place.module}{DOCUMENTS}"
         )
     if place.where != "/config" and place.backup and place.kind != "external-db":
         found.append(
@@ -133,14 +139,18 @@ def _problems(place: Place) -> list[str]:
 def is_known(name: str, known: Iterable[str]) -> bool:
     """Whether /config may hold a file.
 
-    By its name, below a known folder, or as a segment of multiwriter's log next to a known
-    database (`<database>-mw.<n>`).
+    By its name, below a known folder, or as a segment of the database engine's log next to a
+    known database.
     """
     known = tuple(known)
     if name in known or any(name.startswith(folder) for folder in known if folder.endswith("/")):
         return True
-    base, _, segment = name.rpartition("-mw.")
-    return bool(base) and f"{base}-mw" in known and _SEGMENT.fullmatch(f"-mw.{segment}") is not None
+    segment = False
+    # aquarium:begin variant reef
+    base, _, number = name.rpartition("-mw.")
+    segment = f"{base}-mw" in known and _SEGMENT.fullmatch(f"-mw.{number}") is not None
+    # aquarium:end variant reef
+    return segment
 
 
 def known_files(places: Iterable[Place]) -> tuple[str, ...]:

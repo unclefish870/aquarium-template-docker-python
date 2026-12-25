@@ -257,7 +257,7 @@ a setting and everything written often goes into SQLite. TinyDB itself is import
   modification time and size before each access and reads it anew when one changed. Its query cache
   (tinydb-smartcache) and its indexes (sortedcontainers) are one participant of the memory regulator (kind
   `documents`, DAT-18). A reader never writes; its storage refuses it.
-- **Writing** goes through the Scribe (`platform/scribe.py`), the one writer of the documents: a process of its own,
+- **Writing** goes through the Scribe (`platform/document_writer.py`), the one writer of the documents: a process of its own,
   which `serve` runs as a child and the deputy of the command line starts while `serve` does not run. Every process
   sends its changes over the Scribe's Unix socket, one changeset of one file at a time; the Scribe keeps one fair queue
   in the order the changes came, bundles what waits and writes each file once for all of them, under the file's lock,
@@ -287,7 +287,7 @@ A structural test (`test_documents_writer.py`) holds that only the Scribe's code
 deleting. A module that keeps documents adds its group and reads and writes it through `platform/documents.py`; it
 never writes a file of its own.
 
-The base keeps one document itself, which is also the reference pattern (`adapters/tinydb_tool_directory.py` of the
+The base keeps one document itself, which is also the reference pattern (`adapters/document_tool_directory.py` of the
 module `system`): `tool_directory`, the tool directory with the system profile (SEC-02). The start writes it, the
 process that also migrates, and only when something differs from the last record.
 
@@ -299,7 +299,7 @@ process that also migrates, and only when something differs from the last record
   work with this version).
 
 The building block `dashboard` keeps the second pattern: what an account keeps beside its settings, one document per
-account (`documents/dashboard.tinydb`, `adapters/tinydb_layouts.py` of the module `dashboard`) with the layouts of its
+account (`documents/dashboard.tinydb`, `adapters/document_layouts.py` of the module `dashboard`) with the layouts of its
 dashboards. The web changes it from any process, so every change names the version it was read at: the Scribe writes
 it only while the document still has that version, and refuses it otherwise (`ChangedMeanwhileError`, `If-Match`,
 UI-18); a change sent again after its write changes nothing more. Such a document travels with the account's
@@ -368,7 +368,7 @@ with `scripts/dev scripts/reference.py dump` and committed. TinyDB seeds stay in
 
 **Rule.** Every process of the container writes the internal databases at the same time: the web workers and their
 threads, the worker process and its jobs, the command line and `mcp`. Each database the program writes (`core.sqlite`,
-`program.sqlite`) is opened through sqlite-multiwriter (`platform/multiwriter.py`): every transaction works on a
+`program.sqlite`) is opened through sqlite-multiwriter (`platform/database_engine.py`): every transaction works on a
 snapshot of its own, and there is no lock for one writer. A commit that lost against another one on the same page
 fails with `SQLITE_BUSY_SNAPSHOT`, and the whole transaction runs again:
 
@@ -408,7 +408,7 @@ fails with `SQLITE_BUSY_SNAPSHOT`, and the whole transaction runs again:
 
 Structural tests hold these rules (`test_transactions.py`): Django's `atomic()` only in `platform/orm.py`, no
 `BEGIN IMMEDIATE`, no `return` or `yield` inside a try, no open cursor (`QuerySet.iterator()`), no step-wise copy
-through SQLite's backup API (BAK-02), and every connection through multiwriter opened in `multiwriter.opening()`, the
+through SQLite's backup API (BAK-02), and every connection through multiwriter opened in `database_engine.opening()`, the
 lock that keeps a restore's switch away and lets the first process open a new or restored database alone (BAK-04); a
 test of the backend shows that no table gets `AUTOINCREMENT`.
 

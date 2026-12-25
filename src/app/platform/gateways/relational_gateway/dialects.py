@@ -11,7 +11,7 @@ replacing.py. Everything else of the program acts on the capabilities, never on 
   `READ COMMITTED` that PostgreSQL has by default. PyMySQL encrypts the connection by itself when
   the server offers TLS, as libpq does; neither checks the server's certificate.
 - SQLite is a file on a local disk of this machine, also one another program uses: plain SQLite
-  with foreign keys, through SQLite's own VFS, never through sqlite-multiwriter, which keeps its
+  with foreign keys, through SQLite's own VFS, never through the database engine, which keeps its
   locks where another container does not see them (DAT-11). The migrations turn the program's own
   file to WAL, which it then keeps; a foreign file stays as it is. A network or FUSE file system is
   refused: its locks do not hold.

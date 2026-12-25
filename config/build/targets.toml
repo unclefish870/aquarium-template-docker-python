@@ -123,6 +123,7 @@ oasdiff = "1.46.0"
 node = "26.15.1"
 chromium-headless-shell = "160.0.8195.19"
 
+# aquarium:begin variant reef
 [sqlite_multiwriter]
 # sqlite-multiwriter (sqliteai, Apache-2.0 with a NOTICE): the loadable SQLite extension through which several
 # processes and threads write the program's databases at the same time. The stage `native` builds it from its unchanged
@@ -137,6 +138,7 @@ version = "0.7.0+patched.2"
 sqlite = "3.55.0"
 license = "Apache-2.0"
 
+# aquarium:end variant reef
 [debian_packages]
 # Debian packages the base image lacks, loaded by apt in the fetch stage from the Debian snapshot archive (main and
 # security) at this point in time, checked against its signed package index, and installed offline with dpkg. The
@@ -152,7 +154,7 @@ runtime = ["ca-certificates", "libpq5"]
 git = ["git"]
 node = ["libatomic1"]
 procps = ["procps"]
-# The C compiler of the stage `native`, which patches and builds sqlite-multiwriter and builds Aquarium's own SQLite
+# The C compiler of the stage `native`, which builds the variant's SQLite extensions with their patches and Aquarium's own
 # extension scratchvfs from src/native/. Resolved on top of `runtime` alone and installed only there: neither the dev
 # stage nor the image gets it (scripts/fetch_toolchain.py).
 native = ["gcc", "make", "libc6-dev", "patch"]

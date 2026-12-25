@@ -16,8 +16,8 @@ from app.modules.system.domain.status import ServerStatus
 from app.platform import cache_store, capacity, host, system
 from app.platform.data_volume import is_in_place
 from app.platform.database import reading
+from app.platform.document_writer import read_scribe_counts  # aquarium:variant reef
 from app.platform.memory_regulator import RACK
-from app.platform.scribe import read_scribe_counts
 from app.platform.serve_state import STEWARD, read_state
 from app.platform.watcher_state import read_watcher_state
 
@@ -100,12 +100,12 @@ class ServerFiles:
 
     Attributes:
         watcher_state: The watcher's state file.
-        scribe_counts: The scribe's counts.
+        scribe_counts: The scribe's counts.  # aquarium:variant reef
         rack_cache: The folder of the rack cache on its tmpfs.
     """
 
     watcher_state: Path | None = None
-    scribe_counts: Path | None = None
+    scribe_counts: Path | None = None  # aquarium:variant reef
     rack_cache: Path | None = None
 
 
@@ -131,7 +131,7 @@ class ServeStateServer:
         state_file: Where `serve` writes its state.
         cores: Measures the usable cores and the quota, for when `serve` does not run.
         memory: Reads the memory, for when `serve` does not run.
-        files: Where the watcher, the scribe and the rack cache leave what they counted.
+        files: Where the watcher and the others leave what they counted.
         ceilings: The caps of the environment.
         shared_memory: Measures `/dev/shm`.
         entries: Counts the entries of the rack cache.
@@ -209,7 +209,7 @@ class ServeStateServer:
         return self._operation(found)
 
     def _operation(self, found: ServerStatus) -> ServerStatus:
-        """Adds the caps, `/dev/shm`, the rack cache, the scribe and the watcher."""
+        """Adds the caps, `/dev/shm`, the rack cache, the watcher and the others."""
         ceilings = self._ceilings
         most = found.workers_by_cores
         if ceilings.workers is not None:
@@ -220,7 +220,9 @@ class ServeStateServer:
             shm = None
         files = self._files
         watcher = None if files.watcher_state is None else read_watcher_state(files.watcher_state)
+        # aquarium:begin variant reef
         scribe = None if files.scribe_counts is None else read_scribe_counts(files.scribe_counts)
+        # aquarium:end variant reef
         shared = None if watcher is None else watcher.memory.caches.get(RACK, {}).get("used")
         entries = None if files.rack_cache is None else self._entries(files.rack_cache)
         return replace(
@@ -233,8 +235,8 @@ class ServeStateServer:
             shm_used=None if shm is None else shm.ours,
             cache_rack=shared,
             cache_entries=entries,
-            scribe_queue=None if scribe is None else scribe.queue,
-            scribe_failed=None if scribe is None else scribe.failed,
+            scribe_queue=None if scribe is None else scribe.queue,  # aquarium:variant reef
+            scribe_failed=None if scribe is None else scribe.failed,  # aquarium:variant reef
             watched=None if watcher is None else watcher.watched,
             crashes=None if watcher is None else watcher.counts.hard_ends,
             freezes=None if watcher is None else watcher.counts.freezes,

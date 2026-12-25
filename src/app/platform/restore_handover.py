@@ -1,7 +1,7 @@
 """The handover of a prepared restore to whoever switches the databases (BAK-04, DAT-11).
 
-multiwriter names the files its processes share after the database's path (platform/
-multiwriter.py): a switch of the files while any process has a database open would leave that
+The database engine names the files its processes share after the database's path (platform/
+database_engine.py): a switch of the files while any process has a database open would leave that
 process on the old file and spoil the new one. So a restore runs in two halves. The job of the
 restore extracts and checks the backup and makes the safety backup while everything runs; then it
 writes this handover and leaves the switch to one that can make sure no process has the databases

@@ -275,6 +275,16 @@ def test_every_file_of_aquarium_core_since_the_last_tag_is_in_a_step(tmp_path: P
     assert check(listed) == [
         "uv.lock changed since v1.0.0, but no step of Code changes for 1.0.1 brings it (REL-12)"
     ]
+    assert check("1. Bring the code in with `scripts/update_standards code`.") == []
+    with (tree / prune.MANIFEST_PATH).open("a", encoding="utf-8") as manifest:
+        manifest.write("[variant.reef]\nfiles = []\n[variant.cove]\nfiles = []\n")
+    marked = "1. [all] `scripts/update_standards code`.\n2. [Reef, Cove] Rename it.\n"
+    assert check(marked) == []
+    for wrong in ("3. Rename it.", "3. [Atoll] Rename it."):
+        assert check(marked + wrong) == [
+            "a step of Code changes does not say whom it concerns ([all], [Cove], [Reef]): "
+            f"{wrong} (REL-12)"
+        ]
 
 
 @pytest.mark.parametrize(("version", "own"), [("1.1.1", "1.1.1"), ("1.2.0-rc.1", "1.2.0rc1")])

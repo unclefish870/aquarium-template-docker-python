@@ -144,7 +144,10 @@ forbidden_imports = ["csv", "decimal", "fractions", "statistics", "sqlalchemy"]
 [tool.ruff]
 line-length = 100
 target-version = "py315"
-src = ["src", "scripts", "tests", "tests/support"]
+src = [
+    "src", "scripts", "tests", "tests/support",
+    "variants/reef/src",  # aquarium:variant layout
+]
 extend-exclude = ["playground", "toolchain"]
 # Run with the host's python3 (FIN-08, agent hooks): formatted and checked for the oldest one a host may bring. The
 # template's release workflow runs standards_release.py and what it imports with the Python of setup-python (3.13).
@@ -185,6 +188,7 @@ max-nested-blocks = 3
 [tool.ruff.lint.per-file-ignores]
 # assert, docstrings, literal values and made-up passwords are the substance of tests
 "tests/**" = ["S101", "S105", "S106", "D", "PLR2004"]
+"variants/*/tests/**" = ["S101", "S105", "S106", "D", "PLR2004"]  # aquarium:variant layout
 # Django writes the migrations (`scripts/migrations.py new`); its long help texts stay as they are.
 "src/app/**/migrations/*" = ["E501", "D", "RUF012"]
 "tests/fakes/*/migrations/*" = ["RUF012"]
@@ -192,8 +196,17 @@ max-nested-blocks = 3
 [tool.mypy]
 python_version = "3.15"
 strict = true
-mypy_path = "src:scripts:tests:tests/support"
-files = ["src", "scripts", "tests"]
+mypy_path = [
+    "src", "scripts", "tests", "tests/support",
+    "variants/reef/src", "variants/reef/tests/support",  # aquarium:variant layout
+]
+files = [
+    "src", "scripts", "tests",
+    "variants/reef",  # aquarium:variant layout
+]
+# `app` and the packages below it that a variant's own files join have no `__init__.py` (docs/development.md).
+namespace_packages = true
+explicit_package_bases = true
 warn_unreachable = true
 
 # diskcache brings no types (DAT-18): the rack cache's modules take what they use of it as Any.
@@ -201,10 +214,12 @@ warn_unreachable = true
 module = ["diskcache", "diskcache.*"]
 ignore_missing_imports = true
 
+# aquarium:begin variant reef
 # sortedcontainers and tinydb-smartcache bring no types (DAT-07): platform/documents.py takes them as Any.
 [[tool.mypy.overrides]]
 module = ["sortedcontainers", "sortedcontainers.*", "tinydb_smartcache", "tinydb_smartcache.*"]
 ignore_missing_imports = true
+# aquarium:end variant reef
 
 # aquarium:begin block external-access
 # django-oauth-toolkit brings no types (UI-18): what the program takes of it counts as Any.
@@ -250,7 +265,10 @@ DEP003 = [
 # Unused code (vulture, QUA-14) in `src/` and `scripts/`; the tests do not count as a use. Code that is used without
 # being named in the code is listed here with the reason, never a name that only waits for a use (PRI-11).
 [tool.vulture]
-paths = ["src", "scripts"]
+paths = [
+    "src", "scripts",
+    "variants/reef/src",  # aquarium:variant layout
+]
 min_confidence = 60
 # Django and Alembic load these files by their place and read them by fixed names.
 exclude = ["*/apps.py", "*/migrations/*"]
@@ -325,7 +343,7 @@ ignore_names = [
     # http.client reads the socket a connection over a Unix socket sets; the tests take back `forbid` and the claims
     # of the databases
     "sock", "allow_again", "release_all",
-    # socketserver reads the scribe's options by name; the tests close the files of documents and the rack cache's
+    # socketserver reads the options of the documents' writer by name; the tests close the files of documents and the rack cache's
     # shards; tinyrecord's `abort`
     "daemon_threads", "block_on_close", "request_queue_size", "forget_all", "close_all", "abort",
     "DjangoApprovalStore",  # aquarium:block example - the reference store of a decision, shown by its contract test
@@ -364,7 +382,7 @@ extend-exclude = [
     "config/frontend/i18n/de.json",  # aquarium:language de
     "docs/reference/",
     "frontend/package-lock.json",
-    "reference/seed/reference.tinydb",
+    "reference/seed/reference.tinydb",  # aquarium:variant reef
     "src/app/entrypoints/web/static/vendor/",
     "uv.lock",
 ]
@@ -408,8 +426,14 @@ levl = "levl"
 warnig = "warnig"
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-pythonpath = ["src", "scripts", "tests", "tests/support"]
+testpaths = [
+    "tests",
+    "variants/reef/tests",  # aquarium:variant layout
+]
+pythonpath = [
+    "src", "scripts", "tests", "tests/support",
+    "variants/reef/src", "variants/reef/tests/support",  # aquarium:variant layout
+]
 # importlib: test files in different folders may share a name; fakes are imported as `fakes.<name>`.
 addopts = [
     "--strict-markers",
@@ -436,11 +460,17 @@ markers = [
 # No test hangs for good, and none reaches another computer: only this one, where the tests start their own servers.
 timeout = 300
 
+# Folders, not the package `app`: only so a file that no test imports counts, with nothing covered. The folders that hold
+# files of a variant have no `__init__.py` in Aquarium's own repository.
 [tool.coverage.run]
-source = ["app"]
+source = [
+    "src",
+    "variants/reef/src",  # aquarium:variant layout
+]
 branch = true
 
 [tool.coverage.report]
+include_namespace_packages = true
 show_missing = true
 skip_covered = true
 
@@ -559,6 +589,7 @@ also_copy = [
     ".agents/", "chat/", "config/", "docs/", "reference/", "scripts/", "frontend/src/styles/", "frontend/build/", "frontend/tests/",
     "frontend/package-lock.json", "frontend/stryker.config.json", ".git/", "LICENSE", "THIRD_PARTY_NOTICES.md",
     "uv.lock", "Dockerfile", ".gitignore", "biome.json", ".github/workflows/",
+    "variants/",  # aquarium:variant layout
 ]
 pytest_add_cli_args_test_selection = ["tests/unit", "tests/contract"]
 # Every mutant meets the tests in the same order, so that two runs give the same score; keep

@@ -6,11 +6,10 @@ come from the core database, summed over every process (platform/metrics.py); th
 job table; cores, workers, threads and the memory emergency mode from the state file of `serve`
 (CTR-15, CTR-16); what each steward sent again, held and gave up on from its counts, by way in
 (DAT-11, entrypoints/web/steward.py); what the watcher found and ended, and what its capacity and
-memory regulators decided (CTR-15, CTR-16, entrypoints/watcher.py); the scribe's queue, bundles
-and writes of the documents (DAT-07, platform/scribe.py); what `/config` holds is measured at each
-call (DAT-17); the Core Web Vitals come from the browsers through `/api/v1/vitals`. The load test
-(QUA-14) reads it. Names start with the program's name, durations are in seconds. The connections
-to services outside the program, such as the external database, are probed at each call.
+memory regulators decided (CTR-15, CTR-16, entrypoints/watcher.py); what `/config` holds is
+measured at each call (DAT-17); the Core Web Vitals come from the browsers through `/api/v1/vitals`.
+The load test (QUA-14) reads it. Names start with the program's name, durations are in seconds. The
+connections to services outside the program, such as the external database, are probed at each call.
 """
 
 import re
@@ -24,16 +23,20 @@ from app.entrypoints.web.steward_state import (
     Places,
     every_place,
     read_counts,
-    scribe_counts,
+    scribe_counts,  # aquarium:variant reef
     waiting_seconds,
 )
 from app.modules.jobs import QueueFigures
 from app.modules.system import ConnectionStatus, ServerStatus
 from app.platform import system
 from app.platform.capacity import MIN_WORKERS, quota_cores
+
+# aquarium:begin variant reef
+from app.platform.document_writer import ScribeCounts, read_scribe_counts
+
+# aquarium:end variant reef
 from app.platform.memory_regulator import HALO
 from app.platform.meter import Tally, labels, parsed_labels
-from app.platform.scribe import ScribeCounts, read_scribe_counts
 from app.platform.serve_state import ServeState, read_state, state_path
 from app.platform.watcher_state import (
     CapacityState,
@@ -88,7 +91,7 @@ def metrics_text(web: Site) -> str:
         *([] if state is None else _server(prefix, state)),
         *_steward(prefix, every_place(web.app.paths)),
         *_watcher(prefix, read_watcher_state(state_file(web.app.paths.watcher))),
-        *_scribe(prefix, read_scribe_counts(scribe_counts(web.app.paths))),
+        *_scribe(prefix, read_scribe_counts(scribe_counts(web.app.paths))),  # aquarium:variant reef
         *_config(prefix, system.part_sizes(web.app.paths.config)),
         *_operation(prefix, None if web.parts.server is None else web.parts.server()),
         *_connections(prefix, web.parts.connections()),
@@ -375,6 +378,7 @@ def _memory(prefix: str, memory: MemoryState) -> Iterator[str]:
     yield f"{freed} {memory.freed}"
 
 
+# aquarium:begin variant reef
 def _scribe(prefix: str, counts: ScribeCounts | None) -> Iterator[str]:
     """What the scribe of the documents counted since it started (DAT-07); nothing without one."""
     if counts is None:
@@ -404,6 +408,7 @@ def _scribe(prefix: str, counts: ScribeCounts | None) -> Iterator[str]:
         yield f"{prefix}_{name} {_number(value)}"
 
 
+# aquarium:end variant reef
 def _regulator(prefix: str, capacity: CapacityState) -> Iterator[str]:
     """What the capacity regulator decided and measured (platform/regulator.py)."""
     if not capacity.decided:

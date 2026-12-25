@@ -1,11 +1,11 @@
 """A folder every user ID of the program's group writes, and no other (CTR-13).
 
 `/config` lets every user ID of the program's group write its files; the folders the program
-makes for its rack cache (platform/cache_store.py) and for the files multiwriter maps between
-its processes (platform/multiwriter.py) follow the same rule. Each lies in a folder every user may
-write, such as `/dev/shm`, with the sticky bit; there the kernel lets no process open a file of
-another user with `O_CREAT` (`fs.protected_regular`), whatever its rights. In a folder of their
-own, without that bit, each user ID of the group opens the files of the others.
+makes for its rack cache (platform/cache_store.py) and for the files the database engine maps
+between its processes (platform/database_engine.py) follow the same rule. Each lies in a folder
+every user may write, such as `/dev/shm`, with the sticky bit; there the kernel lets no process open
+a file of another user with `O_CREAT` (`fs.protected_regular`), whatever its rights. In a folder of
+their own, without that bit, each user ID of the group opens the files of the others.
 """
 
 import os

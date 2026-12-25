@@ -865,7 +865,7 @@ def test_every_account_reads_what_the_page_about_shows(web: WebFactory) -> None:
     banner = (ROOT / "src/app/banner.txt").read_text(encoding="ascii")
     assert body["banner"] == banner.rstrip("\n")
     names = {item["name"] for item in body["components"]}
-    assert {"Aquarium template", "django", "vue", "sqlite-multiwriter"} <= names
+    assert {"Aquarium template", "django", "vue"} <= names
     # LIC-05: a compiled-in crate names its license texts, which the answer holds once.
     crate = next(item for item in body["components"] if item["ecosystem"] == "cargo")
     assert crate["texts"] and all(body["notice_texts"][key] for key in crate["texts"])

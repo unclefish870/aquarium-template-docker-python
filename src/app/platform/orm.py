@@ -5,7 +5,7 @@ callers keep their handling; the datetimes and JSON values come in the form Djan
 Django is imported only inside the functions: `serve` imports the platform but never Django.
 
 Every write transaction runs in `retrying()` (DAT-11): several processes write the databases at
-the same time through sqlite-multiwriter, and a transaction that lost against another commit is
+the same time through the database engine, and a transaction that lost against another commit is
 run again whole. An adapter of a program app (`ProgramApp`) passes `PROGRAM`: Django's plain
 `transaction.atomic()` opens its transaction on the core database, and the writes to
 `program.sqlite` would run outside it.

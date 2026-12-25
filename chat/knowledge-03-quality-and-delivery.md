@@ -8043,7 +8043,7 @@ them keeps the previous Python (W5, the user decides).
 
 **The SQLite inside Python.** The program's databases run through sqlite-multiwriter, tested with exactly the SQLite
 of the bundled Python: `[sqlite_multiwriter] sqlite` in `targets.toml`. Every start compares it with
-`sqlite3.sqlite_version` and refuses to start on a difference (`platform/multiwriter.py`). A new Python build that
+`sqlite3.sqlite_version` and refuses to start on a difference (`platform/database_engine.py`). A new Python build that
 brings another SQLite therefore stops the program; there is no fallback to plain SQLite. Stay on the build whose
 SQLite matches, or take the pair from a standards update that tested it. Changing `sqlite` or the extension's
 `version` in a project is a change of the data's core: only with the user's yes and a green `scripts/gates full`. A
@@ -10135,7 +10135,9 @@ template-owned blocks of `AGENTS.md` and the chat package. It respects pruned bl
 restore them; a template-owned file that is a link in the project is left alone and named. The agent recognizes new versions (REL-13), recommends the update and asks; the user decides. The update
 never changes code, so every version that fixes or changes the code of Aquarium Core, a patch or a minor one too,
 lists the steps for existing projects under `### Code changes` in its changelog entry, security fixes marked and
-first. The agent carries them out after the update as a step of its own, security fixes before anything else. Code
+first; each says in brackets whom it concerns (`[all]`, `[Reef]`). `scripts/update_standards code` lays Aquarium's
+code before and after out in Git, as this project has it, so that Git merges the difference and shows where the
+project changed the same lines. The agent carries them out after the update as a step of its own, security fixes before anything else. Code
 changes that a major version requires run as a milestone of their own, following the `### Migration` section.
 Standards versions follow SemVer: major = code migration needed, minor = new rules, options or blocks, patch =
 clarifications and fixes.
@@ -10628,7 +10630,7 @@ Read its report:
 | `links left alone` | a template-owned file is a link in the project | replace the link by the file, then apply again |
 | `new template-owned AGENTS.md block(s) to review` | a block the project did not have | read it; it applies from now |
 | `action: major standards update …` | the code needs a migration | plan the migration milestone (§5) |
-| `### Code changes` in an entry of the changelog | steps for the code of Aquarium Core in this project | carry them out (§5) |
+| `### Code changes` in an entry of the changelog | steps for the code of Aquarium Core in this project, for its variant only | carry them out (§5) |
 | `--- Standards changelog ---` | the entries of every version between the old one and the new one | the source of §4 |
 
 Then:
@@ -10667,6 +10669,36 @@ The update never touches code, so a fix to the code of Aquarium Core reaches the
 version that fixes or changes it, a PATCH or MINOR one too, lists them under `### Code changes` in its changelog
 entry, each with the files, the change and how to check it.
 
+- **Whom a step concerns** stands at its start in brackets: `[all]`, or the variant (`[Reef]`, `[Cove, Atoll]`). The
+  update prints only the steps for the variant of this project.
+- **Most steps are one merge.** This command writes Aquarium's code of the old and of the new version into an empty
+  folder, both as this project has it: its variant, without its pruned blocks, languages and tools. Git then merges the
+  difference:
+
+  ```bash
+  mkdir ../aquarium-code
+  scripts/update_standards code --old 1.4.0 --target ../aquarium-code     # the version the code comes from
+  git fetch ../aquarium-code && git cherry-pick --no-commit FETCH_HEAD
+  ```
+
+  `git status` names the files both sides changed (`both modified`): show the user both sides and keep the project's
+  change. The lock files are never merged by hand, whether Git names them or not: they are taken from Aquarium and
+  fitted to the project, in the old dev image, since the new one is built from them. Files that commands write are not
+  among the changes; they are written last:
+
+  ```bash
+  git checkout FETCH_HEAD -- uv.lock frontend/package-lock.json
+  scripts/dev --no-build uv lock
+  scripts/dev --no-build sh -c 'cd frontend && npm install --package-lock-only --ignore-scripts --no-audit --no-fund'
+  scripts/licenses generate
+  scripts/dev python scripts/generate_docs.py
+  ```
+
+  A package only the project brings keeps its version. Where `git diff HEAD -- uv.lock frontend/package-lock.json` shows
+  another one after the two locks, it is set back before the notices are written: `uv lock --upgrade-package
+  <name>==<version>`; for npm `npm install --package-lock-only <name>@<version>`, which also writes the package into
+  `frontend/package.json`. If it was not there before, that entry is taken out again and the lock command above runs once
+  more, which keeps the version. At the end the folder is removed.
 - Right after the update, the agent carries them out as a step of its own in the current milestone, or as the first
   step of the next one: test first where the step fixes a behavior, then the change, the gates and one commit
   `fix(core): apply the code changes of Aquarium 1.3.1`.

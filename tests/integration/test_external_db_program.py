@@ -2,7 +2,6 @@
 
 import io
 import json
-import os
 import re
 import shutil
 import socket
@@ -67,7 +66,6 @@ def _loaded(paths: AppPaths, argv: list[str], environ: dict[str, str]) -> list[s
         capture_output=True,
         text=True,
         check=False,
-        env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
     )
     assert done.returncode == 0, done.stderr
     loaded: list[str] = json.loads(done.stdout.splitlines()[-1])

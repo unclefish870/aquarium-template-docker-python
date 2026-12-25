@@ -17,7 +17,7 @@ SQLite extension scratchvfs (src/native/scratchvfs.c, built into the image as
 `/opt/aquarium/lib/scratchvfs.so`): a VFS for each place keeps those files beside the database,
 never in the `/tmp` of the process, and counts the writes it refused, so that only a database of
 the place running full becomes `scratch_ran_full`. Every process loads the extension at its start
-and refuses to start without it (`check`), as with multiwriter.
+and refuses to start without it (`check`), as with the database engine.
 
 The database is set for speed, since it lives only as long as the work: no journal,
 `synchronous=OFF`, an exclusive lock and a small fixed cache. On `/data`, which may be a share, one

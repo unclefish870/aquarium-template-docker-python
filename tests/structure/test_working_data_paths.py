@@ -9,7 +9,7 @@ else needs working data gets it from a port whose adapter goes through the gatew
 
 import ast
 
-from blocks import ROOT
+from blocks import ROOT, sources
 
 # Where the folders of working data may be read, and why.
 ALLOWED = {
@@ -81,7 +81,7 @@ def uses(source: str) -> list[tuple[int, str | None, str]]:
 
 def test_working_data_is_reached_only_through_the_file_gateway() -> None:
     found = []
-    for path in sorted((ROOT / "src").rglob("*.py")):
+    for path in sources():
         name = path.relative_to(ROOT).as_posix()
         if name in ALLOWED or name.startswith("src/app/platform/gateways/file_gateway/"):
             continue

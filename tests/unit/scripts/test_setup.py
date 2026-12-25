@@ -490,10 +490,8 @@ def _assert_metadata_and_notices(repo: Path) -> None:
     assert "Copyright (c) 2026 Andreas Manz [unclefish870]" in notices
     assert "| jwcrypto |" not in notices
     assert "| psycopg |" not in notices
-    tinydb = json.loads(
-        (repo / "reference" / "seed" / "reference.tinydb").read_text(encoding="utf-8")
-    )
-    names = {entry["name"] for entry in tinydb["components"].values()}
+    reference = json.loads((repo / license_tool.REFERENCE_PATH).read_text(encoding="utf-8"))
+    names = {entry["name"] for entry in reference["components"].values()}
     assert "Aquarium template" in names
     assert "jwcrypto" not in names
 

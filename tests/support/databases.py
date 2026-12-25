@@ -27,7 +27,7 @@ REGISTER = list[str]().append
 
 
 def live(path: Path) -> sqlite3.Connection:
-    """A connection to one of the program's databases, through multiwriter as the program opens
+    """A connection to one of the program's databases, through the engine as the program opens
     them (DAT-11): while the program has it open, plain SQLite would miss its newest commits.
 
     The file must exist; close the connection after use.

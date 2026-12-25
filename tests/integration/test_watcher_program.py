@@ -1,7 +1,7 @@
 """The watcher as its own process, with real processes that register themselves (CTR-15, DAT-11).
 
 `python -m app.watching` runs as `serve` and the command line's deputy start it, with its real probe
-of the databases through multiwriter. Its events go to its spool, as the worker process later
+of the databases through the engine. Its events go to its spool, as the worker process later
 takes them into the event table (LOG-09).
 """
 

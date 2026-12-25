@@ -154,18 +154,13 @@ class AppPaths:
 
     @property
     def seed(self) -> Path:
-        """The reference data as CSV, and TinyDB seeds (DAT-09)."""
+        """The reference data as CSV, and the shipped documents (DAT-03, DAT-09)."""
         return self.program / "reference" / "seed"
 
     @property
     def documents(self) -> Path:
-        """The program's document-like information, one TinyDB file per group (DAT-07)."""
+        """The program's document-like information, one file per group (DAT-07)."""
         return self.config / "documents"
-
-    @property
-    def reference_documents(self) -> Path:
-        """The shipped schemaless documents, read-only and used as they are (DAT-03)."""
-        return self.program / "reference" / "seed" / "reference.tinydb"
 
     @property
     def web(self) -> Path:

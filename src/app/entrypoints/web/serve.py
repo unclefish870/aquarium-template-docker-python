@@ -4,7 +4,8 @@
 the core database up to date and makes the one-time setup code, so that PID 1 itself never
 loads Django. Then it measures the usable cores and supervises its child processes: one Granian
 with Django per web worker, each with one worker on a Unix socket of its own (`--interface wsgi`),
-the scribe, the one writer of the program's documents (platform/scribe.py), the worker process
+the process that writes the program's documents, where the variant has one
+(platform/document_writer.py), the worker process
 (the clock loop and the job runner), with the block `external-access` a Granian with MCP over the
 network on a Unix socket of its own (`--interface asgi`, MCP-05), and one steward
 per way in, a Granian on its port that sends every request to its workers and sends it again until
@@ -45,7 +46,7 @@ from app.entrypoints.web.steward_state import (
     WEB,
     cli_socket,
     places_of,
-    scribe_socket,
+    scribe_socket,  # aquarium:variant reef
     socket_path,
 )
 from app.entrypoints.web.supervisor import Child, RestoreStep, Supervisor
@@ -57,14 +58,14 @@ from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.kernel.settings import STEWARD_BODY_MB
 from app.modules.backup import BackupList
 from app.modules.connections import ConnectionsSettings
-from app.platform import cache_store, capacity, locks, multiwriter, restore_handover, watched
+from app.platform import cache_store, capacity, database_engine, locks, restore_handover, watched
 from app.platform.audit import Way
+from app.platform.document_writer import SCRIBE_VARIABLE  # aquarium:variant reef
 from app.platform.memory_regulator import rack_most
-from app.platform.scribe import SCRIBE_VARIABLE
 from app.platform.serve_state import (
     CLI_STEWARD,
     MCP_STEWARD,  # aquarium:block external-access
-    SCRIBE,
+    SCRIBE,  # aquarium:variant reef
     STEWARD,
     WATCHER,
     WEB_PREFIX,
@@ -163,7 +164,7 @@ class WebServer:
         mcp_port: int = MCP_PORT,  # aquarium:block external-access
         run_child: RunChild | None = None,
         start_child: StartChild | None = None,
-        forbid: Callable[[str], None] = multiwriter.forbid,
+        forbid: Callable[[str], None] = database_engine.forbid,
     ) -> None:
         self.parts = parts
         self.interface = interface
@@ -218,8 +219,10 @@ class WebServer:
         # as does a command line in the container (entrypoints/cli/steward.py).
         calls = cli_socket(paths)
         environ[CALLS_VARIABLE] = str(calls)
+        # aquarium:begin variant reef
         # The scribe: every child writes the program's documents through it (DAT-07).
         environ[SCRIBE_VARIABLE] = str(scribe_socket(paths))
+        # aquarium:end variant reef
         # The watcher first, before the migrations, so that it watches them (CTR-15).
         watching = state_file_of(paths.watcher)
         watcher = Child(WATCHER, watcher_command)
@@ -256,9 +259,11 @@ class WebServer:
         port = self.port
         calls = cli_socket(paths)
         children = [watcher, Child(CLI_STEWARD, partial(steward_cli_command, calls), socket=calls)]
+        # aquarium:begin variant reef
         # The scribe ends for a restore's switch like the children with a database, so that no
         # document is written while the files are switched (BAK-04).
         children.append(Child(SCRIBE, scribe_command, socket=scribe_socket(paths), database=True))
+        # aquarium:end variant reef
         web = partial(web_child, paths)
         children += [web(n) for n in range(1, capacity.MIN_WORKERS + 1)]
         children.append(Child("worker", worker_command, database=True))
@@ -642,11 +647,13 @@ def watcher_command() -> list[str]:
     return [sys.executable, "-m", "app.watching"]
 
 
+# aquarium:begin variant reef
 def scribe_command() -> list[str]:
-    """The scribe: the one writer of the program's documents (platform/scribe.py)."""
+    """The scribe: the one writer of the program's documents (platform/document_writer.py)."""
     return [sys.executable, "-m", "app.scribing"]
 
 
+# aquarium:end variant reef
 def worker_command() -> list[str]:
     """The worker process: the clock loop and the job runner."""
     return [sys.executable, "-m", "app.processes"]

@@ -11,7 +11,8 @@ in the same pull request. Why the things exist is in [why.md](why.md).
 | Term | Meaning |
 | --- | --- |
 | **Aquarium** | the template: Aquarium Core, the rule set for agents, and the tools to build, check, update and release a program on it |
-| **Reef** | the name this template carries once Cove and Atoll exist: the middle size, one container with many processes |
+| **variant** | one of the sizes Aquarium comes in: Cove, Reef or Atoll, all of equal rank. A program is made from exactly one, chosen in the setup. Not to be confused with an Aquarium Edition, which is a package |
+| **Reef** | the variant this template holds today: the middle size, one container with many processes |
 | **Cove** | the planned light size, for small programs that need less than this stack |
 | **Atoll** | the planned large size, with several containers and room for more load and for a GPU |
 | **program** | what a user builds with Aquarium, in a repository made with "Use this template"; it carries its own name everywhere |
@@ -94,6 +95,7 @@ in the same pull request. Why the things exist is in [why.md](why.md).
 | **contributor** | anyone without write access; works in a fork and opens pull requests |
 | **maintainer** | an account with write access; reviews and merges pull requests and works on branches of the repository |
 | **owner** | the owner of the repository; confirms every release, sets release tags and changes repository settings |
+| **part** | what every variant has for itself, such as the access to the database, with its files per variant and the reason in `variants/parts.toml` |
 | **piece of work** | one issue, one branch, one commit and one pull request |
 
 ## See also

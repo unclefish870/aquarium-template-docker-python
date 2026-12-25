@@ -17,6 +17,7 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
+from writing_documents import send_until  # aquarium:variant reef
 
 from app.bootstrap import Bootstrap
 from app.entrypoints.application import Terminal
@@ -28,21 +29,20 @@ from app.entrypoints.web.steward_state import (
     STEWARD_VARIABLE,
     places_of,
     read_counts,
-    scribe_counts,
-    scribe_socket,
+    scribe_counts,  # aquarium:variant reef
+    scribe_socket,  # aquarium:variant reef
 )
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
-from app.modules.system.adapters.tinydb_tool_directory import GROUP
+from app.modules.system.adapters.document_tool_directory import GROUP  # aquarium:variant reef
 from app.platform import request_ids
 from app.platform.config_files import ConfigFiles
-from app.platform.document_record import Changeset, Put
-from app.platform.documents import Documents, group_file
-from app.platform.scribe import DocumentFiles, read_scribe_counts
+from app.platform.document_record import Changeset, Put  # aquarium:variant reef
+from app.platform.document_writer import DocumentFiles, read_scribe_counts  # aquarium:variant reef
+from app.platform.documents import Documents, group_file  # aquarium:variant reef
 from app.stewards import log_settings
 from conftest import Run
 from databases import live
-from fakes.documents import send_until
 
 # The program's command line with its call, as `python -m app` runs the child; `TEST_DIE_TIMES`
 # makes it kill itself after the command in its first tries.
@@ -128,6 +128,7 @@ def test_a_command_runs_announced_and_the_core_ends_with_it(
     assert list(paths.in_flight.iterdir()) == []  # its mark went with it
 
 
+# aquarium:begin variant reef
 def test_a_command_writes_its_documents_through_the_scribe_of_the_deputy(
     paths: AppPaths, parented: Parented
 ) -> None:
@@ -143,6 +144,9 @@ def test_a_command_writes_its_documents_through_the_scribe_of_the_deputy(
     pid = int((paths.steward / "deputy-scribe.pid").read_text(encoding="ascii"))
     assert not Path(f"/proc/{pid}").exists()  # it ended with the deputy
     assert not scribe_socket(paths).exists()
+
+
+# aquarium:end variant reef
 
 
 def test_a_command_killed_after_its_change_starts_again_and_changes_nothing_twice(
@@ -198,6 +202,7 @@ def test_a_command_started_again_before_its_change_runs_and_asks_again(
     assert _roles(paths, "viewer") == 1
 
 
+# aquarium:begin variant reef
 def test_a_restore_beside_the_core_brings_back_the_backups_documents_while_others_write_them(
     paths: AppPaths, cli: Callable[..., Run], tmp_path: Path
 ) -> None:
@@ -240,6 +245,9 @@ def test_a_restore_beside_the_core_brings_back_the_backups_documents_while_other
     items = {d.doc_id: dict(d) for d in group.all("items")}
     assert items[1] == {"v": "backup"}  # never the document of before the restore
     assert 2 not in items
+
+
+# aquarium:end variant reef
 
 
 def _popen(command: Sequence[str], environ: Mapping[str, str]) -> subprocess.Popen[bytes]:

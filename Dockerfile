@@ -132,10 +132,9 @@ EOF
 
 # --- native: the SQLite extensions, compiled ------------------------------------------------------------------------
 # The C compiler (the group `native` of [debian_packages]) builds, for the target architecture and without network,
-# the loadable SQLite extension of [sqlite_multiwriter] in targets.toml from its source archive with Aquarium's patch
-# (STK-08), and Aquarium's own extension scratchvfs from src/native/ against the SQLite header of that archive (DAT-08).
-# Only the results go on: the extensions, the license and NOTICE of sqlite-multiwriter with a note of the change, and an
-# SPDX SBOM of each, what was built from what.
+# the SQLite extensions: Aquarium's own scratchvfs from src/native/ (DAT-08) and those the program's variant brings,
+# from their source archives with Aquarium's patches (STK-08). Only the results go on: the extensions, the license and
+# NOTICE of a foreign one with a note of the change, and an SPDX SBOM of each, what was built from what.
 # The compiler never reaches the image or the dev stage. An extension may need nothing but the C library; anything
 # else stops the build.
 FROM system AS native
@@ -162,6 +161,10 @@ only_libc() {  # $1 = an extension: stops the build when it needs any library bu
     done
 }
 dpkg --install --skip-same-version /fetch/debs/native/*.deb >/dev/null
+arch=$(uname -m)
+install -d /out/sbom
+# What the variant builds sets `headers` and `created` for scratchvfs below.
+# aquarium:begin variant reef
 version=$(value sqlite_multiwriter version)
 license=$(value sqlite_multiwriter license)
 upstream=${version%%+*}  # without the label of the patch: the version of the archive
@@ -185,25 +188,26 @@ if [ "$version" != "$upstream" ]; then
     sed '/^--- /,$d' "/build/patches/$patch" >/out/licenses/sqlite-multiwriter/CHANGES
     changed="the archive with config/build/patches/$patch, SHA-256 $(sha256sum "/build/patches/$patch" | cut -d' ' -f1)"
 fi
+headers=/tmp/src/third_party/sqlite
 make extension PLATFORM=linux >/tmp/build.log 2>&1 || { tail -n 40 /tmp/build.log >&2; exit 1; }
 only_libc dist/multiwriter.so
 install -D -m 0644 dist/multiwriter.so /out/lib/multiwriter.so
-# scratchvfs: every warning stops the build, hardened, only its entry point visible. The header of the archive is
+# aquarium:end variant reef
+# scratchvfs: every warning stops the build, hardened, only its entry point visible. The SQLite header in `$headers` is
 # older than or equal to the SQLite of Python, and the extension calls only functions both have.
 gcc -std=c11 -D_GNU_SOURCE -O2 -Wall -Wextra -Werror -fPIC -shared -pthread -fvisibility=hidden -s \
     -fstack-protector-strong -D_FORTIFY_SOURCE=3 -Wl,-z,relro,-z,now,-z,noexecstack \
-    -I/tmp/src/third_party/sqlite -o /tmp/scratchvfs.so /build/native/scratchvfs.c
+    -I"$headers" -o /tmp/scratchvfs.so /build/native/scratchvfs.c
 only_libc /tmp/scratchvfs.so
 install -D -m 0644 /tmp/scratchvfs.so /out/lib/scratchvfs.so
+# aquarium:begin variant reef
 install -D -m 0644 LICENSE /out/licenses/sqlite-multiwriter/LICENSE
 install -D -m 0644 NOTICE /out/licenses/sqlite-multiwriter/NOTICE
 # The SBOM: the package from its archive, and the file built from it.
-arch=$(uname -m)
 source_sha=$(entry "$archive" sha256)
 source_url=$(entry "$archive" source)
 file_sha=$(sha256sum /out/lib/multiwriter.so | cut -d' ' -f1)
 copyright=$(sed -n '/^Copyright /p' NOTICE | head -n 1)
-install -d /out/sbom
 cat >/out/sbom/sqlite-multiwriter.spdx.json <<SBOM
 {
   "spdxVersion": "SPDX-2.3",
@@ -242,8 +246,9 @@ cat >/out/sbom/sqlite-multiwriter.spdx.json <<SBOM
   ]
 }
 SBOM
-# The SBOM of scratchvfs: Aquarium's source file under the license of [standards], and the file built from it; the
-# time is that of the SBOM above, so that the same sources give the same SBOM here too.
+# aquarium:end variant reef
+# The SBOM of scratchvfs: Aquarium's source file under the license of [standards], and the file built from it; its
+# time `$created` comes from the sources, so that the same sources give the same SBOM.
 aquarium=$(value standards version)
 aquarium_license=$(value standards license)
 repository=$(value standards repository)
@@ -319,6 +324,10 @@ EOF
 FROM deps AS build
 # The Python sources; the C sources of src/native/ only ever reach the stage `native`.
 COPY src/app/ /app/src/app/
+# aquarium:begin variant layout
+# The variant's own files, each at its place among the shared ones.
+COPY variants/reef/src/app/ /app/src/app/
+# aquarium:end variant layout
 # The shipped configuration (read-only at runtime, FMT-01) and pyproject.toml for name and version (PRI-13).
 COPY config/backend/ /app/config/backend/
 COPY config/frontend/ /app/config/frontend/
@@ -340,11 +349,11 @@ set -eu
 # Image license collection (LIC-01, LIC-05): project LICENSE, THIRD_PARTY_NOTICES.md, Aquarium notice,
 # Apache NOTICE files, weak-copyleft license texts and OFL-1.1 font licenses.
 python3 -I /build/licenses.py collect --root /app --top-files /build/top --out /opt/aquarium/licenses
-# No image ships an extension that its own start would refuse: multiwriter's version and SQLite are the tested pair,
-# and scratchvfs loads.
+# No image ships an extension that its own start would refuse: the database engine's version and SQLite are the tested
+# pair, and scratchvfs loads.
 PYTHONPATH=/app/src PYTHONDONTWRITEBYTECODE=1 python3 -c 'from pathlib import Path
-from app.platform import multiwriter, scratch
-multiwriter.check(Path("/app/config/build/targets.toml"))
+from app.platform import database_engine, scratch
+database_engine.check(Path("/app/config/build/targets.toml"))
 scratch.check()'
 # The reference database is built here, never committed; the CSV seeds stay out of the image (DAT-09).
 PYTHONPATH=/app/src PYTHONDONTWRITEBYTECODE=1 python3 -m app.platform.reference /app
@@ -386,6 +395,10 @@ ENV PATH=/opt/tools/bin:/opt/node/bin:/opt/python/bin:$PATH \
     UV_PYTHON=/opt/python/bin/python3 \
     UV_PYTHON_DOWNLOADS=never \
     UV_NO_SYNC=1
+# aquarium:begin variant layout
+# The template's program lies in two folders: what the variants share, and the variant's own files.
+ENV PYTHONPATH=/app/src:/app/variants/reef/src
+# aquarium:end variant layout
 COPY --from=fetch /fetch/python-dev/ /opt/python/
 COPY --from=uv /uv /opt/tools/bin/uv
 # The SQLite extensions as in the image, so that the program runs here as it does there.

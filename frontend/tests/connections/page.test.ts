@@ -359,7 +359,7 @@ describe("the services", () => {
     const { wrapper } = await mountApp();
     expect(wrapper.text()).toContain("No connections are set up yet.");
     await button(wrapper, "New connection")?.trigger("click");
-    await fill(".modal input[autocomplete=off]:not([type=url])", "station_b");
+    await fill(".modal form[novalidate] input[autocomplete=off]:not([type=url])", "station_b");
     await fill(".modal input[type=url]", "https://feed.station-b.example/");
     (editDialog()?.querySelector("form") as HTMLFormElement).requestSubmit();
     await confirmWith("Create");

@@ -31,7 +31,7 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
   container nothing, unlike `docker exec`.
 - **The first open of a database.** Several processes that open a database that is not in WAL mode, a new one or a
   backup's copy, at the same moment get "database is locked" at once, whatever their timeout, while the first one
-  switches it. The program opens every database in `multiwriter.opening()`, which lets the first process do so alone. A
+  switches it. The program opens every database in `database_engine.opening()`, which lets the first process do so alone. A
   test that connects past it, with `sqlite3.connect`, sets `PRAGMA journal_mode = WAL` before it starts its processes.
 - **Git in tests.** `tests/conftest.py` removes Git's repository variables (`git rev-parse --local-env-vars`): a hook
   or the gates pass `GIT_INDEX_FILE` to the tests, and a test's `git add` would otherwise write into their index. Never

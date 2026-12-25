@@ -17,7 +17,7 @@ from app.entrypoints.application import StartOptions
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
-from app.modules.system.adapters.tinydb_tool_directory import GROUP
+from app.modules.system.adapters.document_tool_directory import GROUP
 from app.platform.documents import group_file
 from conftest import Run
 from databases import live
@@ -102,7 +102,7 @@ def test_the_terminal_moves_the_preferences_of_an_account_through_stdout_and_std
 def test_the_start_records_the_system_profile_and_writes_only_what_changed(
     cli: Cli, paths: AppPaths
 ) -> None:
-    """DAT-07: the record is in /config/documents/system.tinydb; a start that finds the same
+    """DAT-07: the record is a document below /config/documents; a start that finds the same
     leaves it."""
     assert cli("--version").code == ExitCode.SUCCESS
     assert cli("health").code == ExitCode.SUCCESS

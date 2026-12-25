@@ -9,7 +9,9 @@
 #       stage) into the local cache toolchain/, with gh (private repositories too) or curl, and checks size and
 #       SHA-256 — never from an upstream source URL:
 #         1. First (always primary): from the published release of the version in pyproject.toml, vX.Y.Z or
-#            vX.Y.Z-rc.N (checked against its SHA256SUMS), or from the release an entry names in `release`.
+#            vX.Y.Z-rc.N (checked against its SHA256SUMS), or from the release an entry names in `release`. Only the
+#            missing files are loaded out of its archive; where the server allows no parts, or a private repository
+#            needs the sign-in of gh, the whole archive.
 #         2. Automatic fallback when that one is not published yet (e.g. a release pull request or release.yml):
 #            unchanged files from the newest published regular release.
 #         3. Automatic fallback only for files not yet matching in (1) or (2): from the staged files (`stage`), then
@@ -173,6 +175,7 @@ PRERELEASE_LIST=""
 RELEASES_LOADED=0
 FALLBACK_NOTED=0
 QUERY_ERROR=""
+FAILED_LISTS=""
 
 gh_ready() {
   [[ -z ${TOOLCHAIN_MIRROR:-} ]] && command -v gh >/dev/null && gh auth status >/dev/null 2>&1
@@ -413,10 +416,69 @@ ensure_bundle() {  # $1 = tag, $2 = archive
   mv "toolchain/.release/$1/$2.part" "toolchain/.release/$1/$2"
 }
 
-# Extracts one file from the release bundle of $1 into $5.
+# The address the attachment $2 of release $1 is served from, after every redirect; empty when it needs a sign-in.
+served_from() {
+  curl -fsIL -o /dev/null -w '%{url_effective}' </dev/null \
+    "${TOOLCHAIN_MIRROR:-https://github.com}/$REPOSITORY/releases/download/$1/$2" 2>/dev/null
+}
+
+# Loads $3 bytes from position $2 of the address $1 into $4; a server that would send anything else is refused.
+load_part() {
+  [[ $3 != 0 ]] || { : >"$4"; return; }
+  [[ $(curl -fsSL --retry 3 --max-filesize "$3" -r "$2-$(($2 + $3 - 1))" -w '%{http_code}' -o "$4" "$1" \
+    </dev/null 2>/dev/null) == 206 && $(size_of "$4") == "$3" ]]
+}
+
+header_field() {  # $1 = header, $2 = first byte, $3 = length
+  tail -c "+$(($2 + 1))" "$1" | head -c "$3" | tr -d '\0 '
+}
+
+# Writes where each file of a published plain archive lies, "path position size" per line, into $3. Only the header of
+# every file is read. It fails on anything but plain files, so that the whole archive is loaded instead.
+list_archive() {  # $1 = tag, $2 = archive, $3 = target file
+  local url header="$3.header" at=0 size
+  url=$(served_from "$1" "$2") && [[ -n $url ]] || return 1
+  : >"$3.part" || return 1
+  while load_part "$url" "$at" 512 "$header"; do
+    if [[ -z $(header_field "$header" 0 100) ]]; then  # the empty block behind the last file
+      rm -f "$header"
+      [[ -s $3.part ]] && mv "$3.part" "$3"
+      return
+    fi
+    size=$(header_field "$header" 124 12)
+    [[ $(header_field "$header" 257 5) == ustar && $(header_field "$header" 156 1) =~ ^0?$ \
+      && -z $(header_field "$header" 345 155) && $size =~ ^[0-7]+$ ]] || break
+    size=$((8#$size))
+    echo "$(header_field "$header" 0 100) $((at + 512)) $size" >>"$3.part"
+    at=$((at + 512 + (size + 511) / 512 * 512))
+  done
+  rm -f "$header" "$3.part"
+  return 1
+}
+
+# Loads one file out of a published archive without the rest of it (REL-01). The caller checks its size and SHA-256.
+# Fails when the server gives no parts, and with 2 when the archive has no such file.
+from_part() {  # $1 = tag, $2 = archive, $3 = path in the archive, $4 = target file
+  local list="toolchain/.release/$1/$2.list" place size url
+  case " $FAILED_LISTS " in *" $1/$2 "*) return 1 ;; esac
+  if [[ ! -f $list ]] && ! list_archive "$1" "$2" "$list"; then
+    FAILED_LISTS="$FAILED_LISTS $1/$2"
+    return 1
+  fi
+  read -r place size < <(awk -v path="$3" '$1 == path { print $2, $3 }' "$list") || return 2
+  url=$(served_from "$1" "$2") && load_part "$url" "$place" "$size" "$4" || return 1
+}
+
+# Extracts one file from the release bundle of $1 into $5. Of a plain archive only this file is loaded where the server
+# allows it, else the whole archive. The source packages go into every release together: theirs is loaded whole.
 from_bundle_tag() {  # $1 = tag, $2 = name, $3 = kind, $4 = architecture, $5 = target file
-  local archive
+  local archive status=0
   archive=$(bundle_archive "$1" "$3" "$4")
+  if [[ $archive == *-toolchain-* && ! -f toolchain/.release/$1/$archive ]] && ensure_sums "$1" \
+    && sums_has_name "toolchain/.release/$1/SHA256SUMS" "$archive"; then
+    from_part "$1" "$archive" "$(folder "$3")/$2" "$5" || status=$?
+    ((status == 1)) || return "$status"
+  fi
   ensure_bundle "$1" "$archive" || return 1
   if [[ $archive == *.zst ]]; then  # the host needs no zstd: the dev container's Python reads it
     # Without its own input, the container would swallow the list of the files that `fetch` still has to load.

@@ -1,8 +1,8 @@
-"""The kept results in `/config/documents/results.tinydb` (DAT-18): dear to compute, cheap to keep.
+"""The kept results in the documents' group `results` (DAT-18): dear to compute, cheap to keep.
 
 One document per result, under a number made of the hash of its key; it names its key, so that a
 result under another's number is no hit. A missing result is computed again, never an error, and
-one that cannot be written is left out: a full disk or a scribe that is away stops nobody. A
+one that cannot be written is left out: a full disk stops nobody. A
 damaged file goes with the next write, since nothing in it is worth more than the time to compute
 it again.
 
@@ -20,13 +20,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from app.kernel.errors import AdapterError
-from app.platform.document_record import transaction
+from app.platform.document_record import Write, transaction
 from app.platform.documents import Documents, DocumentsError, group_file
-from app.platform.scribe import Write
 
 GROUP = "results"
 # The file, relative to /config: a backup leaves it out (bootstrap.py).
-FILE = Path("documents") / f"{GROUP}.tinydb"
+FILE = group_file(Path("documents"), GROUP)
 TABLE = "result"
 _MEGABYTE = 1024 * 1024
 # The bytes of the hash a document's ID is made of; SQLite's largest number is above it.
@@ -38,7 +37,7 @@ class KeptResults:
 
     Args:
         folder: The documents' folder, `AppPaths.documents`.
-        write: How this process writes documents (platform/scribe.py).
+        write: How this process writes documents (platform/document_writer.py).
         discard: Removes the group's file when it is damaged (`DocumentFiles.discard_damaged`).
         max_mb: The most megabytes the results may take after the clean-up (`cache.files_max_mb`).
         now: The current time.
@@ -75,7 +74,7 @@ class KeptResults:
             with transaction(lambda changes: self._write(GROUP, changes)) as change:
                 change.put(TABLE, _number(key), document)
 
-        with contextlib.suppress(AdapterError, OSError):  # the scribe's errors, and the disk's
+        with contextlib.suppress(AdapterError, OSError):  # the writer's errors, and the disk's
             try:
                 store()
             except DocumentsError as error:
@@ -89,7 +88,7 @@ class KeptResults:
 
         Returns:
             How many results were removed; none when the file is damaged, which goes with the next
-            write, or when the scribe or the disk refuses the write: the next clean-up tries again.
+            write, or when the disk refuses the write: the next clean-up tries again.
         """
         with contextlib.suppress(AdapterError, OSError):
             return self._pruned()

@@ -6,8 +6,8 @@ from pathlib import Path
 
 from app.platform.config_files import ConfigFiles
 from app.platform.document_record import transaction
+from app.platform.document_writer import DocumentFiles, Scribe, ScribeClient
 from app.platform.documents import Documents, DocumentsError, group_file
-from app.platform.scribe import DocumentFiles, Scribe, ScribeClient
 
 # How long `send_until` waits for a scribe that is gone before it ends.
 UNTIL_HOLD_SECONDS = 5.0

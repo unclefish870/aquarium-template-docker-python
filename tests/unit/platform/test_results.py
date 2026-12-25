@@ -8,8 +8,8 @@ import pytest
 from app.kernel.errors import AdapterError
 from app.platform.config_files import ConfigFiles
 from app.platform.document_record import Changeset
+from app.platform.document_writer import DocumentFiles
 from app.platform.results import FILE, KeptResults
-from app.platform.scribe import DocumentFiles
 from kept_results import results_in
 
 

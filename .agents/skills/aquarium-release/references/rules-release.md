@@ -507,7 +507,9 @@ template-owned blocks of `AGENTS.md` and the chat package. It respects pruned bl
 restore them; a template-owned file that is a link in the project is left alone and named. The agent recognizes new versions (REL-13), recommends the update and asks; the user decides. The update
 never changes code, so every version that fixes or changes the code of Aquarium Core, a patch or a minor one too,
 lists the steps for existing projects under `### Code changes` in its changelog entry, security fixes marked and
-first. The agent carries them out after the update as a step of its own, security fixes before anything else. Code
+first; each says in brackets whom it concerns (`[all]`, `[Reef]`). `scripts/update_standards code` lays Aquarium's
+code before and after out in Git, as this project has it, so that Git merges the difference and shows where the
+project changed the same lines. The agent carries them out after the update as a step of its own, security fixes before anything else. Code
 changes that a major version requires run as a milestone of their own, following the `### Migration` section.
 Standards versions follow SemVer: major = code migration needed, minor = new rules, options or blocks, patch =
 clarifications and fixes.

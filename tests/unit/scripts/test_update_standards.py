@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+import prune
 import update_standards as std
 from blocks import ROOT
 
@@ -534,3 +535,122 @@ def test_extract_changelog_range_reads_git_cliff_headings(tmp_path: Path) -> Non
     assert "## [1.2.0] - 2026-12-15" in notes
     assert "## [1.1.0] - 2026-12-01" in notes
     assert "1.0.0" not in notes
+
+
+def _variants_template(root: Path, version: str, code: str, *, variants: bool) -> Path:
+    """A template with a file of the core and a store, with the variants or from before them."""
+    _make_template(root, version)
+    folders = {"reef": "variants/reef/", "lagoon": "variants/lagoon/"} if variants else {"": ""}
+    manifest = BLOCKS_TEMPLATE.replace('"config/build/**"', '"config/build/**", "src/core.py"')
+    for name, folder in folders.items():
+        _write(root, f"{folder}src/store.py", f"{name or 'reef'} store {code}\n")
+        if name:
+            manifest += (
+                f'\n[variant.{name}]\nfiles = ["{folder}src/store.py",'
+                f' ".agents/skills/aquarium-{name}/**"]\nnames = ["{name} store"]\n'
+            )
+            _write_skill(root, {"SKILL.md": f"The {name}.\n"}, name=f"aquarium-{name}")
+        else:
+            manifest = manifest.replace('"src/core.py"', '"src/core.py", "src/store.py"')
+    _write(root, "config/build/blocks.toml", manifest)
+    _write(root, "src/core.py", f"first = 1\nsame = 2\nkeep = 3\nlast = 4  # {code}\n")
+    _write(root, "src/alpha/part.py", f"alpha {code}\n")
+    return root
+
+
+def test_apply_brings_only_the_skill_of_the_project_s_own_variant(tmp_path: Path) -> None:
+    template = _variants_template(tmp_path / "template", "1.1.0", "new", variants=True)
+    before = _make_project(tmp_path / "before", "1.0.0")  # names no variant: it is Reef
+    std.apply_update(before, source=template)
+    skills = {path.name for path in std.skill_dirs(before)}
+    assert "aquarium-reef" in skills
+    assert "aquarium-lagoon" not in skills
+    lagoon = _make_project(tmp_path / "lagoon", "1.0.0")
+    targets = (lagoon / std.TARGETS_PATH).read_text(encoding="utf-8")
+    chosen = targets.replace("[standards]\n", '[standards]\nvariant = "lagoon"\n')
+    _write(lagoon, "config/build/targets.toml", chosen)
+    std.apply_update(lagoon, source=template)
+    skills = {path.name for path in std.skill_dirs(lagoon)}
+    assert "aquarium-lagoon" in skills
+    assert "aquarium-reef" not in skills
+    assert 'variant = "lagoon"' in (lagoon / std.TARGETS_PATH).read_text(encoding="utf-8")
+
+
+def test_a_project_sees_only_the_code_steps_of_its_variant(tmp_path: Path) -> None:
+    changelog = _write(
+        tmp_path,
+        "CHANGELOG.md",
+        "## 1.2.0\n\n### Code changes\n\nHow to.\n\n1. [all] For everybody.\n   More of it.\n"
+        "2. [Reef] For Reef.\n   - Its part.\n3. [Lagoon, Atoll] For two.\n\n"
+        "### Fixed\n\n- A bug.\n\n"
+        "## 1.1.0\n\n### Code changes\n\n1. [Reef] Reef again.\n\n"
+        "## 1.0.1\n\n### Code changes\n\n1. **Without a mark.**\n",
+    )
+    versions = std.parse_version("1.0.0"), std.parse_version("1.2.0")
+    reef = std.extract_changelog_range(changelog, *versions)
+    assert "For Reef.\n   - Its part." in reef
+    assert "For two" not in reef
+    assert "### Fixed\n\n- A bug." in reef
+    lagoon = std.extract_changelog_range(changelog, *versions, "lagoon")
+    assert "For everybody.\n   More of it." in lagoon
+    assert "Its part" not in lagoon
+    assert "For two" in lagoon
+    assert "No step concerns a project of the variant Lagoon." in lagoon
+    assert "Reef again" not in lagoon
+    assert "Without a mark" in lagoon
+
+
+def _git(folder: Path, *args: str) -> str:
+    identity = ("-c", "user.name=t", "-c", "user.email=t@localhost")
+    done = subprocess.run(  # noqa: S603 - git with the test's arguments
+        ["git", *identity, *args],  # noqa: S607 - git from PATH
+        cwd=folder,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return done.stdout
+
+
+def test_the_code_of_an_update_merges_with_the_project_s_own_changes(tmp_path: Path) -> None:
+    """REL-12: before and after as the project has them; Git merges what changed between them."""
+    old = _variants_template(tmp_path / "old", "1.0.0", "old", variants=False)
+    new = _variants_template(tmp_path / "new", "1.1.0", "new", variants=True)
+    project = _make_project(tmp_path / "project", "1.0.0")
+    for name in ("src/store.py", "src/core.py", "config/build/blocks.toml"):
+        _write(project, name, (old / name).read_text(encoding="utf-8"))
+    _write(project, "src/own.py", "the project's own\n")
+    pinned = '[project]\nname = "{}"\nversion = "{}"\nlicense = "MIT"\npins = [{}]\n'
+    for root, name, version, pins in (
+        (old, "aquarium", "1.0.0", "1"),
+        (new, "aquarium", "1.1.0rc1", "2"),
+        (project, "mine", "0.4.0", "1"),
+    ):
+        _write(root, "pyproject.toml", pinned.format(name, version, pins))
+        _write(root, "docs/cli.md", f"written for {name} {version}\n")
+    prune.prune_repository(
+        project, prune.Selection(blocks=frozenset({"alpha"}), pointers=frozenset({"gemini"}))
+    )
+    core = (project / "src/core.py").read_text(encoding="utf-8")
+    _write(project, "src/core.py", core.replace("first = 1", "first = 100"))
+    _git(project, "init", "-q")
+    _git(project, "add", "-A")
+    _git(project, "commit", "-qm", "project")
+    laid_out = tmp_path / "laid-out"
+    std.lay_out_code(project, old, new, laid_out)
+    assert _git(laid_out, "tag").split() == ["after", "before"]
+    names = _git(laid_out, "ls-files").split()
+    assert "src/store.py" in names
+    assert not [name for name in names if "alpha" in name or "lagoon" in name or "gemini" in name]
+    assert not [name for name in names if name.startswith("variants/")]
+    _git(project, "fetch", "-q", str(laid_out))
+    _git(project, "cherry-pick", "--no-commit", "FETCH_HEAD")
+    core = (project / "src/core.py").read_text(encoding="utf-8")
+    assert core == "first = 100\nsame = 2\nkeep = 3\nlast = 4  # new\n"  # both changes
+    assert (project / "src/store.py").read_text(encoding="utf-8") == "reef store new\n"
+    # The template's version is no change, and what a command writes anew makes no conflict.
+    merged = (project / "pyproject.toml").read_text(encoding="utf-8")
+    assert merged == pinned.format("mine", "0.4.0", "2")
+    assert (project / "docs/cli.md").read_text(encoding="utf-8") == "written for mine 0.4.0\n"
+    with pytest.raises(ValueError, match="is not empty"):
+        std.lay_out_code(project, old, new, laid_out)

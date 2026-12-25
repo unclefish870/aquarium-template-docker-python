@@ -46,7 +46,11 @@ repos:
         always_run: true
       - id: deptry
         name: deptry (declared and imported packages agree)
-        entry: deptry src scripts
+        entry: deptry
+        args:
+          - src
+          - scripts
+          - variants/reef/src  # aquarium:variant layout
         language: system
         pass_filenames: false
         always_run: true

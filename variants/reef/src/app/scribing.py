@@ -1,4 +1,4 @@
-"""The scribe's process: `python -m app.scribing` (DAT-07, platform/scribe.py).
+"""The scribe's process: `python -m app.scribing` (DAT-07, platform/document_writer.py).
 
 `serve` runs it as its child, the command line's deputy beside its steward while `serve` does not
 run. It never loads Django and never opens a database: it writes the program's documents in
@@ -24,7 +24,7 @@ from app.entrypoints.web.steward_state import (
 from app.kernel.events import Event
 from app.platform import watched
 from app.platform.config_files import ConfigFiles
-from app.platform.scribe import SCRIBE_VARIABLE, DocumentFiles, Scribe
+from app.platform.document_writer import SCRIBE_VARIABLE, DocumentFiles, Scribe
 from app.stewards import children_paths, log_settings, log_to_spool
 
 logger = logging.getLogger(__name__)

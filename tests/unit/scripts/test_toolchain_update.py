@@ -1237,7 +1237,44 @@ def _setup_shell_project(
         encoding="utf-8",
     )
     gh_script.chmod(0o755)
+    _fake_curl(tools, assets_root)
     return project, tools, state_file
+
+
+def _fake_curl(tools: Path, assets: Path) -> None:
+    """GitHub's downloads without the network.
+
+    CURL_FAKE says `parts`, `whole` (a server without ranges) or nothing: then it refuses.
+    """
+    script = tools / "curl"
+    script.write_text(
+        f"#!{sys.executable}\n"
+        "import os, sys\n"
+        "from pathlib import Path\n"
+        f"ASSETS = Path({str(assets)!r})\n"
+        "args = sys.argv[1:]\n"
+        "mode = os.environ.get('CURL_FAKE', '')\n"
+        "url = next(arg for arg in args if arg.startswith('https://'))\n"
+        "source = ASSETS / '/'.join(url.split('/')[-2:])\n"
+        "if not mode or not source.is_file():\n"
+        "    sys.exit(22)\n"
+        "if '-fsIL' in args:\n"
+        "    print(url, end='')\n"
+        "    sys.exit(0)\n"
+        "part = args[args.index('-r') + 1]\n"
+        "with (ASSETS.parent / 'parts.log').open('a') as log:\n"
+        "    log.write(f'{source.name} {part}\\n')\n"
+        "first, last = map(int, part.split('-'))\n"
+        "content = source.read_bytes()\n"
+        "if mode == 'parts':\n"
+        "    content = content[first : last + 1]\n"
+        "if len(content) > int(args[args.index('--max-filesize') + 1]):\n"
+        "    sys.exit(63)\n"
+        "Path(args[args.index('-o') + 1]).write_bytes(content)\n"
+        "print('206' if mode == 'parts' else '200', end='')\n",
+        encoding="utf-8",
+    )
+    script.chmod(0o755)
 
 
 def _run_ut(
@@ -1321,7 +1358,7 @@ def test_fetch_falls_back_to_latest_release_when_version_is_not_published_yet(
 ) -> None:
     """REL-01: on a release PR before v1.3.0 exists, fetch loads unchanged files once per tag."""
     browser = b"chrome-160-bytes"
-    tool = b"multiwriter-0.6.5-bytes"
+    tool = b"extension-0.6.5-bytes"
     bundle_path = tmp_path / "aquarium-v1.2.1-toolchain-x86-64.tar"
     _, bundle_sha = _make_tar(
         bundle_path,
@@ -1386,8 +1423,8 @@ def test_fetch_loads_updated_file_from_semver_prerelease_without_touching_upstre
 ) -> None:
     """REL-01: unchanged files come from v1.3.0; updated or bundled RC files from pre-releases."""
     browser = b"chrome-160-bytes"
-    old_mw = b"multiwriter-0.6.5"
-    new_mw = b"multiwriter-0.7.0-controlled"
+    old_mw = b"extension-0.6.5"
+    new_mw = b"extension-0.7.0-controlled"
     extra_model = b"bundled-rc-model-bytes"
     bundle_130 = tmp_path / "aquarium-v1.3.0-toolchain-x86-64.tar"
     _, bundle_130_sha = _make_tar(
@@ -1461,6 +1498,113 @@ def test_fetch_loads_updated_file_from_semver_prerelease_without_touching_upstre
     assert (project / "toolchain/models/extra.bin").read_bytes() == extra_model
 
 
+def _bundled_release(
+    tmp_path: Path, listed: dict[str, bytes], archived: dict[str, bytes]
+) -> tuple[Path, Path, Path]:
+    """A project that takes the tools `listed` from a release whose archive carries `archived`."""
+    archive = tmp_path / "bundle.tar"
+    _, checksum = _make_tar(archive, {f"tools/{name}": data for name, data in archived.items()})
+    attached = "aquarium-v1.3.0-toolchain-x86-64.tar"
+    return _setup_shell_project(
+        tmp_path,
+        project_version="1.3.0",
+        entries=[
+            _archived(name, "tool", data) | {"from": "release"} for name, data in listed.items()
+        ],
+        releases={
+            "v1.3.0": {
+                "isLatest": True,
+                "assets": {
+                    attached: archive.read_bytes(),
+                    "SHA256SUMS": f"{checksum}  {attached}\n".encode(),
+                },
+            }
+        },
+    )
+
+
+def test_a_missing_file_is_loaded_out_of_the_archive_without_the_rest(tmp_path: Path) -> None:
+    """REL-01: an update loads the one file that changed, not the whole archive of the release."""
+    files = {"a.bin": b"a" * 700, "b.bin": b"b" * 90_000, "empty.txt": b"", "z.bin": b"new"}
+    project, tools, state_file = _bundled_release(tmp_path, files, files)
+    kept = project / "toolchain" / "tools"
+    kept.mkdir(parents=True)
+    (kept / "b.bin").write_bytes(files["b.bin"])
+
+    done = _run_ut(
+        project,
+        tools,
+        "fetch",
+        "--arch",
+        "x86_64",
+        "--release-only",
+        extra_env={"CURL_FAKE": "parts"},
+    )
+
+    assert done.returncode == 0, done.stderr
+    assert {path.name: path.read_bytes() for path in kept.iterdir()} == files
+    assert not list((project / "toolchain" / ".release").rglob("*.tar"))
+    parts = [line.split()[1] for line in (state_file.parent / "parts.log").read_text().splitlines()]
+    loaded = sum(int(last) - int(first) + 1 for first, last in (part.split("-") for part in parts))
+    assert loaded == 5 * 512 + 700 + 3, "five headers and the two missing files with content"
+
+
+@pytest.mark.parametrize("mode", ["", "whole"])
+def test_the_whole_archive_is_loaded_where_the_server_gives_no_parts(
+    tmp_path: Path, mode: str
+) -> None:
+    """REL-01: a private repository or a mirror without ranges gives the archive as before."""
+    files = {"a.bin": b"a" * 700, "z.bin": b"new"}
+    project, tools, _ = _bundled_release(tmp_path, files, files)
+
+    done = _run_ut(
+        project, tools, "fetch", "--arch", "x86_64", "--release-only", extra_env={"CURL_FAKE": mode}
+    )
+
+    assert done.returncode == 0, done.stderr
+    tools_folder = project / "toolchain" / "tools"
+    assert {path.name: path.read_bytes() for path in tools_folder.iterdir()} == files
+
+
+def test_the_whole_archive_is_loaded_when_the_parts_stop_coming(tmp_path: Path) -> None:
+    """REL-01: the list of the archive is there from before, and the server refuses now."""
+    files = {"a.bin": b"a" * 700, "z.bin": b"new"}
+    project, tools, _ = _bundled_release(tmp_path, files, files)
+    fetch = ("fetch", "--arch", "x86_64", "--release-only")
+    first = _run_ut(project, tools, *fetch, extra_env={"CURL_FAKE": "parts"})
+    assert first.returncode == 0, first.stderr
+    (project / "toolchain" / "tools" / "z.bin").unlink()
+
+    done = _run_ut(project, tools, *fetch, extra_env={"CURL_FAKE": ""})
+
+    assert done.returncode == 0, done.stderr
+    assert (project / "toolchain" / "tools" / "z.bin").read_bytes() == b"new"
+
+
+def test_a_part_with_another_checksum_or_without_a_place_in_the_archive_is_refused(
+    tmp_path: Path,
+) -> None:
+    """REL-02: what comes in parts is checked against targets.toml like every other file."""
+    project, tools, _ = _bundled_release(
+        tmp_path, {"a.bin": b"wanted", "missing.bin": b"x"}, {"a.bin": b"forged"}
+    )
+
+    done = _run_ut(
+        project,
+        tools,
+        "fetch",
+        "--arch",
+        "x86_64",
+        "--release-only",
+        extra_env={"CURL_FAKE": "parts"},
+    )
+
+    assert done.returncode == 1
+    assert "2 failed" in done.stderr
+    assert not list((project / "toolchain" / "tools").iterdir())
+    assert not list((project / "toolchain" / ".release").rglob("*.tar"))
+
+
 def _archived(name: str, kind: str, content: bytes, arch: str = "any") -> dict[str, object]:
     """The entry of a file that comes from a release."""
     return {
@@ -1497,7 +1641,7 @@ def _remote(project: Path, *args: str) -> str:
 
 
 BROWSER = _archived("chrome.zip", "browser", b"chrome-160-bytes", "x86_64")
-NEW_TOOL = _archived("mw-0.7.0~rc1.tar.gz", "tool", b"multiwriter-0.7.0~rc1")
+NEW_TOOL = _archived("mw-0.7.0~rc1.tar.gz", "tool", b"extension-0.7.0~rc1")
 
 
 def _with_a_new_tool(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
@@ -1511,7 +1655,7 @@ def _with_a_new_tool(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
     tool = project / "toolchain/tools/mw-0.7.0~rc1.tar.gz"
     for file, content in (
         (project / "toolchain/browsers/chrome.zip", b"chrome-160-bytes"),
-        (tool, b"multiwriter-0.7.0~rc1"),
+        (tool, b"extension-0.7.0~rc1"),
     ):
         file.parent.mkdir(parents=True)
         file.write_bytes(content)
@@ -1549,7 +1693,7 @@ def test_new_files_reach_the_ci_staged_and_never_through_a_release(tmp_path: Pat
     assert _run_ut(project, tools, "fetch", "--arch", "x86_64", "--release-only").returncode == 1
     loaded = _run_ut(project, tools, "fetch", "--arch", "x86_64")
     assert loaded.returncode == 0, loaded.stderr
-    assert tool.read_bytes() == b"multiwriter-0.7.0~rc1"
+    assert tool.read_bytes() == b"extension-0.7.0~rc1"
 
 
 def test_a_staged_file_goes_once_a_release_holds_it(tmp_path: Path) -> None:
@@ -1651,13 +1795,13 @@ def test_a_staged_file_comes_before_the_archives_of_the_candidates(tmp_path: Pat
     tool.unlink()
     loaded = _run_ut(project, tools, "fetch", "--arch", "x86_64")
     assert loaded.returncode == 0, loaded.stderr
-    assert tool.read_bytes() == b"multiwriter-0.7.0~rc1"
+    assert tool.read_bytes() == b"extension-0.7.0~rc1"
     assert archive not in (state_file.parent / "calls.log").read_text(encoding="utf-8")
 
 
 def test_staging_stops_at_errors_and_at_a_damaged_file(tmp_path: Path) -> None:
     """REL-01: what cannot be asked is an error, never "every file is missing"."""
-    tool = _archived("mw-0.7.0.tar.gz", "tool", b"multiwriter-0.7.0-guard")
+    tool = _archived("mw-0.7.0.tar.gz", "tool", b"extension-0.7.0-guard")
     project, tools, _ = _setup_shell_project(
         tmp_path, project_version="1.3.0", entries=[tool], releases={}
     )
@@ -1687,7 +1831,7 @@ def test_staging_stops_at_errors_and_at_a_damaged_file(tmp_path: Path) -> None:
 
 def test_a_staged_file_that_is_not_the_one_of_its_entry_is_refused(tmp_path: Path) -> None:
     """Its name is its SHA-256, and the entry's size and SHA-256 decide."""
-    tool = _archived("mw-0.7.0.tar.gz", "tool", b"multiwriter-0.7.0")
+    tool = _archived("mw-0.7.0.tar.gz", "tool", b"extension-0.7.0")
     project, tools, _ = _setup_shell_project(
         tmp_path, project_version="1.3.0", entries=[tool], releases={}
     )
@@ -1740,7 +1884,7 @@ def test_a_release_candidate_loads_from_its_own_attachments(tmp_path: Path) -> N
 
 def test_aquarium_itself_never_uploads_a_release_of_single_files(tmp_path: Path) -> None:
     """Its releases are complete; `upload` is for a project that publishes none (REL-07)."""
-    tool = _archived("mw-0.7.0.tar.gz", "tool", b"multiwriter-0.7.0")
+    tool = _archived("mw-0.7.0.tar.gz", "tool", b"extension-0.7.0")
     project, tools, _ = _setup_shell_project(
         tmp_path, project_version="1.3.0", entries=[tool], releases={}
     )
@@ -1838,7 +1982,7 @@ def test_curl_path_parses_prereleases_as_json_and_keeps_strict_mode_without_sums
     tmp_path: Path,
 ) -> None:
     """REL-01: without gh, curl parses API JSON safely and uses /releases/tag HTTP 200."""
-    new_mw = b"multiwriter-0.7.0-curl"
+    new_mw = b"extension-0.7.0-curl"
     sha_mw = hashlib.sha256(new_mw).hexdigest()
     sums_rc1 = f"{sha_mw}  mw.tar.gz\n".encode()
     entries = [
@@ -1883,7 +2027,7 @@ def test_curl_path_parses_prereleases_as_json_and_keeps_strict_mode_without_sums
         encoding="utf-8",
     )
     (fixtures / "rc1-sums").write_bytes(sums_rc1)
-    (fixtures / "rc1-mw").write_bytes(new_mw)
+    (fixtures / "rc1-tool").write_bytes(new_mw)
 
     fake_curl = tools / "curl"
     fake_curl.write_text(
@@ -1910,7 +2054,7 @@ def test_curl_path_parses_prereleases_as_json_and_keeps_strict_mode_without_sums
         "    pathlib.Path(out).write_bytes((FIX / 'rc1-sums').read_bytes())\n"
         "    sys.exit(0)\n"
         "if '/v1.4.0-rc.1/mw.tar.gz' in url:\n"
-        "    pathlib.Path(out).write_bytes((FIX / 'rc1-mw').read_bytes())\n"
+        "    pathlib.Path(out).write_bytes((FIX / 'rc1-tool').read_bytes())\n"
         "    sys.exit(0)\n"
         "sys.exit(22)\n",
         encoding="utf-8",

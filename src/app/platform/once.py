@@ -2,7 +2,7 @@
 
 The web runs every request that may change data in one transaction (entrypoints/web/once.py), so
 that its answer is stored in the commit of its change. Two databases can never commit together
-(DAT-03): SQLite with sqlite-multiwriter refuses a conflicting commit only when it commits, so a
+(DAT-03): SQLite with the database engine refuses a conflicting commit only when it commits, so a
 second commit after the first may still fail. So each request has one main database, the one with
 its change, and stores its answer there. What it writes into the other one besides the change
 follows after the commit, in a small transaction of its own that is tried again alone:

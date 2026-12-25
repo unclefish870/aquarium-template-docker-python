@@ -209,8 +209,9 @@ def watcher_spool(paths: AppPaths) -> Path:
     return paths.watcher / "events.jsonl"
 
 
+# aquarium:begin variant reef
 def scribe_socket(paths: AppPaths) -> Path:
-    """The Unix socket of the scribe, the one writer of the documents (platform/scribe.py)."""
+    """The scribe's Unix socket (platform/document_writer.py)."""
     return paths.sockets / "scribe.sock"
 
 
@@ -224,6 +225,7 @@ def scribe_counts(paths: AppPaths) -> Path:
     return paths.steward / "scribe-counts.json"
 
 
+# aquarium:end variant reef
 def every_spool(paths: AppPaths) -> tuple[tuple[Path, bool], ...]:
     """Every spool of events of a program, each with whether storing it also notifies (UI-16).
 
@@ -232,6 +234,6 @@ def every_spool(paths: AppPaths) -> tuple[tuple[Path, bool], ...]:
     return (
         (serve_spool(paths), False),
         (watcher_spool(paths), True),
-        (scribe_spool(paths), True),
+        (scribe_spool(paths), True),  # aquarium:variant reef
         *((place.spool, True) for place in every_place(paths)),
     )

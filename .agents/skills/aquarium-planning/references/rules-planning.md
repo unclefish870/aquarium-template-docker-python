@@ -187,6 +187,7 @@ and each part follows its own kind.
 
 | Key | Condition | Content | Kind |
 | --- | --- | --- | --- |
+| `variant` | `config/build/blocks.toml` names more than one `[variant.<name>]` | which program of the family this becomes; asked first, before the building blocks, since each variant keeps its data in its own way. The agent explains each in one or two sentences from its entry in `blocks.toml` and says that the choice cannot be changed later: another variant is a new program | expert question (by the requirements) |
 | `data_protection` | data is changed, overwritten or deleted | list of operations, safeguard per operation | expert question (by kind of data) |
 | `further_targets` | `working_data` names a database or a kind of storage the template does not support (DAT-01: local disks, mounted SMB or NFS shares, folders on WebDAV and SFTP servers; DAT-13: PostgreSQL, MariaDB, MySQL, a SQLite file) | for each such target, whether the agent adds an adapter behind its gateway (ARC-14, "Adding a target"); the agent says what the adapter takes and, when the target cannot be mapped correctly behind the gateway, that it is not built and why | fact (the user's systems), expert question (the adapter) |
 | `db_password_way` | the program keeps working data in an external database of its own (`working_data`, block `external-db`) | how the password reaches the program: as the file `db_password` or as the variable `DB_PASSWORD` (with plain Compose in `.env`); the agent names both sides (SEC-05) | preference, no recommendation; both are equal |

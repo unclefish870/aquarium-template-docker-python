@@ -194,9 +194,9 @@ def test_a_commit_that_lost_rolls_back_and_answers_503_for_the_steward_to_send_a
 def test_a_real_conflict_with_another_writer_answers_503_and_the_request_sent_again_runs_once(
     tmp_path: Path,
 ) -> None:
-    """multiwriter itself refuses the commit (`SQLITE_BUSY_SNAPSHOT`), no stand-in (DAT-11).
+    """The engine itself refuses the commit (`SQLITE_BUSY_SNAPSHOT`), no stand-in (DAT-11).
 
-    The request reads a count; another connection through multiwriter, as another worker's,
+    The request reads a count; another connection through the engine, as another worker's,
     raises it and commits before the request writes the same row. The request's commit loses:
     503, nothing of it stays. The steward sends it again with the same ID; it runs once more,
     reads the new count, commits, and a third time gets its stored answer.
@@ -297,7 +297,7 @@ def test_a_request_without_an_id_runs_in_one_transaction_and_stores_nothing() ->
 
 
 def test_a_change_runs_on_the_threads_connections_for_changes_and_a_read_does_not() -> None:
-    """A commit that lost makes multiwriter serialize its connection's next transactions; the
+    """A commit that lost makes the engine serialize its connection's next transactions; the
     requests that only read never use that connection (platform/change_connections.py)."""
     django = connections[CORE]
     used: list[object] = []

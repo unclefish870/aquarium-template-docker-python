@@ -196,8 +196,10 @@ export const STATUS: StatusReport = {
     shm_used: 2_000_000,
     cache_rack: 8_000_000,
     cache_entries: 120,
+    // aquarium:begin variant reef
     scribe_queue: 0,
     scribe_failed: 0,
+    // aquarium:end variant reef
     watched: 7,
     crashes: 0,
     freezes: 0,

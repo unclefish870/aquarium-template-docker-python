@@ -28,7 +28,19 @@ from app.catalog.commands import COMMANDS
 from app.entrypoints.application import StartOptions
 from app.kernel.paths import AppPaths
 from app.platform.i18n import load_texts
-from blocks import BLOCKS, MARKER, ROOT, TEMPLATE, files, owners, text, with_dependents
+from blocks import (
+    BLOCKS,
+    MARKER,
+    ROOT,
+    TEMPLATE,
+    files,
+    in_app,
+    owners,
+    placed,
+    sources,
+    text,
+    with_dependents,
+)
 from documents import GENERATED, LANGUAGES, PART_HEADINGS, WORKING_LANGUAGE
 
 SKILLS = ROOT / ".agents" / "skills"
@@ -64,7 +76,7 @@ TOOL_NAMES = frozenset(
         "sqlite",
         "stryker",
         "tabler",
-        "tinydb",
+        "tinydb",  # aquarium:variant reef
         "typescript",
         "uv",
         "vite",
@@ -78,7 +90,7 @@ LICENSE_TEXTS = ".agents/skills/aquarium-main/assets/templates/licenses/"
 SHIPPED_LICENSE_TEXTS = (
     "THIRD_PARTY_NOTICES.md",
     "config/build/bundled_runtime.toml",
-    "reference/seed/reference.tinydb",
+    "reference/seed/reference.tinydb",  # aquarium:variant reef
 )
 POINTER = (
     "# Project instructions\n\n"
@@ -92,6 +104,9 @@ def test_every_file_has_exactly_one_owner() -> None:
     by_owner = owners()
     for name in files():
         matches = [owner for owner, globs in by_owner.items() if prune.matches_any(name, globs)]
+        if any(owner.startswith("variant.") for owner in matches):
+            # In a project a variant's file lies at its place, where a glob of the core may reach.
+            matches = [owner for owner in matches if owner != "core"]
         assert len(matches) == 1, f"{name}: {matches or 'no owner'} (BLK-03)"
 
 
@@ -225,17 +240,21 @@ def _check_markers(name: str, text: str) -> None:
         "pointer": set(BLOCKS.get("pointer", {})),
         # The parts that speak only about the template have no name (SET-04).
         "template": {""},
+        # The lines that only the folder of the variants needs are marked `layout`.
+        "variant": {*BLOCKS.get("variant", {}), prune.LAYOUT_MARKER[1]},
     }
+    outer: tuple[str, str] | None = None
     for number, line in enumerate(text.splitlines(), 1):
         for action, (kind, target) in prune.markers_in(line):
             place = f"{name}:{number}"
             assert target in known[kind], f"{place}: unknown {kind} {target}"
             if action == "begin":
-                assert open_tag is None, f"{place}: nested {kind} {target}"
-                open_tag = (kind, target)
+                nested = open_tag is not None and open_tag[0] == "block" and kind == "variant"
+                assert open_tag is None or nested, f"{place}: nested {kind} {target}"
+                outer, open_tag = open_tag, (kind, target)
             elif action == "end":
                 assert open_tag == (kind, target), f"{place}: end without begin"
-                open_tag = None
+                outer, open_tag = None, outer
     assert open_tag is None, f"{name}: {open_tag} not closed"
 
 
@@ -288,6 +307,7 @@ def test_the_python_packages_of_the_blocks_are_those_of_uv_lock() -> None:
         BLOCKS["core"],
         *([BLOCKS["project"]] if "project" in BLOCKS else []),
         *BLOCKS.get("block", {}).values(),
+        *BLOCKS.get("variant", {}).values(),
     ]
     listed_rt = {pkg for owner in entries for pkg in owner.get("requirements", [])}
     dev_owners = [*entries, *([BLOCKS["template_only"]] if "template_only" in BLOCKS else [])]
@@ -304,6 +324,7 @@ def test_the_toolchain_entries_of_the_blocks_are_those_of_targets_toml() -> None
         BLOCKS["core"],
         *([BLOCKS["project"]] if "project" in BLOCKS else []),
         *BLOCKS.get("block", {}).values(),
+        *BLOCKS.get("variant", {}).values(),
     ]
     listed = {item for owner in entries for item in owner.get("toolchain", [])}
     expected = set(targets.get("tools", {}))
@@ -520,8 +541,8 @@ def test_django_only_in_adapters_the_platform_and_the_entry_points() -> None:
     the modules' domain and application layers, the catalog and the composition root never
     import Django or SQLAlchemy."""
     found = []
-    for path in sorted((ROOT / "src/app").rglob("*.py")):
-        relative = path.relative_to(ROOT / "src/app")
+    for path in sources():
+        relative = PurePosixPath(in_app(path))
         allowed = relative.parts[0] in {"platform", "entrypoints"} or (
             relative.parts[0] == "modules" and relative.parts[2:3] == ("adapters",)
         )
@@ -575,10 +596,8 @@ def _absolute_imports(path: Path) -> set[str]:
 def test_the_relational_gateway_stays_in_its_place() -> None:
     found = [
         finding
-        for path in sorted((ROOT / "src/app").rglob("*.py"))
-        for finding in _relational_gateway_findings(
-            path.relative_to(ROOT / "src/app").as_posix(), _absolute_imports(path)
-        )
+        for path in sources()
+        for finding in _relational_gateway_findings(in_app(path), _absolute_imports(path))
     ]
     assert found == []
 
@@ -667,7 +686,7 @@ def _calls_and_imports(path: Path) -> list[str]:
             {
                 "src/app/platform/tools.py",
                 "src/app/modules/jobs/adapters/child_processes.py",
-                "src/app/entrypoints/web/supervisor.py",
+                "variants/reef/src/app/entrypoints/web/supervisor.py",
                 "src/app/entrypoints/web/serve.py",
                 "src/app/platform/volumes.py",
                 "src/app/entrypoints/cli/parent.py",
@@ -682,7 +701,7 @@ def _calls_and_imports(path: Path) -> list[str]:
 def test_output_parsers_and_tool_calls_stay_in_their_module(
     allowed: set[str], names: set[str]
 ) -> None:
-    for path in sorted((ROOT / "src").rglob("*.py")):
+    for path in sources():
         relative = str(path.relative_to(ROOT))
         found = names & set(_calls_and_imports(path))
         assert relative in allowed or not found, f"{relative}: {sorted(found)}"
@@ -706,7 +725,7 @@ def test_a_package_with_a_place_of_its_own_is_imported_only_there(
     package: str, allowed: set[str]
 ) -> None:
     found = []
-    for path in sorted((ROOT / "src").rglob("*.py")):
+    for path in sources():
         relative = path.relative_to(ROOT).as_posix()
         names = _absolute_imports(path)
         if relative not in allowed and any(name.split(".")[0] == package for name in names):
@@ -763,7 +782,7 @@ def test_encryption_stays_in_sealed_and_backup_encryption() -> None:
     assert [place for place in _ENCRYPTION_PLACES if not (ROOT / place).is_file()] == []
     found = [
         finding
-        for path in sorted((ROOT / "src").rglob("*.py"))
+        for path in sources()
         for finding in _cipher_findings(
             path.relative_to(ROOT).as_posix(), path.read_text(encoding="utf-8")
         )
@@ -807,7 +826,7 @@ def test_the_tool_runner_is_used_only_by_the_wrappers_of_the_tools() -> None:
     """
     runner = "app.platform.tools"
     found = []
-    for path in sorted((ROOT / "src").rglob("*.py")):
+    for path in sources():
         relative = path.relative_to(ROOT).as_posix()
         wrapper = relative.startswith("src/app/modules/") and "/adapters/" in relative
         if wrapper or relative in {
@@ -851,7 +870,7 @@ def test_every_wrapper_describes_its_tool_for_the_tool_directory() -> None:
     tools there before it starts.
     """
     found = []
-    for path in sorted((ROOT / "src" / "app" / "modules").rglob("adapters/**/*.py")):
+    for path in sources("modules", "adapters/**/*.py"):
         source = path.read_text(encoding="utf-8")
         if "ToolRunner" in source:
             relative = path.relative_to(ROOT).as_posix()
@@ -886,7 +905,7 @@ def test_json_answers_only_from_the_api_whose_endpoints_all_have_a_schema() -> N
         "src/app/entrypoints/web/transfer.py",
         "src/app/entrypoints/web/outside/clients.py",  # aquarium:block external-access
     }
-    for path in sorted((ROOT / "src").rglob("*.py")):
+    for path in sources():
         relative = str(path.relative_to(ROOT))
         assert relative in allowed or "JsonResponse" not in path.read_text(encoding="utf-8")
 
@@ -1635,7 +1654,7 @@ def test_the_check_for_what_mutmut_copies_finds_each_kind() -> None:
         'c = ROOT / "gone.toml"\nd = ROOT / "docs" / "cli.md"\ne = ROOT / "config"\n'
         'f = OTHER / "docs"\n'
         'for rel in ("uv.lock", "docs/installation.md"):\n    g = ROOT / rel\n'
-        'for seed in ["reference/a.tinydb"]:\n    h = tmp / seed\nh = ROOT / seed\n'
+        'for seed in ["reference/a.csv"]:\n    h = tmp / seed\nh = ROOT / seed\n'
         'for other in (name, "x"):\n    i = ROOT / other\n'
     )
     assert read == {
@@ -1762,13 +1781,13 @@ def test_the_unit_tests_mirror_the_source() -> None:
     folders = sorted(
         {
             str(PurePosixPath(name).parent.relative_to(unit))
-            for name in files()
+            for name in map(placed, files())
             if PurePosixPath(name).is_relative_to(unit)
         }
     )
     sources = {
         str(PurePosixPath(name).parent.relative_to("src/app"))
-        for name in files()
+        for name in map(placed, files())
         if name.startswith("src/app/")
     }
     sources |= {str(parent) for source in list(sources) for parent in PurePosixPath(source).parents}
@@ -2269,7 +2288,7 @@ def test_every_thread_closes_its_database_connections() -> None:
     """DAT-11, DAT-14: a thread is a `ProgramThread`, or its line says it uses no database."""
     helper = ROOT / "src/app/kernel/threads.py"
     found = []
-    for path in sorted((ROOT / "src").rglob("*.py")):
+    for path in sources():
         if path == helper:
             continue
         source = path.read_text(encoding="utf-8")
@@ -2341,7 +2360,7 @@ def test_no_table_is_created_outside_the_migrations() -> None:
     """DAT-04: the schema comes from Django's migrations alone; the reference database's SQL
     stays until it moves (B3)."""
     found = []
-    for path in (ROOT / "src").rglob("*.py"):
+    for path in sources():
         if "migrations" in path.parts or str(path.relative_to(ROOT)) in _MAKES_TABLES:
             continue
         if re.search(r"CREATE\s+(TABLE|INDEX)", path.read_text(encoding="utf-8"), re.IGNORECASE):
@@ -2373,7 +2392,7 @@ def test_files_come_in_and_go_out_only_through_transfer() -> None:
     found = [
         f"{name}:{number}"
         for name in files()
-        if name.startswith("src/") and name.endswith(".py") and name != _TRANSFER_VIEWS
+        if placed(name).startswith("src/") and name.endswith(".py") and name != _TRANSFER_VIEWS
         for number, line in enumerate((text(name) or "").splitlines(), 1)
         if _FILE_WAYS.search(line)
     ]
@@ -2433,6 +2452,7 @@ def _check_self_provided_entry(
     return problems
 
 
+# aquarium:begin variant reef
 def _check_patched_extension(
     version: str, upstream: str, entries: list[dict[str, Any]], rows: dict[str, list[str]]
 ) -> list[str]:
@@ -2455,6 +2475,9 @@ def _check_patched_extension(
     return problems
 
 
+# aquarium:end variant reef
+
+
 def _self_provided_problems(
     targets: dict[str, Any], pyproject: dict[str, Any], doc_text: str
 ) -> list[str]:
@@ -2466,12 +2489,16 @@ def _self_provided_problems(
     }
     sources: dict[str, Any] = pyproject.get("tool", {}).get("uv", {}).get("sources", {})
     rows = _self_provided_rows(doc_text)
+    problems: list[str] = []
+    known = set(wheels)
+    # aquarium:begin variant reef
     patched = str(targets.get("sqlite_multiwriter", {}).get("version", ""))
     upstream, _, label = patched.partition("+patched.")
-    known = {*wheels, "sqlite-multiwriter"} if label else set(wheels)
-    problems = [f"undocumented or extra row: {name}" for name in sorted(rows.keys() - known)]
     if label:
+        known.add("sqlite-multiwriter")
         problems += _check_patched_extension(patched, upstream, entries, rows)
+    # aquarium:end variant reef
+    problems += [f"undocumented or extra row: {name}" for name in sorted(rows.keys() - known)]
     for pkg, entry in sorted(wheels.items()):
         problems += _check_self_provided_entry(pkg, entry, licenses, sources, rows.get(pkg))
     return problems
@@ -2515,6 +2542,7 @@ def test_the_self_provided_check_finds_missing_reasons_and_entries() -> None:
     assert _self_provided_problems({"file": [wheel, lic]}, pyproject, "")
 
 
+# aquarium:begin variant reef
 def test_the_self_provided_check_finds_a_patched_package_that_does_not_fit() -> None:
     """STK-08: the version, the patch, the archive and the row belong together."""
     targets = tomllib.loads((ROOT / "config/build/targets.toml").read_text(encoding="utf-8"))
@@ -2538,6 +2566,9 @@ def test_the_self_provided_check_finds_a_patched_package_that_does_not_fit() -> 
     assert [problem for problem in found if "reason" in problem] == found != []
     row = next(line for line in doc_text.splitlines() if line.startswith("| `sqlite-multiwriter`"))
     assert _self_provided_problems(targets, pyproject, doc_text.replace(row, ""))
+
+
+# aquarium:end variant reef
 
 
 # A time limit chosen by a condition between two fixed numbers of minutes:
@@ -2701,7 +2732,7 @@ def test_no_test_reads_the_shipped_reference_database_without_building_it() -> N
     offenders = [
         name
         for name in files()
-        if name.startswith("tests/")
+        if placed(name).startswith("tests/")
         and name.endswith(".py")
         and name != "tests/support/databases.py"
         and (content := text(name)) is not None

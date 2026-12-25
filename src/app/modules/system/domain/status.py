@@ -132,8 +132,8 @@ class ServerStatus:
         shm_used: What those files take of it now.
         cache_rack: What the rack cache holds now, `None` before the watcher measured it.
         cache_entries: Its entries, `None` when they cannot be counted.
-        scribe_queue: The writes of documents waiting for the scribe, `None` without it.
-        scribe_failed: The scribe's writes that failed since it started.
+        scribe_queue: The writes waiting for the scribe, `None` without it.  # aquarium:variant reef
+        scribe_failed: Its writes that failed since it started.  # aquarium:variant reef
         watched: The processes the watcher watches now, `None` without its state.
         crashes: Processes that ended without a clean exit since the watcher started.
         freezes: Times the database froze since the watcher started.
@@ -169,8 +169,8 @@ class ServerStatus:
     shm_used: int | None = None
     cache_rack: int | None = None
     cache_entries: int | None = None
-    scribe_queue: int | None = None
-    scribe_failed: int | None = None
+    scribe_queue: int | None = None  # aquarium:variant reef
+    scribe_failed: int | None = None  # aquarium:variant reef
     watched: int | None = None
     crashes: int | None = None
     freezes: int | None = None

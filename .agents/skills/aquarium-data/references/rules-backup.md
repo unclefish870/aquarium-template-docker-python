@@ -137,7 +137,7 @@ halves (`platform/restore_handover.py`):
   says `restore_switch` at each step.
 - **The switch itself** takes multiwriter's lock of every database exclusively, so that it runs only while no process,
   no other thread of its own either, has one open. A connection opens the file before it takes that lock, so every
-  opening holds a lock of Aquarium's own around both (`multiwriter.opening()`), which the switch takes as well: one
+  opening holds a lock of Aquarium's own around both (`database_engine.opening()`), which the switch takes as well: one
   that opens meanwhile waits, then starts on the new file and on fresh shared files, the first process alone, because
   it switches the restored file to WAL. The switch takes the locks of all databases at once and holds none while it
   waits, since a process with one database open may need another one to end. After 30 seconds it gives up

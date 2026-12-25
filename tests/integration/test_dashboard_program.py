@@ -1,6 +1,6 @@
 """The layouts of the dashboards through the wired program and the CLI (block `dashboard`, UI-14).
 
-They are kept in /config/documents/dashboard.tinydb (DAT-07), travel with the account's preferences
+They are kept as documents below /config (DAT-07), travel with the account's preferences
 (FMT-07), come back with a restore (BAK-04) and go with the account.
 """
 
@@ -10,8 +10,8 @@ from collections.abc import Callable
 
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
-from app.modules.dashboard.adapters.tinydb_layouts import TABLE, document_id
-from app.platform.documents import Documents
+from app.modules.dashboard.adapters.document_layouts import TABLE, document_id
+from app.platform.documents import Documents, group_file
 from conftest import Run
 
 type Cli = Callable[..., Run]
@@ -39,7 +39,7 @@ def test_the_layout_is_kept_with_the_documents_and_goes_with_the_account(
     assert edited.code == ExitCode.SUCCESS, edited.stderr
     assert "workbench" in edited.stdout
     assert "jobs 0,0 6x2" in edited.stdout
-    assert (paths.config / "documents" / "dashboard.tinydb").is_file()
+    assert (group_file(paths.documents, "dashboard")).is_file()
     assert _places(cli, "anna") == {"workbench": JOBS}
     refused = cli("edit", "layout", "workbench", "[{}]", "--user", "anna")
     assert refused.code == ExitCode.INPUT
@@ -47,7 +47,7 @@ def test_the_layout_is_kept_with_the_documents_and_goes_with_the_account(
     assert cli("del", "layout", "workbench", "--user", "anna").code == ExitCode.SUCCESS
     assert _places(cli, "anna") == {}
     cli("edit", "layout", "workbench", json.dumps(JOBS), "--user", "anna")
-    dashboard = paths.config / "documents" / "dashboard.tinydb"
+    dashboard = group_file(paths.documents, "dashboard")
     assert Documents.of(dashboard).get(TABLE, document_id("anna")) is not None
     assert cli("del", "user", "anna", "--yes").code == ExitCode.SUCCESS
     assert Documents.of(dashboard).get(TABLE, document_id("anna")) is None

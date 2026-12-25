@@ -1,12 +1,12 @@
-"""Adapter: the layouts in `/config/documents/dashboard.tinydb`, one document per account (DAT-07).
+"""Adapter: the layouts in the documents' group `dashboard`, one document per account (DAT-07).
 
-Built like the tool directory (modules/system/adapters/tinydb_tool_directory.py): read in every
-process through the one open instance of the file, written through the scribe as one document set
-under its ID. A document's ID comes from the account's name (`document_id`), so that writing it
-needs no counter and a change sent again changes nothing more; the document names its account,
-and one of another account under the same ID counts as none. Each write names the version it was
-made on, and the scribe writes it only while the document still has it: a change made on an older
-reading never overwrites a newer one, even between two processes.
+Built like the tool directory (modules/system/adapters/document_tool_directory.py): read in every
+process through the one open instance of the file, written through the document writer as one
+document set under its ID. A document's ID comes from the account's name (`document_id`), so that
+writing it needs no counter and a change sent again changes nothing more; the document names its
+account, and one of another account under the same ID counts as none. Each write names the version
+it was made on, and the document writer writes it only while the document still has it: a change
+made on an older reading never overwrites a newer one, even between two processes.
 """
 
 import hashlib
@@ -15,9 +15,8 @@ from pathlib import Path
 
 from app.kernel.errors import DomainError
 from app.modules.dashboard.domain.layout import Dashboard, Layouts, as_json, dashboards_of
-from app.platform.document_record import transaction
+from app.platform.document_record import Write, transaction
 from app.platform.documents import Documents, group_file
-from app.platform.scribe import Write
 
 GROUP = "dashboard"
 TABLE = "layouts"
@@ -28,12 +27,12 @@ def document_id(account: str) -> int:
     return int.from_bytes(hashlib.sha256(account.encode()).digest()[:7], "big") + 1
 
 
-class TinyDbLayouts:
+class DocumentLayouts:
     """Keeps each account's layouts with the program's documents.
 
     Args:
         folder: The documents' folder, `AppPaths.documents`.
-        write: How this process writes documents (platform/scribe.py).
+        write: How this process writes documents (platform/document_writer.py).
     """
 
     def __init__(self, folder: Path, write: Write) -> None:

@@ -8,7 +8,7 @@ environment (`AQUARIUM_PATHS`, read only here), so that they belong to the compo
   up to date and makes the one-time setup code, then it ends, so that `serve` itself never loads
   Django. `serve` runs it again for the switch of a restore, once every other process with a
   database ended (platform/restore_handover.py): then it switches first. It writes the program's
-  documents itself, as it runs while the scribe does not (platform/scribe.py).
+  documents itself (platform/document_writer.py).
 - `web()`: Granian calls it once per web worker; it returns Django's WSGI application behind the
   limit of the request body (SEC-08), below the base path of a reverse proxy (SEC-07), marked for
   the steward (entrypoints/web/stewarded.py).
@@ -56,10 +56,10 @@ from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.threads import ProgramThread, unit
 from app.platform import waiting_board, watched
+from app.platform.document_writer import SCRIBE_VARIABLE  # aquarium:variant reef
 from app.platform.event_table import EventSpool, take_spool
 from app.platform.notify import NotificationHandler
 from app.platform.restore_handover import SERVE
-from app.platform.scribe import SCRIBE_VARIABLE
 
 logger = logging.getLogger(__name__)
 
@@ -108,9 +108,11 @@ def prepare() -> int:
     An error is reported here, as a command reports it, and ends `serve` with its exit code.
     """
     signal.signal(signal.SIGTERM, _interrupted)  # a migration rolls back, the backup cleans up
+    # aquarium:begin variant reef
     # It runs while the scribe does not (at the start, and for a restore's switch, which ends
     # the scribe too): it writes the documents itself, under the files' locks (DAT-07).
     os.environ.pop(SCRIBE_VARIABLE, None)
+    # aquarium:end variant reef
     try:
         app = _program(preparing=True)
         try:

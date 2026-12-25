@@ -1,6 +1,6 @@
 # License policy, approved weak-copyleft runtime packages and verified upstream license metadata
 # (LIC-02, LIC-05, QUA-14). Read by scripts/licenses.py for THIRD_PARTY_NOTICES.md,
-# reference/seed/reference.tinydb, the image license collection and the license audit in the verify and full gates.
+# the reference document, the image license collection and the license audit in the verify and full gates.
 
 [policy]
 # Permissive licenses freely allowed for runtime and development components (LIC-02).

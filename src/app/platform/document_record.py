@@ -2,27 +2,27 @@
 
 Taken from tinyrecord 0.2.0 (https://github.com/eugene-eeo/tinyrecord), which is published as a
 source package only: the build installs no package from source (`no-build`), so its code lives
-here, made for the scribe (platform/scribe.py):
+here, made for the document writer (platform/document_writer.py):
 
 - an operation sets a document under its ID, whole, or deletes it; nothing is inserted with a
   counted ID or updated by a function, which, sent twice, would change twice. `Put` and `Delete`
-  sent again change nothing more (idempotent), so that a change the scribe may have written
+  sent again change nothing more (idempotent), so that a change the document writer may have written
   before it ended is sent again without harm;
 - a changeset holds the changes of all tables of one file, and is applied to the file's tables
   as read, for one write;
-- `transaction` hands the changeset to whoever writes it (the scribe's client, or the scribe's
-  code in the process itself), without a thread lock: the scribe writes one file at a time,
-  under the file's lock;
+- `transaction` hands the changeset to whoever writes it (the document writer's client, or the
+  document writer's code in the process itself), without a thread lock: the document writer writes
+  one file at a time, under the file's lock;
 - a changeset travels as JSON (`wire`, `from_wire`), checked on both ends;
-- a change may name the version it was made for (`version`): the scribe applies its changeset only
-  while the document's field `version` still holds it, so that a change made on a document read
-  before never overwrites a newer one (`ChangedMeanwhileError`, If-Match). A changeset whose
-  changes are already in the file passes as well, so that sending it again stays harmless;
-- a changeset sent to the scribe carries an ID (`Changeset.id`), and the scribe notes the IDs it
-  wrote in the file itself (platform/scribe.py): one sent again after the scribe ended between
-  writing and answering is confirmed without being applied again, so that two changesets sent
-  again in another order never undo the order they were written in. Tables whose names begin with
-  `_` are the platform's (`RESERVED`): no changeset may name one.
+- a change may name the version it was made for (`version`): the document writer applies its
+  changeset only while the document's field `version` still holds it, so that a change made on a
+  document read before never overwrites a newer one (`ChangedMeanwhileError`, If-Match). A changeset
+  whose changes are already in the file passes as well, so that sending it again stays harmless;
+- a changeset sent to the document writer carries an ID (`Changeset.id`), and the document writer
+  notes the IDs it wrote in the file itself (platform/document_writer.py): one sent again after the
+  document writer ended between writing and answering is confirmed without being applied again, so
+  that two changesets sent again in another order never undo the order they were written in. Tables
+  whose names begin with `_` are the platform's (`RESERVED`): no changeset may name one.
 
 tinyrecord's license:
 
@@ -97,7 +97,7 @@ class Operation:
         return tables.get(self.table, {}).get(str(self.doc_id))
 
     def wire(self) -> dict[str, Any]:
-        """The change as JSON for the scribe."""
+        """The change as JSON for the document writer."""
         raise NotImplementedError
 
 
@@ -126,7 +126,7 @@ class Put(Operation):
         return self.current(tables) == dict(self.document)
 
     def wire(self) -> dict[str, Any]:
-        """The change as JSON for the scribe."""
+        """The change as JSON for the document writer."""
         wired = {"op": PUT, "table": self.table, "id": self.doc_id, "document": self.document}
         return wired if self.version is None else {**wired, VERSION: self.version}
 
@@ -146,7 +146,7 @@ class Delete(Operation):
     version: int | None = None
 
     def perform(self, tables: Tables) -> None:
-        """Deletes the document; a table left empty goes with it, as TinyDB keeps none."""
+        """Deletes the document; a table left empty goes with it: no store keeps one."""
         documents = tables.get(self.table)
         if documents is not None:
             documents.pop(str(self.doc_id), None)
@@ -158,7 +158,7 @@ class Delete(Operation):
         return self.current(tables) is None
 
     def wire(self) -> dict[str, Any]:
-        """The change as JSON for the scribe."""
+        """The change as JSON for the document writer."""
         wired = {"op": DELETE, "table": self.table, "id": self.doc_id}
         return wired if self.version is None else {**wired, VERSION: self.version}
 
@@ -169,7 +169,7 @@ class Changeset:
 
     Attributes:
         record: The changes.
-        id: Its ID on its way to the scribe, the same each time it is sent; `None` before.
+        id: Its ID on its way to the document writer, the same each time it is sent; `None` before.
     """
 
     record: list[Operation] = field(default_factory=list)
@@ -204,16 +204,20 @@ class Changeset:
             change.perform(tables)
 
     def wire(self) -> list[dict[str, Any]]:
-        """The changes as JSON for the scribe."""
+        """The changes as JSON for the document writer."""
         return [change.wire() for change in self.record]
 
 
+type Write = Callable[[str, Changeset], None]
+"""Writes the changeset of one group of documents."""
+
+
 def from_wire(given: object) -> Changeset:
-    """The changeset a process sent to the scribe.
+    """The changeset a process sent to the document writer.
 
     Raises:
-        DocumentsError: `documents_change_refused`, not a list of changes the scribe knows, or
-            `documents_not_json`, a document JSON cannot hold.
+        DocumentsError: `documents_change_refused`, not a list of changes the document writer knows,
+            or `documents_not_json`, a document JSON cannot hold.
     """
     if not isinstance(given, list):
         raise DocumentsError("documents_change_refused", detail="no list of changes")
@@ -257,7 +261,8 @@ class transaction:  # noqa: N801 - tinyrecord's name, used as `with transaction(
     """Records changes and hands them over in one piece when the block ends without an error.
 
     Args:
-        write: Writes the changeset: the scribe's client, or the scribe's code itself.
+        write: Writes the changeset: the document writer's client, or the document writer's code
+        itself.
 
     Raises:
         DocumentsError: `documents_not_json` at once, for a document JSON cannot hold; from
@@ -273,7 +278,7 @@ class transaction:  # noqa: N801 - tinyrecord's name, used as `with transaction(
     ) -> None:
         """Sets a document under its ID, whole; with `version` only while it has that version."""
         _check(table, doc_id, version)
-        encode(document)  # refused here, where the caller is, not in the scribe
+        encode(document)  # refused here, where the caller is, not in the document writer
         self.record.append(Put(table, doc_id, dict(document), version))
 
     def delete(self, table: str, doc_id: int, *, version: int | None = None) -> None:

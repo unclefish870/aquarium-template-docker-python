@@ -10,7 +10,7 @@ export made while it is sent, is a job that writes a file, which is then downloa
 import ast
 from pathlib import Path
 
-from blocks import ROOT
+from blocks import ROOT, in_app, sources
 
 _SOURCE = ROOT / "src" / "app"
 # The answers that flow: Django's and Starlette's.
@@ -25,11 +25,7 @@ _EVENT_STREAM = "text/event-stream"
 
 
 def _sources() -> list[tuple[str, Path]]:
-    return sorted(
-        (path.relative_to(_SOURCE).as_posix(), path)
-        for path in _SOURCE.rglob("*.py")
-        if "__pycache__" not in path.parts
-    )
+    return sorted((in_app(path), path) for path in sources() if "__pycache__" not in path.parts)
 
 
 def _names(tree: ast.Module) -> set[str]:

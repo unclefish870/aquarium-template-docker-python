@@ -32,7 +32,6 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from granian.utils.proxies import wrap_asgi_with_proxy_headers
-from mcp.server.transport_security import TransportSecuritySettings
 from starlette.routing import Mount, Router
 
 from app.catalog.model import ErrorOutput, ErrorReport
@@ -46,6 +45,7 @@ from app.entrypoints.web.protection import host_allowed
 from app.entrypoints.web.proxies import VIA_PROXY, Proxies
 from app.entrypoints.web.site import Site
 from app.modules.accounts.accesses import Door, Refusal
+from mcp.server.transport_security import TransportSecuritySettings
 
 # The ASGI interface, as Granian calls it (no framework's types: the door needs none).
 type Scope = MutableMapping[str, Any]

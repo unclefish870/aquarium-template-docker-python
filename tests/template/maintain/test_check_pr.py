@@ -34,6 +34,22 @@ def test_a_pull_request_by_the_rules_passes() -> None:
     assert check_pr.problems("feat: add issue forms", "issue-forms", BODY) == []
 
 
+def test_a_second_variant_makes_the_section_on_variants_a_duty() -> None:
+    title, both = "feat: add issue forms", ["cove", "reef"]
+    assert check_pr.problems(title, "issue-forms", BODY, ["reef"]) == []
+    missing = check_pr.problems(title, "issue-forms", BODY, both)
+    assert [problem.split(":")[1] for problem in missing] == [
+        " ## Variants says nothing about Cove",
+        " ## Variants says nothing about Reef",
+    ]
+    said = BODY + "\n## Variants\n\n- Cove: not affected, it has no log\n- Reef: changed, the log\n"
+    assert check_pr.problems(title, "issue-forms", said, both) == []
+    assert check_pr.problems("fix(reef): fold the log", "fold-log", said, both) == []
+    assert check_pr.problems("fix(cove): fold the log", "fold-log", said, both) == [
+        "title: the scope cove, but reef changes too"
+    ]
+
+
 def test_a_release_has_its_own_branch_and_title() -> None:
     title = "chore(release): prepare v1.2.2"
     assert check_pr.problems(title, "release-1.2.2", BODY) == []

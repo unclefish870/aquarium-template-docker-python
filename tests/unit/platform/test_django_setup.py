@@ -17,7 +17,7 @@ from django.db.utils import DatabaseError, OperationalError
 
 from app.bootstrap import django_core
 from app.kernel import threads
-from app.platform import django_setup, multiwriter
+from app.platform import database_engine, django_setup
 from app.platform.database import DatabaseBusyError, reading
 from app.platform.database import DatabaseError as ProgramDatabaseError
 from app.platform.memory_regulator import KINDS, SQLITE
@@ -144,10 +144,10 @@ def test_every_connection_has_the_programs_pragmas(tmp_path: Path) -> None:
     assert _value("PRAGMA synchronous") == 2  # FULL
     assert _value("PRAGMA foreign_keys") == 1
     assert _value("PRAGMA cache_size") == -(KINDS[SQLITE].start // 1024)
-    assert _value("PRAGMA mmap_size") == 0  # multiwriter reads the pages through its own store
+    assert _value("PRAGMA mmap_size") == 0  # the engine reads the pages through its own store
     assert _value("PRAGMA temp_store") == 2  # MEMORY
-    assert _value("PRAGMA auto_vacuum") == 0  # multiwriter cannot do it
-    assert list(tmp_path.glob("config/core.sqlite-mw*"))  # written through multiwriter (DAT-11)
+    assert _value("PRAGMA auto_vacuum") == 0  # the engine cannot do it
+    assert list(tmp_path.glob("config/core.sqlite-mw*"))  # aquarium:variant reef
 
 
 def test_the_page_cache_follows_the_memory_regulator(tmp_path: Path) -> None:
@@ -373,7 +373,7 @@ def test_a_file_that_is_no_database_leaves_no_connection_open(
 ) -> None:
     """A connection opened before something fails on it is closed: none stays open.
 
-    multiwriter reads the file when it opens it, so the failure may come before any connection;
+    the engine reads the file when it opens it, so the failure may come before any connection;
     plain SQLite opened it and failed at Django's first pragma.
     """
     from django.db import connection  # noqa: PLC0415 - after setup
@@ -431,7 +431,7 @@ def test_while_the_file_is_missing_the_connection_stays_and_none_is_created(
 def test_a_restore_closes_the_idle_connection_of_another_thread_which_connects_anew(
     tmp_path: Path,
 ) -> None:
-    """BAK-04, DAT-11: multiwriter shares a file's state between all connections of a process."""
+    """BAK-04, DAT-11: the engine shares a file's state between all connections of a process."""
     from django.db import connections  # noqa: PLC0415 - after setup
 
     database = tmp_path / "core.sqlite"
@@ -451,7 +451,7 @@ def test_a_restore_closes_the_idle_connection_of_another_thread_which_connects_a
     thread.start()
     used.wait(10)
     django_setup.close_connections()
-    with multiwriter.exclusive([database], wait=1):  # no connection of the process holds it
+    with database_engine.exclusive([database], wait=1):  # no connection of the process holds it
         pass
     again.set()
     thread.join(10)
@@ -476,7 +476,7 @@ def test_a_thread_that_connects_during_the_switch_works_with_the_new_file(tmp_pa
         connections.close_all()
 
     thread = threading.Thread(target=work)
-    with multiwriter.exclusive([database], wait=1):
+    with database_engine.exclusive([database], wait=1):
         thread.start()
         thread.join(1)
         assert thread.is_alive()  # it waits

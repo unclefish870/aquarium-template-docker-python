@@ -181,7 +181,9 @@ Claude Code also lists the skills of the repository to the agent. A maintainer t
    with no branch open, gets a labeled `bug` issue and a branch `fix-…` at once, automatically; the fix comes as its
    own pull request, merges to `main`, and its merge run must turn green before the next step continues.
 4. **Work.** Tests first: a bug is shown by a test that fails without the fix. Documentation, rules and their
-   generated files change in the same pull request as the code. Run the tests a change touches while working, once;
+   generated files change in the same pull request as the code. What a variant has for itself lies below `variants/`; a
+   change there reaches every variant it concerns, and the register stops the gates until it does
+   ([docs/development.md](docs/development.md#variants)). Run the tests a change touches while working, once;
    the large runs belong to the release branch ([maintaining/pitfalls.md](maintaining/pitfalls.md#tests)).
 5. **Commit.** One commit per piece of work, unless the maintainer sets otherwise (a fix found on an open branch adds
    its own clean commit there, and so does [unfinished work](#handing-over-unfinished-work) at the end of a session).
@@ -195,7 +197,8 @@ Claude Code also lists the skills of the repository to the agent. A maintainer t
 6. **Pull request.** The title has the form of a commit subject (GIT-08) — under squash and merge, GitHub uses the
    pull request title plus `(#<n>)` as the commit subject on `main` and places the branch's commit details in the
    commit body. The description has the sections `## What and why` (with `Closes #<n>`), `## Changes` and `## Checks`
-   ([the template](.github/pull_request_template.md)). The checks are those that matter: the gates with their level
+   ([the template](.github/pull_request_template.md)), from the second variant on also `## Variants`, with what the
+   change means for each; the scope `cove`, `reef` or `atoll` is for a change of that one alone. The checks are those that matter: the gates with their level
    and architecture, mutation testing, the tests that prove the change; never checks that only read texts.
    `python3 scripts/maintain/check_pr.py` checks title, branch and description. The push, the new pull request and a run
    started by hand go through only when the state is green here and no other run is going ([Locks](#locks)).

@@ -114,9 +114,10 @@ def test_worker_processes_log_through_the_parent(caplog: pytest.LogCaptureFixtur
 def test_ctrl_c_to_the_process_group_spares_the_worker_processes() -> None:
     """A terminal sends SIGINT to every process of the group; the workers ignore it (DAT-10)."""
     results = []
-    stop = threading.Event()
+    working, stop = threading.Event(), threading.Event()
 
     def interrupt() -> None:
+        working.wait(30)  # a worker ignores it from its start on, which takes longer under load
         time.sleep(0.3)
         for child in multiprocessing.active_children():
             os.kill(child.pid or 0, signal.SIGINT)
@@ -125,6 +126,7 @@ def test_ctrl_c_to_the_process_group_spares_the_worker_processes() -> None:
     threading.Thread(target=interrupt).start()
     for result in PoolWorkers("process", 2).map(slow_square, range(40), stop.is_set):
         results.append(result)
+        working.set()
     assert 0 < len(results) < 40
     assert results == [n * n for n in range(len(results))]
 

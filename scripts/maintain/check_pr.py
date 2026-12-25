@@ -10,6 +10,9 @@
   that matter, as a list: the gates and the tests that prove the change, never a line that names
   only a check that reads texts (the README's tests, American English, spelling). A line that
   names such a check together with the test that proves a change to it counts.
+- As soon as `variants/` holds more than one variant, the section `## Variants` has a line for each
+  one, `- Reef: changed, …` or `- Cove: not affected, …`, both with words behind the comma. A title
+  with the name of a variant as its scope is for a change of that variant alone.
 - The branch name says what is done, in lowercase words with hyphens; never a milestone or step
   of a plan (`m3-…`, `…-s1b`, `mw<n><letter>`), never `main`. A milestone stands first or beside
   a step; a bare `s3` or `m1` elsewhere is a word (`fix-s3-backup`, `fix-m1-build`).
@@ -47,6 +50,8 @@ _RELEASE_TITLE = re.compile(r"^chore\(release\): prepare v(\d+\.\d+\.\d+(?:-[a-z
 _STEP = re.compile(r"^(?:s\d+[a-z]|mw\d+[a-z]?)$")
 _MILESTONE = re.compile(r"^m\d+[a-z]?\d?$")
 _BARE_STEP = re.compile(r"^s\d+$")
+_VARIANTS = Path(__file__).resolve().parents[2] / "variants"
+_VARIANT_LINE = re.compile(r"^[-*] (\w+): (changed|not affected), \S")
 _COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 _TEXT_ONLY_CHECK = re.compile(
     r"\breadme\b.*?\btests?\b|\S*test_readme\S*|\bamerican english\b|\bspelling\b|\btypos\b",
@@ -142,9 +147,38 @@ def body_problems(body: str) -> list[str]:
     return found
 
 
-def problems(title: str, branch: str, body: str) -> list[str]:
+def variant_names() -> list[str]:
+    """The variants of Aquarium: the folders below `variants/`."""
+    return sorted(path.parent.name for path in _VARIANTS.glob("*/src"))
+
+
+def variant_problems(title: str, body: str, variants: list[str]) -> list[str]:
+    """What the section `## Variants` leaves open; one variant alone has none to speak of."""
+    if len(variants) < 2:  # noqa: PLR2004 - a second one
+        return []
+    sections, _ = _sections(_COMMENT.sub("", body))
+    said = {
+        match[1].lower(): match[2]
+        for line in sections.get("## Variants", [])
+        if (match := _VARIANT_LINE.match(line))
+    }
+    found = [
+        f"description: ## Variants says nothing about {name.capitalize()}: "
+        f"'- {name.capitalize()}: changed, …' or '- {name.capitalize()}: not affected, …'"
+        for name in variants
+        if name not in said
+    ]
+    scope = re.match(r"\w+\((\w+)\)", title)
+    if scope and scope[1] in variants:
+        others = [name for name in variants if name != scope[1] and said.get(name) == "changed"]
+        found += [f"title: the scope {scope[1]}, but {name} changes too" for name in others]
+    return found
+
+
+def problems(title: str, branch: str, body: str, variants: list[str] | None = None) -> list[str]:
     """Everything that breaks the rules of a pull request; empty when it is right."""
     found = title_problems(title, branch) + branch_problems(branch) + body_problems(body)
+    found += variant_problems(title, body, variant_names() if variants is None else variants)
     found += [f"title: {trace}" for trace in traces.in_lines([title])]
     found += [f"branch: {trace}" for trace in traces.in_lines([branch.replace("-", " ")])]
     found += [f"description: {trace}" for trace in traces.in_text(body)]

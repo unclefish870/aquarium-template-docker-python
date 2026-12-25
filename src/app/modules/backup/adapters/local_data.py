@@ -45,9 +45,9 @@ _RESTORE_PREFIX = ".restore-"
 _JOURNAL = f"{_RESTORE_PREFIX}journal"
 # The folders a backup is assembled in; one left by a killed process is removed after a day.
 STAGING_PREFIX = ".staging-"
-# SQLite's and multiwriter's own files beside a database (`-mw`, `-mw.<n>`, DAT-11); the snapshot
-# of the database contains their content.
-_SQLITE_COMPANIONS = re.compile(r".+-(wal|shm|journal|mw[.\w]*)$")
+# SQLite's and the database engine's own files beside a database (DAT-11); the
+# snapshot of the database contains their content.
+_SQLITE_COMPANIONS = re.compile(r".+-(wal|shm|journal|mw[.\w]*)$")  # aquarium:variant reef
 _SQLITE_HEADER = b"SQLite format 3\x00"
 # How long a backup may wait for a writer, as the program's own connections do.
 _BUSY_SECONDS = 30

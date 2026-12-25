@@ -150,7 +150,7 @@ The template code is the reference, and new code copies it (ARC-08). Before writ
 | --- | --- |
 | a business module with domain, ports, use cases, adapters, fakes, contract tests | `modules/example/` with `tests/unit/modules/example/`, `tests/fakes/exclusions.py`, `tests/contract/test_exclusion_store_contract.py` |
 | a store of the program's own table | `modules/example/adapters/django_exclusions.py` |
-| a document store | `modules/dashboard/adapters/tinydb_layouts.py` |
+| a document store | `modules/dashboard/adapters/document_layouts.py` |
 | files on `/data` | `modules/example/adapters/area_files.py` |
 | a tool adapter | `modules/example/adapters/sha256sum.py` with `platform/tools.py` |
 | a table in the external database; a foreign database | `modules/example/adapters/sql_run_history.py`; `sql_foreign_catalog.py` |
@@ -653,7 +653,7 @@ Sanctum (DAT-01). Each world of data has exactly one tool, and nothing reaches i
 | World | Side | Tool | Place |
 | --- | --- | --- | --- |
 | `core.sqlite`, `program.sqlite` | Sanctum | Django's ORM on SQLite with multiwriter (DAT-11, DAT-14) | the Django adapters of the modules and the platform |
-| the program's documents | Sanctum | TinyDB with smartcache, written by the Aquarium Scribe (DAT-07) | `platform/documents.py`, `platform/scribe.py` |
+| the program's documents | Sanctum | TinyDB with smartcache, written by the Aquarium Scribe (DAT-07) | `platform/documents.py`, `platform/document_writer.py` |
 | every other file on `/config` | Sanctum | `ConfigFiles` | `platform/config_files.py` |
 | the caches | Sanctum | Aquarium Halo: Halo 1, the blade cache, and Halo 2, the rack cache (DAT-18) | `platform/cache_blade.py`, `platform/cache_backend.py` |
 | files on `/data` and the external paths | gateway | the file gateway: fsspec, boltons (atomic writes), pathvalidate (names); webdav4, sshfs and asyncssh for a remote area | `platform/gateways/file_gateway/` |
@@ -4029,8 +4029,8 @@ The full walk with code, the queries SQLite likes and the traps of the ORM:
   `Documents.of(group_file(folder, GROUP))` in every process; write only through `transaction(...)` and the Scribe's
   `write`: set a whole document under its ID or delete it. The ID comes from the subject (a hash of the account's
   name), never from a counter; a document that several may change carries `version`, and the change names the
-  version it read (`ChangedMeanwhileError`, 412). References: `tinydb_layouts.py` (module `dashboard`),
-  `tinydb_tool_directory.py` (module `system`).
+  version it read (`ChangedMeanwhileError`, 412). References: `document_layouts.py` (module `dashboard`),
+  `document_tool_directory.py` (module `system`).
 - **Reference data** (DAT-09): a model in `platform/reference/models.py` with its migration, the rows as
   `reference/seed/<table>.csv` (commas, UTF-8 with BOM, header row, FMT-08). Changed in the dev container directly in
   the database, written back with `scripts/dev scripts/reference.py dump`. The template's own
@@ -4320,7 +4320,7 @@ halves (`platform/restore_handover.py`):
   says `restore_switch` at each step.
 - **The switch itself** takes multiwriter's lock of every database exclusively, so that it runs only while no process,
   no other thread of its own either, has one open. A connection opens the file before it takes that lock, so every
-  opening holds a lock of Aquarium's own around both (`multiwriter.opening()`), which the switch takes as well: one
+  opening holds a lock of Aquarium's own around both (`database_engine.opening()`), which the switch takes as well: one
   that opens meanwhile waits, then starts on the new file and on fresh shared files, the first process alone, because
   it switches the restored file to WAL. The switch takes the locks of all databases at once and holds none while it
   waits, since a process with one database open may need another one to end. After 30 seconds it gives up
@@ -5063,7 +5063,7 @@ a setting and everything written often goes into SQLite. TinyDB itself is import
   modification time and size before each access and reads it anew when one changed. Its query cache
   (tinydb-smartcache) and its indexes (sortedcontainers) are one participant of the memory regulator (kind
   `documents`, DAT-18). A reader never writes; its storage refuses it.
-- **Writing** goes through the Scribe (`platform/scribe.py`), the one writer of the documents: a process of its own,
+- **Writing** goes through the Scribe (`platform/document_writer.py`), the one writer of the documents: a process of its own,
   which `serve` runs as a child and the deputy of the command line starts while `serve` does not run. Every process
   sends its changes over the Scribe's Unix socket, one changeset of one file at a time; the Scribe keeps one fair queue
   in the order the changes came, bundles what waits and writes each file once for all of them, under the file's lock,
@@ -5093,7 +5093,7 @@ A structural test (`test_documents_writer.py`) holds that only the Scribe's code
 deleting. A module that keeps documents adds its group and reads and writes it through `platform/documents.py`; it
 never writes a file of its own.
 
-The base keeps one document itself, which is also the reference pattern (`adapters/tinydb_tool_directory.py` of the
+The base keeps one document itself, which is also the reference pattern (`adapters/document_tool_directory.py` of the
 module `system`): `tool_directory`, the tool directory with the system profile (SEC-02). The start writes it, the
 process that also migrates, and only when something differs from the last record.
 
@@ -5105,7 +5105,7 @@ process that also migrates, and only when something differs from the last record
   work with this version).
 
 The building block `dashboard` keeps the second pattern: what an account keeps beside its settings, one document per
-account (`documents/dashboard.tinydb`, `adapters/tinydb_layouts.py` of the module `dashboard`) with the layouts of its
+account (`documents/dashboard.tinydb`, `adapters/document_layouts.py` of the module `dashboard`) with the layouts of its
 dashboards. The web changes it from any process, so every change names the version it was read at: the Scribe writes
 it only while the document still has that version, and refuses it otherwise (`ChangedMeanwhileError`, `If-Match`,
 UI-18); a change sent again after its write changes nothing more. Such a document travels with the account's
@@ -5174,7 +5174,7 @@ with `scripts/dev scripts/reference.py dump` and committed. TinyDB seeds stay in
 
 **Rule.** Every process of the container writes the internal databases at the same time: the web workers and their
 threads, the worker process and its jobs, the command line and `mcp`. Each database the program writes (`core.sqlite`,
-`program.sqlite`) is opened through sqlite-multiwriter (`platform/multiwriter.py`): every transaction works on a
+`program.sqlite`) is opened through sqlite-multiwriter (`platform/database_engine.py`): every transaction works on a
 snapshot of its own, and there is no lock for one writer. A commit that lost against another one on the same page
 fails with `SQLITE_BUSY_SNAPSHOT`, and the whole transaction runs again:
 
@@ -5214,7 +5214,7 @@ fails with `SQLITE_BUSY_SNAPSHOT`, and the whole transaction runs again:
 
 Structural tests hold these rules (`test_transactions.py`): Django's `atomic()` only in `platform/orm.py`, no
 `BEGIN IMMEDIATE`, no `return` or `yield` inside a try, no open cursor (`QuerySet.iterator()`), no step-wise copy
-through SQLite's backup API (BAK-02), and every connection through multiwriter opened in `multiwriter.opening()`, the
+through SQLite's backup API (BAK-02), and every connection through multiwriter opened in `database_engine.opening()`, the
 lock that keeps a restore's switch away and lets the first process open a new or restored database alone (BAK-04); a
 test of the backend shows that no table gets `AUTOINCREMENT`.
 
@@ -5689,8 +5689,8 @@ live instead of versions": until it runs out, a process shows old settings or ke
 
 The three ways program information that is no ordinary table reaches the internal databases: documents in TinyDB,
 shipped reference data, and mirrors of files that stay in Git. Not binding by itself; the rules are DAT-03, DAT-07,
-DAT-09 and DAT-15 in `rules-persistence.md`. References in the template: `modules/dashboard/adapters/tinydb_layouts.py`
-(documents per account), `modules/system/adapters/tinydb_tool_directory.py` (a record of the start),
+DAT-09 and DAT-15 in `rules-persistence.md`. References in the template: `modules/dashboard/adapters/document_layouts.py`
+(documents per account), `modules/system/adapters/document_tool_directory.py` (a record of the start),
 `platform/reference/` with `reference/seed/media_type.csv` (reference data), `platform/system.py` (shipped documents),
 `platform/shipped.py` (mirrors of the catalog and the texts).
 

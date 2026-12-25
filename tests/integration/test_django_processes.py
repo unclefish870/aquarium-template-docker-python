@@ -20,7 +20,6 @@ from app.kernel.errors import ConfigError
 from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.platform import django_setup
 from app.platform.event_table import EventSpool, StoredEvent
-from conftest import ROOT
 from databases import live
 
 # Starts the program as `serve` (PID 1), `--help`, `--version` and `health` do, then tells which
@@ -51,7 +50,6 @@ def _loaded(paths: AppPaths, argv: list[str]) -> list[str]:
         capture_output=True,
         text=True,
         check=False,
-        env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
     )
     assert done.returncode == 0, done.stderr
     loaded: list[str] = json.loads(done.stdout.splitlines()[-1])

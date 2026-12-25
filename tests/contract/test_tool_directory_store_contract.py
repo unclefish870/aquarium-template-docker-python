@@ -1,14 +1,14 @@
-"""One contract for the record of the tool directory: fake and TinyDB file (QUA-09, DAT-07)."""
+"""One contract for the record of the tool directory: fake and document (QUA-09, DAT-07)."""
 
 from pathlib import Path
 
 import pytest
 
 from app.modules.system import DirectoryStore, SystemProfile, ToolDirectory, ToolEntry, ToolState
-from app.modules.system.adapters.tinydb_tool_directory import TinyDbToolDirectory
+from app.modules.system.adapters.document_tool_directory import DocumentToolDirectory
 from app.platform.config_files import ConfigFiles
+from app.platform.document_writer import DocumentFiles
 from app.platform.documents import Documents
-from app.platform.scribe import DocumentFiles
 from fakes.system import InMemoryToolDirectory
 
 SYSTEM = SystemProfile("aarch64", 4, "400000 100000", 2_000_000_000, "3.14.8", "6.0", "2.5", "")
@@ -21,13 +21,13 @@ TOOLS = (
 )
 
 
-@pytest.fixture(params=["fake", "tinydb"])
+@pytest.fixture(params=["fake", "document"])
 def store(request: pytest.FixtureRequest, tmp_path: Path) -> DirectoryStore:
     if request.param == "fake":
         return InMemoryToolDirectory()
     Documents.forget_all()
     files = DocumentFiles(tmp_path / "documents", ConfigFiles(tmp_path), tmp_path / "locks")
-    return TinyDbToolDirectory(tmp_path / "documents", files.write_one)
+    return DocumentToolDirectory(tmp_path / "documents", files.write_one)
 
 
 def test_without_a_record_there_is_none(store: DirectoryStore) -> None:

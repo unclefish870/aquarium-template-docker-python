@@ -79,10 +79,12 @@ def by_type(subjects: list[str]) -> dict[str, list[str]]:
 def core_paths(blocks: str) -> list[str]:
     """The files of Aquarium Core in the text of blocks.toml, as pathspecs.
 
-    They are those of core, the building blocks and the UI languages.
+    They are those of core, the building blocks, the UI languages and the variants.
     """
     manifest = tomllib.loads(blocks)
-    owners = [manifest["core"], *manifest["block"].values(), *manifest["language"].values()]
+    owners = [manifest["core"]]
+    for kind in ("block", "language", "variant"):
+        owners += manifest.get(kind, {}).values()
     globs = [f":(glob){glob}" for owner in owners for glob in owner.get("files", [])]
     return globs + [f":(exclude){path}" for path in UPDATED_ALONE]
 

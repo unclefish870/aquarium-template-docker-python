@@ -108,19 +108,18 @@ def setup_answers(name: str, owner: str, options: argparse.Namespace) -> list[st
     ]
 
 
-def _dev_image(name: str) -> None:
-    """The setup runs before the probe has an image of its own: the template's stands in."""
-    probe_image = f"{name}-dev:latest"
-    inspected = subprocess.run(  # noqa: S603 - docker with fixed arguments
-        ["docker", "image", "inspect", probe_image],  # noqa: S607 - docker from PATH
-        capture_output=True,
-        check=False,
-    )
-    if inspected.returncode != 0:
-        template_image = _run(
-            ["docker", "compose", "-f", "compose.dev.yaml", "config", "--images", "dev"], ROOT
-        )
-        _run(["docker", "tag", template_image.strip(), probe_image], ROOT)
+def _dev_image(probe: Path) -> str:
+    """The name of the probe's dev image, which follows the name of its folder."""
+    config = ["docker", "compose", "-f", "compose.dev.yaml", "config", "--images", "dev"]
+    return _run(config, probe).strip()
+
+
+def _lend_dev_image(probe: Path) -> None:
+    """The setup runs before the probe has an image of its own: the template's stands in.
+
+    It also takes the place of the one an earlier probe left, which lacks what that one removed.
+    """
+    _run(["docker", "tag", _dev_image(ROOT), _dev_image(probe)], ROOT)
 
 
 def replaceable(probe: Path, root: Path = ROOT) -> str:
@@ -146,7 +145,7 @@ def build(name: str, probe: Path, options: argparse.Namespace) -> None:
     except BaseException:
         sys.stderr.write(
             f"the probe stopped halfway; remove what it left: rm -rf {probe} and, if it is "
-            f"there, docker image rm {name}-dev:latest\n"
+            f"there, its dev image (docker image ls '*{probe.name}*')\n"
         )
         raise
 
@@ -159,7 +158,7 @@ def _build(name: str, probe: Path, options: argparse.Namespace) -> None:
     (probe / PROBE_MARK).write_text(f"a probe of Aquarium: {name}\n", encoding="utf-8")
     _run(["git", "add", "-A"], probe)
     _run([*git, "commit", "-q", "-m", "Initial commit"], probe)
-    _dev_image(name)
+    _lend_dev_image(probe)
     setup = _run(
         ["scripts/setup", "apply", *setup_answers(name, options.owner, options)],
         probe,
@@ -205,7 +204,8 @@ def markers(root: Path) -> set[tuple[str, str]]:
 def transfer(probe: Path, files: list[str], *, write: bool) -> None:
     """Prune changed files of the template the way the probe was pruned."""
     prune = _prune()
-    removed = markers(ROOT) - markers(probe)
+    variant = prune.project_variant(probe)
+    removed = markers(ROOT) - markers(probe) - {("variant", variant), prune.LAYOUT_MARKER}
     _say(f"removed in the probe: {', '.join(f'{kind} {name}' for kind, name in sorted(removed))}")
     settings = prune.template_settings(prune.load_manifest(ROOT))
     target = probe if write else Path(tempfile.mkdtemp(prefix="probe-pruned-"))
@@ -213,12 +213,13 @@ def transfer(probe: Path, files: list[str], *, write: bool) -> None:
         pruned = prune.without_markers((ROOT / name).read_text(encoding="utf-8"), removed)
         if prune.TEMPLATE_MARKER in removed and name in settings:
             pruned = prune.without_settings(pruned, settings[name])
-        (target / name).parent.mkdir(parents=True, exist_ok=True)
-        (target / name).write_text(pruned, encoding="utf-8")
+        place = target / prune.placed(name)
+        place.parent.mkdir(parents=True, exist_ok=True)
+        place.write_text(prune.placed_text(pruned, variant), encoding="utf-8")
     if write:
         tidy = "import sys; sys.path.insert(0, 'scripts'); import prune; from pathlib import Path; "
         tidy += "prune.tidy(Path('.'), sys.argv[1:])"
-        _run(["scripts/dev", "python3", "-c", tidy, *files], probe)
+        _run(["scripts/dev", "python3", "-c", tidy, *map(prune.placed, files)], probe)
         _say(f"{len(files)} files pruned into {probe} and formatted")
     else:
         _say(f"{len(files)} files pruned into {target}, to compare")

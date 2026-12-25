@@ -1,7 +1,9 @@
 """Unit tests for scripts/prune.py (BLK-03, BLK-05, SET-03, SET-04, SET-05, SET-11, REL-04)."""
 
 import json
+import os
 import shutil
+import subprocess
 import tomllib
 from pathlib import Path
 
@@ -547,6 +549,26 @@ def test_tidy_leaves_files_alone_without_the_project_s_configuration(tmp_path: P
     assert {name: (tmp_path / name).read_text(encoding="utf-8") for name in left} == left
 
 
+def test_a_source_outside_the_project_reaches_the_dev_container(tmp_path: Path) -> None:
+    """BLK-05: `--from ../template` is mounted by scripts/dev, which knows the caller's folder."""
+    scripts, elsewhere = tmp_path / "project" / "scripts", tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    _write(scripts, "prune", (ROOT / "scripts" / "prune").read_text(encoding="utf-8"))
+    _write(scripts, "dev", '#!/bin/sh\necho "$PWD" "$@"\n')
+    (scripts / "dev").chmod(0o755)
+    env = {name: value for name, value in os.environ.items() if name != "AQUARIUM_DEV_CONTAINER"}
+    done = subprocess.run(  # noqa: S603 - the script under test
+        ["bash", str(scripts / "prune"), "--restore", "alpha", "--from", "../template"],  # noqa: S607 - bash from PATH
+        cwd=elsewhere,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    called = "--paths python3 scripts/prune.py --restore alpha --from ../template"
+    assert done.stdout == f"{elsewhere} {called}\n"
+
+
 def test_from_without_restore_is_refused(tmp_path: Path) -> None:
     repo = _make_repo(tmp_path / "proj")
     assert prune.main(["--root", str(repo), "--from", str(repo), "beta"]) == 2
@@ -927,6 +949,45 @@ def test_a_restored_region_brings_nothing_back_of_a_block_still_removed(tmp_path
     assert restored.manual_hunks == []
     shared = (project / "src/shared.py").read_text(encoding="utf-8")
     assert '"a",' in shared and '"b"' not in shared
+
+
+def test_a_restored_file_comes_as_the_project_has_its_own(tmp_path: Path) -> None:
+    """BLK-05, SET-10: a whole file of alpha comes without the lines of beta and of the language
+    the project left out, and with the project's command instead of the template's."""
+    template = _make_repo(tmp_path / "template")
+    lines = f"A = 1\nB = 2  # {_M}block beta\nLANGUAGE = 'de'  # {_M}language de\n"
+    _write(template, "src/alpha/mixed.py", lines)
+    _write(template, "docs/alpha.md", "Run `aquarium alpha --now` below /aquarium.\n")
+    _write(
+        template,
+        "Dockerfile",
+        f'FROM x\n# {_M}begin block alpha\nLABEL aquarium.alpha="aquarium alpha --now"\n'
+        f"# {_M}end block alpha\nUSER 1\n",
+    )
+    blocks = template / "config/build/blocks.toml"
+    blocks.write_text(
+        blocks.read_text(encoding="utf-8").replace(
+            'files = ["src/alpha/**"]', 'files = ["src/alpha/**", "docs/alpha.md"]'
+        ),
+        encoding="utf-8",
+    )
+    project = tmp_path / "project"
+    shutil.copytree(template, project)
+    away = prune.Selection(blocks=frozenset({"alpha", "beta"}), languages=frozenset({"de"}))
+    prune.prune_repository(project, away, relock=False, regenerate_docs=False)
+
+    prune.restore_repository(
+        project,
+        prune.Selection(blocks=frozenset({"alpha"})),
+        source=template,
+        relock=False,
+        regenerate_docs=False,
+    )
+    assert (project / "src/alpha/mixed.py").read_text(encoding="utf-8") == "A = 1\n"
+    doc = (project / "docs/alpha.md").read_text(encoding="utf-8")
+    assert doc == "Run `demo alpha --now` below /aquarium.\n"
+    dockerfile = (project / "Dockerfile").read_text(encoding="utf-8")
+    assert 'aquarium.alpha="demo alpha --now"' in dockerfile
 
 
 def test_a_restore_names_no_file_whose_restored_lines_are_all_the_template_s(

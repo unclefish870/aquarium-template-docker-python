@@ -1,8 +1,8 @@
 """`serve` as the container's supervisor over its child processes (CTR-15).
 
 PID 1 starts the watcher first (`serve` started it already, before the migrations), then the
-command line's steward, the scribe of the documents (platform/scribe.py), one Granian per web
-worker (`web-1`, `web-2` …, each on its own Unix socket), the worker process, with the block
+command line's steward, the scribe of the documents (platform/document_writer.py), one Granian per
+web worker (`web-1`, `web-2` …, each on its own Unix socket), the worker process, with the block
 `external-access` Granian with MCP over the network (MCP-05) and its steward, and last the steward
 on the published port (entrypoints/web/steward.py). It passes SIGTERM and SIGINT on, the stewards on
 the ports first, so that they take no more requests while the workers finish theirs, the watcher,

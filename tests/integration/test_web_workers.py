@@ -296,7 +296,7 @@ def test_after_a_restore_every_worker_uses_the_restored_database(
 ) -> None:
     """BAK-04, DAT-11: the switch ends every process with a database and starts it anew.
 
-    The web workers and the worker process keep their connections open; multiwriter shares the
+    The web workers and the worker process keep their connections open; the engine shares the
     state of a file between all of them, so `serve` ends them for the switch, holds the requests
     meanwhile and starts them again. Each new one reads the restored file, and nothing writes
     into the replaced one.

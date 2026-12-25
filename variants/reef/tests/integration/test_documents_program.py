@@ -1,7 +1,7 @@
 """The documents under load: many processes, the scribe's process, `kill -9`, a backup (DAT-07).
 
 The scribe runs as `serve` runs it, `python -m app.scribing`; the writers and readers are
-processes of their own (tests/fakes/documents.py).
+processes of their own (tests/support/writing_documents.py).
 """
 
 import json
@@ -17,6 +17,7 @@ from multiprocessing.process import BaseProcess
 from pathlib import Path
 
 import pytest
+from writing_documents import read_until, send
 
 from app.bootstrap import Bootstrap
 from app.entrypoints.web.steward_state import STEWARD_VARIABLE, scribe_socket
@@ -24,9 +25,8 @@ from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.modules.backup.adapters.local_data import LocalData
 from app.platform.config_files import ConfigFiles
 from app.platform.document_record import Changeset, Delete, Put
+from app.platform.document_writer import SCRIBE_VARIABLE, ScribeClient
 from app.platform.documents import Documents, decode, group_file
-from app.platform.scribe import SCRIBE_VARIABLE, ScribeClient
-from fakes.documents import read_until, send
 
 GROUP = "load"
 CONTEXT = multiprocessing.get_context("forkserver")

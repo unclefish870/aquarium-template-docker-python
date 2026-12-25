@@ -310,7 +310,11 @@ part_key() {
       }
       function matches(path, list, n, i) { for (i = 1; i <= n; i++) if (path ~ list[i]) return 1; return 0 }
       BEGIN { outs = globs(out, o); keeps = globs(keep, k) }
-      !matches($2, o, outs) || matches($2, k, keeps)'
+      {
+        path = $2
+        sub("^variants/[^/]+/", "", path)  # a file of a variant counts as at its place in the program
+      }
+      !matches(path, o, outs) || matches(path, k, keeps)'
   } | git hash-object --stdin
 }
 
@@ -494,6 +498,24 @@ memory_gb() {
     echo 8
 }
 
+# The folders of tests/ named in the arguments, and those of the variant's own tests, which lie with its files
+# (docs/development.md).
+tests_in() {
+  local folder
+  for folder in "$@"; do
+    echo "tests/$folder"
+    # aquarium:begin variant layout
+    if [[ -e variants/reef/tests/$folder ]]; then echo "variants/reef/tests/$folder"; fi
+    # aquarium:end variant layout
+  done
+}
+
+# The option that leaves out the folders of tests named in the arguments, for each of them.
+without_tests() {
+  local folder
+  while IFS= read -r folder; do echo "--ignore=$folder"; done < <(tests_in "$@")
+}
+
 # How many of the other tests run at a time: one per thread of the processor, with 1.5 GB of memory each (QUA-09).
 test_workers() {
   local cpus=${1:-$(nproc 2>/dev/null || echo 4)} memory=${2:-$(memory_gb)}
@@ -513,8 +535,8 @@ static_hooks() {
 # The tests of the fast gate: every unit, contract and structural test (the hook `pytest`).
 quick_tests() {
   echo "== all unit, contract and structural tests, $TEST_WORKERS at a time, in a random order (QUA-09)"
-  pytest -q -n "$TEST_WORKERS" -m "not heavy and not serial" --ignore=tests/integration --ignore=tests/e2e \
-    --ignore=tests/browser
+  # shellcheck disable=SC2046  # folders, one word each
+  pytest -q -n "$TEST_WORKERS" -m "not heavy and not serial" $(without_tests integration e2e browser)
 }
 
 # How many tests marked `heavy` run at a time: each starts its own serve and browser or builds the interface (QUA-09).
@@ -566,6 +588,7 @@ touches() {
   [[ $1 == '*' ]] && return 0
   read -ra patterns <<<"$2"  # split on spaces, never expanded to file names
   while IFS= read -r path; do
+    path=${path#variants/*/}  # a file of a variant counts as at its place in the program
     for pattern in ${patterns[@]+"${patterns[@]}"}; do
       # shellcheck disable=SC2053  # the pattern is a glob on purpose
       [[ $path == $pattern ]] && return 0
@@ -581,7 +604,7 @@ matching() {
   while IFS= read -r path; do
     for pattern in ${patterns[@]+"${patterns[@]}"}; do
       # shellcheck disable=SC2053
-      if [[ $path == $pattern ]]; then echo "$path"; break; fi
+      if [[ ${path#variants/*/} == $pattern ]]; then echo "$path"; break; fi
     done
   done <<<"$1"
 }
@@ -613,15 +636,17 @@ check_code() {  # $1 = changed paths, $2 = tree
   if [[ $PART == int-* ]]; then
     [[ -f frontend/package-lock.json ]] && python3 scripts/vue.py install
     echo "== slice ${PART#int-} of the integration tests, in parallel, in a random order (QUA-09)"
+    # shellcheck disable=SC2046
     selected_tests pytest -q -n "$TEST_WORKERS" --slice "${PART#int-}" -m "$(deep "not serial and not heavy")" \
-      tests/integration
+      $(tests_in integration)
     return
   fi
   if [[ $PART == heavy ]]; then
     [[ -f frontend/package-lock.json ]] && python3 scripts/vue.py install
     echo "== the browser tests and the tests with processes or a program of their own, $HEAVY_WORKERS at a time"
+    # shellcheck disable=SC2046
     selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "heavy and not serial")" \
-      tests/unit tests/integration tests/browser
+      $(tests_in unit integration browser)
     return
   fi
   if [[ $PART == serial ]]; then
@@ -636,8 +661,9 @@ check_code() {  # $1 = changed paths, $2 = tree
   if [[ $PART == unit-* ]]; then
     [[ -f frontend/package-lock.json ]] && python3 scripts/vue.py install
     echo "== slice ${PART#unit-} of the unit, contract and structural tests, in parallel (QUA-09)"
+    # shellcheck disable=SC2046
     selected_tests pytest -q -n "$TEST_WORKERS" --slice "${PART#unit-}" -m "not heavy and not serial and not deep" \
-      tests/unit tests/contract tests/structure tests/template
+      $(tests_in unit contract structure template)
     return
   fi
   if in_part unit; then
@@ -650,13 +676,15 @@ check_code() {  # $1 = changed paths, $2 = tree
   core_tests_needed "$tree" || true  # left out: it exports AQUARIUM_PROJECT_TESTS_ONLY
   if in_part integration && touches "$changed" "$PYTHON"; then
     echo "== integration tests, $TEST_WORKERS at a time, in a random order (QUA-09)"
+    # shellcheck disable=SC2046
     part integration selected_tests pytest -q -n "$TEST_WORKERS" -m "$(deep "not serial and not heavy")" \
-      tests/integration
+      $(tests_in integration)
   fi
   if in_part unit && touches "$changed" "$PYTHON"; then
     echo "== the unit and integration tests with processes or a program of their own, $HEAVY_WORKERS at a time"
-    part programs selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "heavy and not serial")" tests/unit \
-      tests/integration
+    # shellcheck disable=SC2046
+    part programs selected_tests pytest -q -n "$HEAVY_WORKERS" -m "$(deep "heavy and not serial")" \
+      $(tests_in unit integration)
   fi
   if in_part unit && touches "$changed" "$FRONTEND"; then
     files=$(matching "$changed" 'frontend/src/* frontend/tests/*' | sed 's|^frontend/||')
@@ -795,15 +823,17 @@ group() {  # $1 = part, $2 = how many at a time, $3 = marker, $4 = what it says,
 }
 
 # The groups of tests that run several at a time; those in tests/browser/ only without $1 = `without-browser`.
+# shellcheck disable=SC2046  # folders, one word each
 parallel_groups() {
   group quick "$TEST_WORKERS" "not serial and not heavy" \
     "the unit, contract and structural tests with coverage, package $PACKAGE, $TEST_WORKERS at a time (QUA-09)" \
-    --ignore=tests/integration --ignore=tests/browser
+    $(without_tests integration browser)
   group integration "$TEST_WORKERS" "not serial and not heavy" \
-    "the integration tests with coverage, $TEST_WORKERS at a time, in a random order (QUA-09)" tests/integration
+    "the integration tests with coverage, $TEST_WORKERS at a time, in a random order (QUA-09)" \
+    $(tests_in integration)
   group programs "$HEAVY_WORKERS" "heavy and not serial" \
     "the tests with processes or a program of their own, $HEAVY_WORKERS at a time" \
-    --ignore=tests/browser --ignore=tests/template
+    $(without_tests browser template)
   if [[ ${1:-} != without-browser ]]; then browser_group; fi
   if [[ -d tests/template ]]; then
     group pruned "$HEAVY_WORKERS" "heavy and not serial" \
@@ -811,8 +841,9 @@ parallel_groups() {
   fi
 }
 
+# shellcheck disable=SC2046
 browser_group() {
-  group browser "$HEAVY_WORKERS" "not serial" "the browser tests, $HEAVY_WORKERS at a time" tests/browser
+  group browser "$HEAVY_WORKERS" "not serial" "the browser tests, $HEAVY_WORKERS at a time" $(tests_in browser)
 }
 
 coverage_limit() {  # $1 = core_ran (1 or 0), then the parts of this run
@@ -1196,8 +1227,9 @@ full_part_inside() {  # $1 = part
       choose_core_tests
       all_quick_tests
       parallel_groups without-browser
+      # shellcheck disable=SC2046
       group serial:tests 0 serial "the tests that need the machine or a shared file for themselves" \
-        --ignore=tests/browser
+        $(without_tests browser)
       coverage_limit "$CORE_RAN" quick integration programs pruned serial:tests
       ;;
     browser)
