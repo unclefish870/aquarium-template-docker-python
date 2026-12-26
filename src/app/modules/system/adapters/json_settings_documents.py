@@ -7,15 +7,14 @@ meanwhile. What a document holds is checked by the use cases (settings_document.
 """
 
 import json
-import os
-from collections.abc import Callable, Iterator, Mapping
-from contextlib import AbstractContextManager, contextmanager
+from collections.abc import Callable, Mapping
+from contextlib import AbstractContextManager
 from datetime import datetime
 from pathlib import Path, PurePath
 from typing import BinaryIO
 
 from app.kernel.errors import AdapterError, InvocationError, NotFoundError
-from app.kernel.files import FileExistsAlreadyError, FileMissingError
+from app.kernel.files import FileExistsAlreadyError, FileInfo, FileMissingError
 from app.modules.system.domain.settings_document import MAX_BYTES
 from app.platform.files import parse_json
 from app.platform.outbox import Outbox
@@ -69,11 +68,7 @@ class JsonSettingsDocuments:
         """Whether a document of the name is there, or waits on /config to get there."""
         if self._outbox.local(name) is not None:
             return True
-        try:
-            self._area.info(name)
-        except AdapterError, FileMissingError:
-            return False
-        return True
+        return self._info(name) is not None
 
     def write(self, name: str, content: bytes) -> bool:
         """Writes a document; an existing one is never replaced.
@@ -107,12 +102,12 @@ class JsonSettingsDocuments:
         try:
             with self._area.read(name) as file:
                 return file.read(MAX_BYTES + 1)
-        except (AdapterError, FileMissingError) as error:
-            local = self._outbox.local(name)  # it waits for /data, or /data is away
-            if local is None:
+        except AdapterError, FileMissingError:  # it waits for /data, or /data is away
+            try:
+                with self._outbox.reading(name) as file:
+                    return file.read(MAX_BYTES + 1)
+            except (AdapterError, FileMissingError) as error:
                 raise NotFoundError("settings_document_unknown", name=name) from error
-            with local.open("rb") as file:
-                return file.read(MAX_BYTES + 1)
 
     def download(self, name: str) -> tuple[int, datetime, Reader]:
         """A document to send: its size, when it changed, and how to read it from a position.
@@ -124,25 +119,26 @@ class JsonSettingsDocuments:
             self.path(name)
         except InvocationError as error:
             raise NotFoundError("settings_document_unknown", name=name) from error
-        try:
-            info = self._area.info(name)
-        except AdapterError, FileMissingError:
-            local = self._outbox.local(name)  # it waits for /data, or /data is away
-            if local is None:
-                raise NotFoundError("settings_document_unknown", name=name) from None
-            status = local.stat()
-            modified = datetime.fromtimestamp(status.st_mtime).astimezone()
-            return status.st_size, modified, lambda start, _end: _opened_at(local, start)
-        if info.folder:
+        info = self._info(name)
+        if info is None:
+            waiting = self._outbox.found(name)  # it waits for /data, or /data is away
+            if waiting is not None:
+                _, status = waiting
+                modified = datetime.fromtimestamp(status.st_mtime).astimezone()
+                return (
+                    status.st_size,
+                    modified,
+                    lambda start, _end: self._outbox.reading(name, start=start),
+                )
+            info = self._info(name)  # delivered between the two looks
+        if info is None or info.folder:
             raise NotFoundError("settings_document_unknown", name=name)
         area = self._area
         return info.size, info.modified, lambda start, end: area.read(name, start=start, end=end)
 
-
-@contextmanager
-def _opened_at(path: Path, start: int) -> Iterator[BinaryIO]:
-    """A local document opened at `start`, never through a symbolic link."""
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
-    with os.fdopen(fd, "rb") as file:
-        file.seek(start)
-        yield file
+    def _info(self, name: str) -> FileInfo | None:
+        """The document on /data; `None` if it is not there, or /data is away."""
+        try:
+            return self._area.info(name)
+        except AdapterError, FileMissingError:
+            return None

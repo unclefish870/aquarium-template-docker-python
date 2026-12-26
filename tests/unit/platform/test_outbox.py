@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from app.kernel.events import Event
+from app.kernel.files import FileMissingError
 from app.platform import locks
 from app.platform.config_files import ConfigFiles
 from app.platform.gateways.file_gateway import LocalArea
@@ -59,6 +60,27 @@ def test_a_file_is_delivered_read_back_and_kept_as_the_one_local_copy(
     assert outbox.sent() == ("b.tar.gz",)  # exactly one local copy: the newest
     assert outbox.local("a.tar.gz") is None
     assert outbox.local("b.tar.gz") is not None
+
+
+def test_a_file_is_read_wherever_its_delivery_has_brought_it(
+    config: ConfigFiles, data: Path
+) -> None:
+    outbox = _outbox(config, data, keep_sent=0)
+    _write(outbox, "a.tar.gz", b"first")
+    with outbox.reading("a.tar.gz", start=2) as file:
+        assert file.read() == b"rst"
+    assert outbox.deliver("a.tar.gz")
+    assert outbox.found("a.tar.gz") is None  # no local copy is kept: only its target has it
+    with outbox.reading("a.tar.gz") as file:
+        assert file.read() == b"first"
+    kept = _outbox(config, data)
+    _write(kept, "b.tar.gz", b"second")
+    assert kept.deliver("b.tar.gz")
+    (data / "backups" / "b.tar.gz").unlink()
+    with kept.reading("b.tar.gz") as file:  # from `sent/`
+        assert file.read() == b"second"
+    with pytest.raises(FileMissingError), kept.reading("none.tar.gz"):
+        pass
 
 
 def test_while_the_data_volume_is_away_the_file_waits_and_is_delivered_later(

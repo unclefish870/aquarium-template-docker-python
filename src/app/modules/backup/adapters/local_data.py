@@ -23,6 +23,7 @@ from app.platform import locks
 from app.platform.config_files import ConfigFiles
 from app.platform.database import reading
 from app.platform.files import parse_json
+from app.platform.volumes import PROBE_PREFIX
 
 # Never backed up or replaced: lock files belong to the running processes (`serve` holds
 # .instance.lock).
@@ -113,9 +114,16 @@ class LocalData:
             shutil.rmtree(folder, ignore_errors=True)
 
     def size(self) -> tuple[int, int]:
-        """Returns the number and total size of the files a backup copies."""
-        files = list(self._files())
-        return len(files), sum(path.stat().st_size for path in files)
+        """Returns the number and total size of the files a backup copies.
+
+        A file that goes between the listing and the look at its size counts as nothing: the
+        snapshot leaves it out as well.
+        """
+        sizes: list[int] = []
+        for path in self._files():
+            with contextlib.suppress(FileNotFoundError):
+                sizes.append(path.stat().st_size)
+        return len(sizes), sum(sizes)
 
     def current(self) -> tuple[str, ...]:
         """Returns the files a restore replaces or removes."""
@@ -263,11 +271,16 @@ class LocalData:
         files.remove(_JOURNAL)
 
     def _entries(self) -> list[Path]:
-        """The top-level entries that belong to the backup."""
+        """The top-level entries that belong to the backup.
+
+        Not the probe of a process that starts meanwhile (platform/volumes.py): moved aside by a
+        restore, it would make that process refuse to start.
+        """
+        passing = (_RESTORE_PREFIX, PROBE_PREFIX)
         return [
             entry
             for entry in sorted(self._config.iterdir())
-            if entry.name not in self._exclude and not entry.name.startswith(_RESTORE_PREFIX)
+            if entry.name not in self._exclude and not entry.name.startswith(passing)
         ]
 
     def _files(self) -> Iterator[Path]:

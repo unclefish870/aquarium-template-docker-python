@@ -56,6 +56,17 @@ def test_a_path_that_leaves_the_volume_is_refused(files: ConfigFiles, path: str)
         files.path(path)
 
 
+def test_the_status_tells_a_file_from_everything_else(files: ConfigFiles) -> None:
+    files.write("a/b.txt", b"four")
+    status = files.status("a/b.txt")
+    assert status is not None and status.st_size == 4
+    (files.root / "link").symlink_to(files.root / "a" / "b.txt")
+    (files.root / "way").symlink_to(files.root / "a")
+    (files.root / "loop").symlink_to(files.root / "loop")
+    for other in ("a", "a/none.txt", "a/b.txt/below", "link", "way/b.txt", "loop/b.txt"):
+        assert files.status(other) is None, other
+
+
 def test_a_link_on_the_way_is_never_followed(files: ConfigFiles, tmp_path: Path) -> None:
     outside = tmp_path / "outside"
     outside.mkdir()

@@ -4,6 +4,7 @@ import dataclasses
 import functools
 import io
 import json
+import os
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -200,6 +201,30 @@ def test_an_export_while_the_data_volume_is_away_says_that_it_waits(source: Inst
     )
     assert lines[1].startswith("The document waits on /config")
     assert not source.export(name="now.json").waiting  # /data is back
+
+
+@pytest.mark.parametrize("moment", ["before the look", "before the reading"])
+def test_a_document_delivered_during_its_download_is_sent_all_the_same(
+    source: Installation, monkeypatch: pytest.MonkeyPatch, moment: str
+) -> None:
+    """No local copy stays, so it is on /data from one moment to the next."""
+    source.exports.chmod(0o500)
+    try:
+        source.export(name="later.json")
+    finally:
+        source.exports.chmod(0o700)
+    looked = Outbox.found
+
+    def delivered_meanwhile(self: Outbox, name: str) -> tuple[Path, os.stat_result] | None:
+        assert self.deliver(name)
+        return looked(self, name)
+
+    if moment == "before the look":
+        monkeypatch.setattr(Outbox, "found", delivered_meanwhile)
+    size, _, read = source.documents.download("later.json")
+    source.documents._outbox.deliver_waiting()
+    with read(0, None) as file:
+        assert len(file.read()) == size
 
 
 def test_an_import_brings_the_same_values_into_effect_storing_only_differences(

@@ -54,7 +54,7 @@ from app.platform import signing, system
 from app.platform.config_files import ConfigFiles
 from app.platform.files import parse_json
 from app.platform.gateways.file_gateway import locate
-from app.platform.outbox import Outbox
+from app.platform.outbox import SENT, Outbox
 from app.platform.results import KeptResults
 
 # An archive as it is now: size, modification time and inode; a check holds for this one only.
@@ -183,8 +183,8 @@ class TarArchiveStore:
             raise AdapterError("backup_exists", name=name) from error
         except OSError as error:
             raise AdapterError("backup_unwritable", folder=str(self._config)) from error
-        local = self._outbox.local(name)
-        return local.stat().st_size if local is not None else 0
+        local = self._outbox.found(name)
+        return local[1].st_size if local is not None else 0
 
     def deliver(self, name: str) -> bool:
         """Copies the archive to /data/backups and reads it back; `False` while it waits."""
@@ -251,13 +251,16 @@ class TarArchiveStore:
                 found.modified,
                 lambda start, end: shelf.read(name, start=start, end=end),
             )
-        local = self._outbox.local(name)
+        local = self._outbox.found(name)
         if local is None:
             raise BackupNotFoundError("backup_not_found", name=name)
-        status = local.stat()
+        _, status = local
         modified = datetime.fromtimestamp(status.st_mtime).astimezone()
         return ArchiveFile(
-            name, status.st_size, modified, lambda start, _end: _opened_at(local, start)
+            name,
+            status.st_size,
+            modified,
+            lambda start, _end: self._outbox.reading(name, start=start),
         )
 
     def _named(self, path: Path) -> str:
@@ -283,7 +286,8 @@ class TarArchiveStore:
         inbox = self._files.below(INBOX)
         removed = 0
         for path in inbox.root.glob("*") if inbox.root.is_dir() else ():
-            if path.is_file() and now.timestamp() - path.stat().st_mtime > _INBOX_KEPT:
+            status = inbox.status(path.name)
+            if status is not None and now.timestamp() - status.st_mtime > _INBOX_KEPT:
                 inbox.remove(path.name)
                 removed += 1
         return removed
@@ -314,13 +318,14 @@ class TarArchiveStore:
             info = self._info(entry.path.name, version, own, waiting=False)
             if info is not None:
                 found[info.name] = info
-        for name in (*self._outbox.sent(), *self._outbox.waiting()):
-            local = self._outbox.local(name)
-            if name in found or local is None:
+        # In the order of a delivery, so that one meanwhile hides none.
+        for name in (*self._outbox.waiting(), *self._outbox.sent()):
+            local = None if name in found else self._outbox.found(name)
+            if local is None:
                 continue
-            status = local.stat()
+            path, status = local
             modified = datetime.fromtimestamp(status.st_mtime).astimezone()
-            waiting = name in self._outbox.waiting()
+            waiting = path.parent.name != SENT
             version = (status.st_size, modified, status.st_ino)
             info = self._info(name, version, own, waiting=waiting)
             if info is not None:
@@ -435,10 +440,10 @@ class TarArchiveStore:
         found = self._on_shelf(name)
         if found is not None:
             return found.size, found.modified, found.inode
-        local = self._outbox.local(name)
+        local = self._outbox.found(name)
         if local is None:
             return None
-        status = local.stat()
+        _, status = local
         modified = datetime.fromtimestamp(status.st_mtime).astimezone()
         return status.st_size, modified, status.st_ino
 
@@ -550,10 +555,10 @@ class TarArchiveStore:
             try:
                 raw: IO[bytes] = stack.enter_context(self._shelf.read(name))
             except AdapterError, FileMissingError:
-                local = self._outbox.local(name)
-                if local is None:
+                try:
+                    raw = stack.enter_context(self._outbox.reading(name))
+                except AdapterError, FileMissingError:
                     raise BackupNotFoundError("backup_not_found", name=name) from None
-                raw = stack.enter_context(local.open("rb"))
             yield raw
 
     def _decrypting(self, encrypted: bool, raw: IO[bytes]) -> Reader:
@@ -741,12 +746,3 @@ def _check_key(name: str, version: _Version) -> str:
     """The archive as it is: another size, time or inode (a file put in its place) differs."""
     size, modified, inode = version
     return f"backup-check:{name}:{size}:{modified.timestamp():.6f}:{inode}"
-
-
-@contextmanager
-def _opened_at(path: Path, start: int) -> Iterator[BinaryIO]:
-    """A local archive opened at `start`, never through a symbolic link."""
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
-    with os.fdopen(fd, "rb") as file:
-        file.seek(start)
-        yield file

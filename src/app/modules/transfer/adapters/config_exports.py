@@ -149,13 +149,14 @@ class ConfigExports:
         for folder in root.iterdir():
             if not folder.is_dir() or folder.is_symlink():
                 continue
-            for file in folder.iterdir():
-                status = file.stat()
-                if file.is_file() and max(status.st_mtime, status.st_atime) < limit:
-                    self._files.remove(self._files.relative(file))
+            for file in folder.glob("*"):
+                relative = self._files.relative(file)
+                status = self._files.status(relative)  # `None`: fetched and removed meanwhile
+                if status is not None and max(status.st_mtime, status.st_atime) < limit:
+                    self._files.remove(relative)
                     removed += 1
-            if not any(folder.iterdir()):
-                self._files.remove_tree(self._files.relative(folder))
+            # Only while it is empty: the account may begin a new file at this moment.
+            self._files.remove_empty(self._files.relative(folder))
         return removed
 
     def _found(self, relative: PurePosixPath, name: str) -> Path:
