@@ -1,15 +1,18 @@
 """The connection to the program's own external database (DAT-13), one pool per process.
 
-The connection is made of settings from the environment (`DB_DIALECT`, `DB_HOST`, `DB_PORT`,
-`DB_NAME`, `DB_USER`) and the password, the Docker secret `db_password` or the variable
-`DB_PASSWORD` as the user chose (SEC-05); the URL is built from these parts, never as a text with
-the password in it. `DB_DIALECT` chooses among PostgreSQL, MariaDB, MySQL and SQLite, which is a
-file at the path in `DB_NAME` and has no host, user or password. Without a host or a file the
-gateway is silent: nothing connects, and SQLAlchemy is never imported. What the four do
-differently is in dialects.py.
+The connection is made of settings from the environment. A SQLite database is a file at the path
+in `DB_NAME`. Without a database the gateway is silent: nothing connects, and SQLAlchemy is never
+imported. What the databases do differently is in dialects.py.
 
+# aquarium:begin part database-servers
+- Servers: `DB_DIALECT` chooses among PostgreSQL, MariaDB, MySQL and SQLite. A server has
+  `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and the password, the Docker secret `db_password` or
+  the variable `DB_PASSWORD` as the user chose (SEC-05); the URL is built from these parts, never
+  as a text with the password in it. The first connection of a process refuses a server that is
+  too old or another database than `DB_DIALECT` says.
+# aquarium:end part database-servers
 - Pool: `pool_size` connections per process, `max_overflow` on top for a moment, each checked
-  before use and replaced after 30 minutes. A child made by `fork` drops the inherited pool
+  before use. A child made by `fork` drops the inherited pool
   without closing the parent's connections, as SQLAlchemy asks.
 - Not reachable: connecting is tried a few times (stamina), then the command fails with
   `ExternalDatabaseUnavailableError`, which names host and database, never user or password.
@@ -22,14 +25,12 @@ differently is in dialects.py.
 - Waiting: while a statement runs or a connection is made, a web worker's thread stands on its
   waiting board, so that the steward does not count its request as one that uses the CPU
   (platform/waiting_board.py).
-- The server: the first connection of a process refuses one that is too old or another database
-  than `DB_DIALECT` says.
 - Capabilities: what the database can do follows from its dialect (`capabilities_of`); the
   migrations and the backup act on it, never on the dialect's name.
-- A refused statement: its SQLSTATE, or the number of MariaDB, MySQL and SQLite, tells whether a
-  later attempt may pass (a lost connection, a serialization failure or deadlock, a lock, a
-  statement timeout, the server short of resources or shutting down); every other refusal is a
-  `RefusedError`, and a job is not tried again (DAT-10).
+- A refused statement: its SQLSTATE or the database's own number tells whether a later attempt
+  may pass (a lost connection, a serialization failure or deadlock, a lock, a statement timeout,
+  a database short of resources); every other refusal is a `RefusedError`, and a job is not tried
+  again (DAT-10).
 """
 
 import os
@@ -51,12 +52,18 @@ from app.platform.gateways.relational_gateway import dialects
 from app.platform.gateways.relational_gateway.dialects import capabilities_of
 
 if TYPE_CHECKING:
-    from sqlalchemy import URL, Connection, Engine
+    from sqlalchemy import (
+        URL,  # aquarium:part database-servers
+        Connection,
+        Engine,
+    )
     from sqlalchemy.orm import Session
 
+# aquarium:begin part database-servers
 SECRET = "db_password"  # noqa: S105 - the secret's name
 POOL_RECYCLE_SECONDS = 30 * 60
 CONNECT_TIMEOUT_SECONDS = 2  # one attempt to connect; a host that does not answer fails fast
+# aquarium:end part database-servers
 ATTEMPTS = 3
 RETRY_SECONDS = 5.0  # all attempts together
 
@@ -66,7 +73,7 @@ class ExternalDatabaseUnavailableError(AdapterError):
 
 
 class ExternalDatabaseMissingError(ConfigError):
-    """The command needs the external database, but none is set up (`DB_HOST` is empty)."""
+    """The command needs the external database, but none is set up."""
 
 
 class ExternalDatabaseOutdatedError(AppError):
@@ -121,8 +128,10 @@ class ExternalDatabase:
 
     Args:
         settings: Where the database is.
+        # aquarium:begin part database-servers
         password: Reads the Docker secret `db_password` or the variable `DB_PASSWORD`; `None`
             when neither is set.
+        # aquarium:end part database-servers
         engine: Makes the engine instead of the settings, for tests (SQLite in memory).
         ready: Checks the tables before the first unit of work of this process and raises when
             they do not belong to this version; `None` checks nothing.
@@ -131,17 +140,18 @@ class ExternalDatabase:
     def __init__(
         self,
         settings: ExternalDbSettings,
-        password: Callable[[], str | None],
+        password: Callable[[], str | None],  # aquarium:part database-servers
         *,
         engine: Callable[[], Engine] | None = None,
         ready: Callable[[Connection], None] | None = None,
     ) -> None:
         self._settings = settings
-        self._password = password
+        self._password = password  # aquarium:part database-servers
         self._make = engine or self._new_engine
         self._given = engine is not None
-        self._dialect = settings.dialect.partition("+")[0]
-        self._server_known = False
+        self._dialect = settings.dialect.partition("+")[0]  # aquarium:part database-servers
+        # aquarium:without database-servers self._dialect = "sqlite"
+        self._server_known = False  # aquarium:part database-servers
         self._ready = ready
         self._checked = ready is None
         self._engine: Engine | None = None
@@ -155,19 +165,25 @@ class ExternalDatabase:
     @property
     def configured(self) -> bool:
         """Whether the program has an external database."""
-        return bool(self._settings.host) or self._given or self.file is not None
+        if self._settings.host:  # aquarium:part database-servers
+            return True  # aquarium:part database-servers
+        return self._given or self.file is not None
 
     @property
     def file(self) -> Path | None:
-        """The SQLite file, or `None` for a database on a server."""
-        return Path(self._settings.name) if self._dialect == "sqlite" else None
+        """The SQLite file, or `None` when the database is none."""
+        name = self._settings.name
+        return Path(name) if self._dialect == "sqlite" else None  # aquarium:part database-servers
+        # aquarium:without database-servers return Path(name) if name else None
 
     @property
     def shown(self) -> str:
         """The database and where it is, for messages; never the user or the password."""
-        if self.file is not None:
-            return str(self.file)
-        return f"{self._settings.name} on {self._settings.host}:{self._port()}"
+        # aquarium:begin part database-servers
+        if self.file is None:
+            return f"{self._settings.name} on {self._settings.host}:{self._port()}"
+        # aquarium:end part database-servers
+        return str(self.file)
 
     @property
     def capabilities(self) -> DatabaseCapabilities:
@@ -265,14 +281,14 @@ class ExternalDatabase:
     def check(self) -> Check:
         """Connects once, without trying again, and asks for an answer; never raises.
 
-        A server that is another database than set, or too old, is none the program can work with.
+        A database the program cannot work with, such as an older server, counts as none.
         """
         from sqlalchemy.exc import SQLAlchemyError  # noqa: PLC0415 - only with a database
 
         start = time.monotonic()
         try:
             with self.engine().connect() as connection:
-                dialects.require_server(connection)
+                dialects.require_server(connection)  # aquarium:part database-servers
                 connection.exec_driver_sql("SELECT 1").close()
         except SQLAlchemyError, AppError, OSError:
             return Check(reachable=False, seconds=None)
@@ -285,7 +301,7 @@ class ExternalDatabase:
                 self._engine.dispose()
                 self._engine = None
             self._checked = self._ready is None
-            self._server_known = False
+            self._server_known = False  # aquarium:part database-servers
 
     def forget_inherited(self) -> None:
         """Drops the pool a child inherited by `fork`, leaving the parent's connections open."""
@@ -294,7 +310,10 @@ class ExternalDatabase:
             engine.dispose(close=False)
 
     def _connect(self, attempts: int = ATTEMPTS) -> Connection:
-        from sqlalchemy.exc import DBAPIError, InvalidRequestError  # noqa: PLC0415 - only with one
+        from sqlalchemy.exc import (  # noqa: PLC0415 - only with a database
+            DBAPIError,
+            InvalidRequestError,  # aquarium:part database-servers
+        )
 
         engine = self.engine()
 
@@ -305,6 +324,7 @@ class ExternalDatabase:
                 return engine.connect()
             except DBAPIError as error:
                 raise _ConnectFailed(error) from None
+            # aquarium:begin part database-servers
             except InvalidRequestError:
                 if self._dialect != "mariadb":
                     raise
@@ -312,6 +332,7 @@ class ExternalDatabase:
                 raise ConfigError(
                     "external_db_other_server", expected="MariaDB", found="MySQL"
                 ) from None
+            # aquarium:end part database-servers
 
         connect = retries.retry(on=_ConnectFailed, attempts=attempts, timeout=RETRY_SECONDS)(
             attempt
@@ -321,6 +342,7 @@ class ExternalDatabase:
                 connection = connect()
         except _ConnectFailed as failed:
             raise self.unavailable() from failed
+        # aquarium:begin part database-servers
         if not self._server_known:
             try:
                 dialects.require_server(connection)
@@ -328,6 +350,7 @@ class ExternalDatabase:
                 connection.close()
                 raise
             self._server_known = True
+        # aquarium:end part database-servers
         return connection
 
     def refused(self, error: Exception) -> AdapterError:
@@ -335,42 +358,47 @@ class ExternalDatabase:
         return refusal(error, "external_db_refused", database=self.shown)
 
     def unavailable(self) -> ExternalDatabaseUnavailableError:
-        """The error of a database that cannot be reached, naming host and database only."""
-        if self.file is not None:
+        """The error of a database that cannot be reached, naming only where it is."""
+        # aquarium:begin part database-servers
+        if self.file is None:
             return ExternalDatabaseUnavailableError(
-                "external_db_file_unavailable", file=str(self.file)
+                "external_db_unavailable", database=self._settings.name, host=self._settings.host
             )
-        return ExternalDatabaseUnavailableError(
-            "external_db_unavailable", database=self._settings.name, host=self._settings.host
-        )
+        # aquarium:end part database-servers
+        return ExternalDatabaseUnavailableError("external_db_file_unavailable", file=self.shown)
 
     def _new_engine(self) -> Engine:
         from sqlalchemy import QueuePool, create_engine  # noqa: PLC0415 - only with a database
 
-        settings, file = self._settings, self.file
+        settings = self._settings
+        file = self.file  # aquarium:part database-servers
+        # aquarium:without database-servers file = Path(settings.name)
         # One pool for every database. Values of statements stay out of error messages and so out
         # of the log (LOG-11).
-        if file is not None:
+        # aquarium:begin part database-servers
+        if file is None:
             return create_engine(
-                "sqlite://",
-                creator=lambda: dialects.open_sqlite(file),
-                poolclass=QueuePool,
+                self._url(),
                 pool_size=settings.pool_size,
                 max_overflow=settings.max_overflow,
+                pool_pre_ping=True,
+                pool_recycle=POOL_RECYCLE_SECONDS,
                 hide_parameters=True,
+                # PostgreSQL's default, for MariaDB and MySQL too, whose own is another.
+                isolation_level="READ COMMITTED",
+                connect_args=dialects.connect_args(self._dialect, CONNECT_TIMEOUT_SECONDS),
             )
+        # aquarium:end part database-servers
         return create_engine(
-            self._url(),
+            "sqlite://",
+            creator=lambda: dialects.open_sqlite(file),
+            poolclass=QueuePool,
             pool_size=settings.pool_size,
             max_overflow=settings.max_overflow,
-            pool_pre_ping=True,
-            pool_recycle=POOL_RECYCLE_SECONDS,
             hide_parameters=True,
-            # PostgreSQL's default, for MariaDB and MySQL too, whose own is another.
-            isolation_level="READ COMMITTED",
-            connect_args=dialects.connect_args(self._dialect, CONNECT_TIMEOUT_SECONDS),
         )
 
+    # aquarium:begin part database-servers
     def _port(self) -> int | None:
         """The port as set, or the usual one of the database."""
         return self._settings.port or dialects.DATABASES[self._dialect].port
@@ -394,6 +422,8 @@ class ExternalDatabase:
             port=self._port(),
             database=settings.name,
         )
+
+    # aquarium:end part database-servers
 
 
 def _wait_outside(engine: Engine) -> None:

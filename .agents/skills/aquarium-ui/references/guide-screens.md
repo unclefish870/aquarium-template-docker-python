@@ -127,7 +127,7 @@ Build one only after §3 of the skill found nothing. Then:
 
 Sentence case everywhere, no capitals for labels, no exclamation marks, no filler. One name for one thing through
 the whole program, the same in the CLI's messages (shared text keys). The people who sign in are *users*. Aquarium's
-own parts keep their names (Steward, Watcher, Scribe …) in every language.
+own parts keep their names (Steward, Watcher, Halo …) in every language.
 
 ## 6. Icons
 

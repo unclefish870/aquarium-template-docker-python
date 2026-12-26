@@ -42,12 +42,14 @@ def test_network_and_fuse_file_systems_are_recognized(kind: str | None, network:
     assert is_network(kind) is network
 
 
+@pytest.mark.texts
 def test_a_local_writable_volume_passes_the_self_test(tmp_path: Path) -> None:
     check_config_volume(tmp_path, _mounts(tmp_path, f"/dev/sda1 {tmp_path} ext4 rw 0 0\n"))
     assert self_test(tmp_path)
     assert not list(tmp_path.glob(volumes.PROBE_PREFIX + "*"))
 
 
+@pytest.mark.texts
 def test_checks_running_at_the_same_time_do_not_disturb_each_other(tmp_path: Path) -> None:
     with ThreadPoolExecutor(8) as pool:
         assert all(pool.map(self_test, [tmp_path] * 16))

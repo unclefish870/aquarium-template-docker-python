@@ -14,6 +14,9 @@ import convert as conv
 import setup as setup_tool
 from blocks import ROOT
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
+
 
 @pytest.fixture(autouse=True)
 def _clean_git_env(monkeypatch: pytest.MonkeyPatch) -> None:

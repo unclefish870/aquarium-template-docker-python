@@ -18,9 +18,10 @@ and data in external folders or in a database another system owns.
 <!-- aquarium:begin block external-db -->
 
 With an external database of its own ([data.md](data.md)), every backup has a second part: all tables, the last number
-each of them gave, and the revisions it is at, every table from the same moment. Its form is the same for PostgreSQL,
-MariaDB, MySQL and a SQLite file, so a backup of one restores into any other
-([data.md](data.md#moving-to-another-database)). The database must be reachable: while it is away, a backup fails and
+each of them gave, and the revisions it is at, every table from the same moment.
+Its form is the same for PostgreSQL, MariaDB, MySQL and a SQLite file, so a backup of one restores into any other <!-- aquarium:part database-servers -->
+([data.md](data.md#moving-to-another-database)). <!-- aquarium:part database-servers -->
+The database must be reachable: while it is away, a backup fails and
 says so, the backup before an update too, so that an update never migrates without a backup of both parts. The export is
 made on `/config` first, like the rest, and needs room there as large as the database's tables.
 
@@ -50,8 +51,9 @@ it fetches and checks the archive, makes the safety backup and lays the data out
 on as before. The second half is the switch, which `serve` makes (`restore_switch`): the Stewards hold new requests,
 every process with a database ends, the Watcher ends one that is still there after five seconds, and no document is
 written meanwhile (the lock `locks/documents.lock`); a child of `serve` then switches the files while none has them
-open, empties Halo 2, the rack cache, and moves the version counters, so that no copy of the data before is taken for
-the restored data. Then every process starts again, and the requests that waited go on. From the end of the first half
+open and moves the version counters, so that no cached copy of the data before is taken for the restored data.
+It also empties Halo 2, the rack cache. <!-- aquarium:part rack-cache -->
+Then every process starts again, and the requests that waited go on. From the end of the first half
 to the end of the switch the program is in maintenance: the web shows its maintenance page, no job starts, and a
 command started meanwhile waits until the switch is over. A switch that does not begin within two minutes is given up,
 and the data stays as it was. While `serve` does not run, the command line that started the restore makes the switch
@@ -216,7 +218,8 @@ check `example` compares the records with `/data/files`.
 A restore brings both parts back together, because the database's revisions must fit the program's. When the database
 cannot be reached and the program has to run again at once, `restore <name> --internal-only` (on the backups page the
 check box "Only the data on /config") restores `/config` alone; the database keeps what it holds and is migrated at the
-next start, on MariaDB and MySQL with `migrate external`.
+next start.
+On MariaDB and MySQL it is migrated with `migrate external`. <!-- aquarium:part database-servers -->
 
 One moment remains in which a stopped program cannot bring both parts back together, because a database and files
 never change in one step: when it is stopped after the database took the restored data and before the switch of
@@ -224,18 +227,22 @@ never change in one step: when it is stopped after the database took the restore
 restore the same archive again; the backup the restore made of the state before it holds that state, if it is the one
 wanted after all.
 
-When the restore of the database fails, its old state comes back. PostgreSQL and a SQLite file do that in one
-transaction. MariaDB and MySQL cannot: there the old tables stay in the database under other names (`aquarium_old_…`)
-until the restored ones are complete, so the server needs room for both. If the program or the server is stopped in
-between, the tables are incomplete and the table `aquarium_restore` stays behind: every command that needs the database
-fails with `external_db_interrupted` and names the backup with the state before. Restore that backup, or the one you
-wanted, and the database is whole again. When only the old tables could not be removed at the end, the restored data is
-complete and the log says `external_db_old_tables`: they take room until the next restore removes them.
+When the restore of the database fails, its old state comes back: the restore is one transaction.
 
-When the backup holds the external database but none is set up here (`DB_HOST` is empty and `DB_DIALECT` names no SQLite
-file, for example on a new computer), the preview says so, and a yes restores `/config` alone: in the terminal, on the
-backups page and on the setup page. To get the database back as well, set it up first and restore again. With `--yes`
-nobody is asked, so the restore stops and names `--internal-only`.
+<!-- aquarium:begin part database-servers -->
+That holds for PostgreSQL and a SQLite file. MariaDB and MySQL cannot: there the old tables stay in the database under
+other names (`aquarium_old_…`) until the restored ones are complete, so the server needs room for both. If the program
+or the server is stopped in between, the tables are incomplete and the table `aquarium_restore` stays behind: every
+command that needs the database fails with `external_db_interrupted` and names the backup with the state before. Restore
+that backup, or the one you wanted, and the database is whole again. When only the old tables could not be removed at
+the end, the restored data is complete and the log says `external_db_old_tables`: they take room until the next restore
+removes them.
+
+<!-- aquarium:end part database-servers -->
+When the backup holds the external database but none is set up here, for example on a new computer, the preview says so,
+and a yes restores `/config` alone: in the terminal, on the backups page and on the setup page. To get the database back
+as well, set it up first and restore again. With `--yes` nobody is asked, so the restore stops and names
+`--internal-only`.
 <!-- aquarium:end block external-db -->
 
 ## See also

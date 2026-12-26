@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // The metrics (LOG-13), for administrators: the Core Web Vitals the browsers measured of this interface, each with
 // how often it was good, needed improvement or was poor, then the requests by URL pattern, the commits of SQLite and
-// the tries lost against other writers, the waits for the rack cache and the cache entries it refused, the most
-// measured first. The same numbers as /metrics, summed over every process; polled.
+// the tries lost against other writers, and what the caches waited for and refused, the most measured first. The same
+// numbers as /metrics, summed over every process; polled.
 import { Gauge } from "@lucide/vue";
 import { useQuery } from "@pinia/colada";
 import { BAlert, BProgress, BProgressBar } from "bootstrap-vue-next";
@@ -40,8 +40,10 @@ const tables = computed(() => [
   { name: "requests", found: rows(series.value, "request") },
   { name: "waits", found: rows(series.value, "sqlite_commit") },
   { name: "retries", found: rows(series.value, "sqlite_retry") },
+  // aquarium:begin part rack-cache
   { name: "cache_waits", found: rows(series.value, "cache_wait") },
   { name: "cache_refused", found: rows(series.value, "cache_refused") },
+  // aquarium:end part rack-cache
 ]);
 
 /** A web vital as one reads it: the layout shift score to three places, the others in whole milliseconds. */

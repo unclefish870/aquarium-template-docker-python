@@ -43,6 +43,7 @@ def _problems(compose: dict[str, Any]) -> list[str]:
     return problems
 
 
+@pytest.mark.texts
 @pytest.mark.parametrize("path", _targets(), ids=lambda p: str(p.relative_to(ROOT)))
 def test_every_long_running_container_limits_its_log(path: Path) -> None:
     compose = yaml.safe_load(path.read_text(encoding="utf-8"))

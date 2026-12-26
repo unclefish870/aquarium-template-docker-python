@@ -170,9 +170,17 @@ def test_a_database_brings_its_companions_and_only_config_is_known() -> None:
     assert "files/" not in known
 
 
-def test_the_block_of_an_entry_comes_from_its_region() -> None:
-    blocks = {place.name: place.block for place in PLACES}
-    assert blocks["external_db.revision"] == "external-db"  # aquarium:block external-db
-    assert blocks["checksum_run"] == "example-db"  # aquarium:block example-db
-    assert blocks["core.sqlite"] is None
-    assert blocks["originals/"] is None
+def test_an_entry_knows_the_regions_of_the_markers_around_it() -> None:
+    text = (  # `@` keeps the markers from being some of this file
+        "[[place]]\n# @begin block outer\n# @begin part inner\n[[place]]\n"
+        "# @end part inner\n[[place]]\n# @end block outer\n[[place]]\n"
+    ).replace("@", "aquarium:")
+    lines = data_map.lines_with_regions(text)
+    around = [regions for line, regions in lines if line == "[[place]]"]
+    assert around == [(), ("block outer", "part inner"), ("block outer",), ()]
+    marker = "<!-- aquarium" + ":{} -->"
+    assert data_map.line_markers(around[1]) == [marker.format(one) for one in around[1]]
+    regions = {place.name: place.regions for place in PLACES}
+    assert regions["external_db.revision"] == ("block external-db",)  # aquarium:block external-db
+    assert regions["checksum_run"] == ("block example-db",)  # aquarium:block example-db
+    assert regions["originals/"] == ()

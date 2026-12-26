@@ -8,8 +8,8 @@ how it offers checks beyond the minimum. The binding rules are QUA-10, QUA-11 an
 
 | Moment | Command | Then |
 | --- | --- | --- |
-| while working on a step | the tests of the file at hand: `scripts/dev pytest <path>`, `scripts/dev scripts/vue.py related <file>` | quick feedback; it decides nothing |
-| a step is done | `scripts/gates check` | green: the step may count as done and be committed |
+| while working on a step | only the tests of the file at hand: `scripts/dev pytest <path>`, `scripts/dev scripts/vue.py related <file>`; no whole level | quick feedback; it decides nothing |
+| a step is done, with its tests and documents | `scripts/gates check`, once | green: the step may count as done and be committed |
 | every commit | `scripts/gates fast`, run by the pre-commit hook | never `--no-verify` |
 | a milestone ends | `scripts/gates verify`, then `scripts/gates mutation` when the test package is `heavy` or `complete` | the milestone report names both results, or that the package has no mutation testing |
 | a release, the closing milestone | tell the user that it takes long (up to 15 minutes, more when Aquarium Core changed), then `scripts/gates full`, and `mutation` as above | the readiness check or the final report names both |
@@ -24,20 +24,24 @@ cannot run: say so in the report (REV-03), never call the step done as if they h
 and adds what the difference can break: the integration tests after a change of Python code, tests or configuration; the
 Vitest tests of the changed frontend files (all of them after a change of the frontend's configuration); the browser
 tests after a change of the interface, the web entry point, the kernel, texts or tokens; the image and its end-to-end
-tests after a change of the Dockerfile, the packages or the entry points (about 5 minutes more). Without a recorded
-state, after work on another machine for one, it runs everything; that takes longer and is expected. `verify` runs all
-tests with coverage and the audits, and compares with its own last green state (`.git/aquarium/verify-green`, which a
-green `full` writes too) to decide about the image gates; `full` always runs them.
+tests after a change of the Dockerfile, the packages or the entry points (about 5 minutes more). A change of tests alone
+runs those tests and the ones that use a changed helper; a text alone (Markdown, `docs/`) only the hooks and the tests
+that read texts. A file of a kind the script does not know runs everything. The table in `docs/development.md` ("The
+gates") says it for every part. Without a recorded state, after work on another machine for one, it runs everything;
+that takes longer and is expected. `verify` runs all tests with coverage and the audits, and compares with its own last
+green state (`.git/aquarium/verify-green`, which a green `full` writes too) to decide about the image gates; `full`
+always runs them.
 
-A level consists of parts: the hooks (`static`), the unit, contract and structural tests (`quick`), the integration
-tests, the tests with programs of their own (`programs`), the browser tests, those that run alone (`serial`), Vitest,
-the audits, the history, and each test of the image. Each records its green state in `.git/aquarium/parts/`: a hash of
-every file the part can depend on, with the level and the package. The same part on the same files is not run again,
-neither by the next level nor by the commit hook. So a commit right after a green `check` takes only the hooks, a red
-`full` goes on where it stopped, and after a change of one test of the image only that test runs. What a part leaves
-out stands in `leaves_out` in `scripts/gates`; every other file, a new one too, runs it again, and a test that reads a
-file its part leaves out fails. The audits of the packages count for a day. `rm -r .git/aquarium/parts` makes every
-part run again; that is needed only when the computer itself is in doubt (a damaged image, a full disk).
+A level consists of parts: the hooks (`static`), the unit, contract and structural tests (`quick`, and `texts` for those
+that read the repository's texts), the integration tests, the tests with programs of their own (`programs`), the browser
+tests, those that run alone (`serial`), Vitest, the audits, the history, and each test of the image. Each records its
+green state in `.git/aquarium/parts/`: a hash of every file the part can depend on, with the level and the package. The
+same part on the same files is not run again, neither by the next level nor by the commit hook. So a commit right after
+a green `check` takes only the hooks, a red `full` goes on where it stopped, and after a change of one test of the image
+only that test runs. What a part leaves out stands in `leaves_out` in `scripts/gates`; every other file, a new one too,
+runs it again, and a test that reads a file its part leaves out fails. The audits of the packages count for a day. `rm
+-r .git/aquarium/parts` makes every part run again; that is needed only when the computer itself is in doubt (a damaged
+image, a full disk).
 
 With every test package `check`, `verify` and `full` also compare the files of Aquarium Core (`core`, `block.*` and
 `language.*` in `config/build/blocks.toml`) with `.git/aquarium/core-green`. While Aquarium Core has not changed since

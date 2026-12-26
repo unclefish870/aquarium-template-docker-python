@@ -143,6 +143,7 @@ in `pyproject.toml`, `python_version` of mypy and `target-version` of ruff. Then
 writes the archive entries, and `uv lock` must find wheels for both architectures for every package; a package without
 them keeps the previous Python (W5, the user decides).
 
+<!-- aquarium:begin variant reef -->
 **The SQLite inside Python.** The program's databases run through sqlite-multiwriter, tested with exactly the SQLite
 of the bundled Python: `[sqlite_multiwriter] sqlite` in `targets.toml`. Every start compares it with
 `sqlite3.sqlite_version` and refuses to start on a difference (`platform/database_engine.py`). A new Python build that
@@ -151,6 +152,7 @@ SQLite matches, or take the pair from a standards update that tested it. Changin
 `version` in a project is a change of the data's core: only with the user's yes and a green `scripts/gates full`. A
 version with a label such as `+patched.1` is built with the patch of its name in `config/build/patches/`: for a newer
 one, check first whether it still needs the patch (the exit condition in `docs/build.md`, STK-08).
+<!-- aquarium:end variant reef -->
 
 **Node.js, actionlint, gitleaks, syft, zizmor, oasdiff, the browser.** The version in `[tools]` (the browser follows the Playwright pin in
 `uv.lock`), then `scripts/update_toolchain update`. A Node.js major also raises what the npm packages may require;

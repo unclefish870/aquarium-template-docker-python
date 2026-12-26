@@ -61,6 +61,7 @@ def test_asking_never_takes_the_lock_from_a_process_that_wants_it(tmp_path: Path
         asker.join()
 
 
+# aquarium:begin part rack-cache
 def test_a_key_s_lock_excludes_the_same_key_only_also_within_one_process(tmp_path: Path) -> None:
     """One byte per key in one file; each call opens the file anew, so threads exclude too."""
     path = tmp_path / "cache" / "compute.lock"
@@ -71,3 +72,6 @@ def test_a_key_s_lock_excludes_the_same_key_only_also_within_one_process(tmp_pat
     with locks.key_held(path, "a") as after:
         assert after
     assert path.stat().st_size == 0  # one file for every key, holding nothing
+
+
+# aquarium:end part rack-cache

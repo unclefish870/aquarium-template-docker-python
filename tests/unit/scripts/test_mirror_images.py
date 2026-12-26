@@ -51,7 +51,7 @@ echo "dev $*" >>"$CALLS"
 
 
 def _project(tmp_path: Path, *, images: str, repository: str = "jane/ledger") -> Path:
-    """A copy of the script and a targets.toml without the blocks' images (postgres)."""
+    """A copy of the script and a targets.toml without the images of a block."""
     project = tmp_path / "project"
     (project / "scripts").mkdir(parents=True)
     (project / "config" / "build").mkdir(parents=True)

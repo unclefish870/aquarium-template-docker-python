@@ -28,6 +28,9 @@ from app.platform.files import parse_json
 from conftest import logged
 from databases import live
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
+
 ANNA = Requester("anna", "operate", frozenset())
 
 

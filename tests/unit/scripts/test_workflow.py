@@ -142,6 +142,7 @@ def test_the_release_gates_run_no_step_of_the_script_beside_the_tag() -> None:
     assert checked == ["gates", "build"]
 
 
+@pytest.mark.texts
 def test_the_release_gates_record_core_green_as_the_ci_does(
     repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -243,6 +244,7 @@ class _Gates:
         return self.code
 
 
+@pytest.mark.texts
 def test_green_records_the_merge_base_of_a_pull_request(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -254,6 +256,7 @@ def test_green_records_the_merge_base_of_a_pull_request(
     assert _recorded(repo, "green") == _tree(repo, main)
 
 
+@pytest.mark.texts
 def test_green_on_main_records_nothing_and_a_push_its_merge_base_with_main(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -266,6 +269,7 @@ def test_green_on_main_records_nothing_and_a_push_its_merge_base_with_main(
     assert _recorded(repo, "green") == _tree(repo, "main")
 
 
+@pytest.mark.texts
 def test_green_without_origin_main_takes_the_commit_before_the_push(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -281,6 +285,7 @@ def test_green_without_origin_main_takes_the_commit_before_the_push(
     assert _recorded(repo, "green") == _tree(repo, before)
 
 
+@pytest.mark.texts
 def test_core_green_records_only_a_commit_of_this_history(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -295,6 +300,7 @@ def test_core_green_records_only_a_commit_of_this_history(
     assert _recorded(repo, "verify-green") == _tree(repo, main)
 
 
+@pytest.mark.texts
 @pytest.mark.parametrize(
     ("event", "ref", "base"),
     [
@@ -321,6 +327,7 @@ def test_mutation_mutates_what_changed_since_its_base(
     assert _recorded(repo, "mutation-green") == (_tree(repo, commits[base]) if base else None)
 
 
+@pytest.mark.texts
 def test_mutation_on_main_without_the_commit_before_takes_its_parent(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -333,6 +340,7 @@ def test_mutation_on_main_without_the_commit_before_takes_its_parent(
     assert _recorded(repo, "mutation-green") == _tree(repo, "HEAD~1")
 
 
+@pytest.mark.texts
 def test_mutation_never_counts_from_before_the_setup_commit(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -350,6 +358,7 @@ def test_mutation_never_counts_from_before_the_setup_commit(
     assert gates.calls == [("mutation", "--package", "heavy", "--part", "python-1/2")]
 
 
+@pytest.mark.texts
 def test_mutation_falls_back_to_the_last_green_run_on_main(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -363,6 +372,7 @@ def test_mutation_falls_back_to_the_last_green_run_on_main(
     assert _recorded(repo, "mutation-green") == _tree(repo, green)
 
 
+@pytest.mark.texts
 def test_a_shard_of_the_template_names_its_report_and_mutates_its_part(
     repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -617,6 +627,7 @@ def _plan_of(capsys: pytest.CaptureFixture[str]) -> dict[str, str]:
     return dict(line.split("=", 1) for line in capsys.readouterr().out.splitlines())
 
 
+@pytest.mark.texts
 def test_a_patch_of_an_older_line_moves_no_tag_of_a_newer_one(
     project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -649,6 +660,7 @@ def test_a_patch_of_an_older_line_moves_no_tag_of_a_newer_one(
     assert plan["commit_sha"] == _git(project, "rev-parse", "HEAD")
 
 
+@pytest.mark.texts
 @pytest.mark.parametrize(
     ("tag", "version", "message"),
     [
@@ -667,6 +679,7 @@ def test_the_release_refuses_a_tag_that_is_no_release_of_the_project(
         workflow.main(["release-plan"])
 
 
+@pytest.mark.texts
 def test_the_release_needs_the_tag_checked_out(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -676,6 +689,7 @@ def test_the_release_needs_the_tag_checked_out(
         workflow.main(["release-plan"])
 
 
+@pytest.mark.texts
 def test_the_template_releases_nothing_with_the_projects_workflow(
     project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -687,6 +701,7 @@ def test_the_template_releases_nothing_with_the_projects_workflow(
     assert (plan["should_run"], plan["publish"], plan["green_sha"]) == ("false", "false", "")
 
 
+@pytest.mark.texts
 @pytest.mark.usefixtures("project")
 def test_the_release_notes_are_the_tag_s_section_of_the_changelog(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path

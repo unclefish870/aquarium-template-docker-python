@@ -24,8 +24,9 @@ store has a bound, the Regulator fits the program to the machine), **Everything 
 and **Shown, not claimed**. ARC-15 states each with what follows from it and how it is checked.
 
 Aquarium Core's own parts carry names, used the same way in the code, the logs, `status` and this document: the
-**Steward**, the **Watcher**, the **Regulator**, the **Scribe**, **Aquarium Halo**, the **Aquarium Gateways** and the
-**Aquarium CLI**. Everything else is a proven package used by its rule of use.
+**Steward**, the **Watcher**, the **Regulator**, **Aquarium Halo**, the **Aquarium Gateways** and the **Aquarium CLI**.
+The process that writes the program's documents is the **Scribe**. <!-- aquarium:variant reef -->
+Everything else is a proven package used by its rule of use.
 
 ## Layers
 
@@ -66,7 +67,7 @@ flowchart TB
 | Package | Holds | May import |
 | --- | --- | --- |
 | `app.kernel` | errors, exit codes, events, settings, paths, the requester; the standard library only | the standard library |
-| `app.platform` | services every module shares: loading files, settings, logging, i18n, secrets, the writers of `/config` (`ConfigFiles`, the Scribe), the database with multiwriter, Aquarium Halo, the gateways to the outside, the tool runner, notifications, the Regulator | `app.kernel`, third-party libraries |
+| `app.platform` | services every module shares: loading files, settings, logging, i18n, secrets, the writers of `/config`, the databases, Aquarium Halo, the gateways to the outside, the tool runner, notifications, the Regulator | `app.kernel`, third-party libraries |
 | `app.modules.<m>.domain` | the module's values and rules, as frozen dataclasses (ARC-07) | `app.kernel` |
 | `app.modules.<m>.application` | use cases and the ports they need (`Protocol`, ARC-06) | its own domain, `app.kernel` |
 | `app.modules.<m>.adapters` | what fulfills the ports: Django models, files, external programs | its ports and domain, `app.kernel`, `app.platform`, libraries |
@@ -105,7 +106,7 @@ one adapter for the program and a fake for the tests; a contract test runs the s
 
 | Module | Ports | Adapters |
 | --- | --- | --- |
-| `system` | settings repository and transfer, audit trail, activity, metrics, probes, tool directory | Django models in the core database, JSON settings documents, the machine (`/proc`, cgroups), TinyDB |
+| `system` | settings repository and transfer, audit trail, activity, metrics, probes, tool directory | Django models in the core database, JSON settings documents, the program's documents, the machine (`/proc`, cgroups) |
 | `accounts` | user store, preference store | Django's users and sessions, preferences as settings of the user |
 | `jobs` | queue and job store, output store, processes, capacity, workers, task | Django models, child processes, the container's cgroup |
 | `schedules` | schedule store, command lines, cron, owners, runs | Django models; the catalog and the queue through the entry points |
@@ -114,7 +115,7 @@ one adapter for the program and a fake for the tests; a contract test runs the s
 | `transfer` | upload store, exports, the purposes modules register | files on `/config` (unfinished uploads, `outbox/downloads/`) |
 | `protection` | undo log, originals | Django models, copies below `/data/originals` |
 | `example` | file store, checksummer, exclusion store, fingerprint store, run history, foreign catalog, change guard | the file gateway, `sha256sum` through the tool runner, Django models, SQLAlchemy models | <!-- aquarium:block example -->
-| `dashboard` | layout store | TinyDB, one document per account (`documents/dashboard.tinydb`) | <!-- aquarium:block dashboard -->
+| `dashboard` | layout store | the program's documents, one per account | <!-- aquarium:block dashboard -->
 | `vault` | user secret store | Django models in the core database, the secrets sealed | <!-- aquarium:block user-secrets -->
 
 An external program opens only local paths, and a file on a WebDAV or SFTP server has none. So a program's file reaches
@@ -132,14 +133,15 @@ data has exactly one tool, and nothing reaches its data past that tool:
 
 | World | Side | Tool | Place |
 | --- | --- | --- | --- |
-| `core.sqlite`, `program.sqlite` | Sanctum | Django's ORM on SQLite with multiwriter, many writers at once | the Django adapters of the modules and the platform |
-| the program's documents in `/config/documents/` | Sanctum | TinyDB, read in every process, written only by the Scribe | `variants/reef/src/app/platform/documents.py`, `variants/reef/src/app/platform/document_writer.py` |
+| `core.sqlite`, `program.sqlite` | Sanctum | Django's ORM on SQLite with multiwriter, many writers at once | the Django adapters of the modules and the platform | <!-- aquarium:variant reef -->
+| the program's documents in `/config/documents/` | Sanctum | TinyDB, read in every process, written only by the Scribe | `variants/reef/src/app/platform/documents.py`, `variants/reef/src/app/platform/document_writer.py` | <!-- aquarium:variant reef -->
 | every other file on `/config` | Sanctum | `ConfigFiles`: atomic writes with `fsync` | `src/app/platform/config_files.py` |
-| the caches | Sanctum | Aquarium Halo (below) | `src/app/platform/cache_blade.py`, `src/app/platform/cache_backend.py` |
+| the cache of each process | Sanctum | Aquarium Halo (below): Halo 1, the blade cache | `src/app/platform/cache_blade.py` |
+| the cache the processes share | Sanctum | Aquarium Halo (below): Halo 2, the rack cache | `src/app/platform/cache_backend.py` | <!-- aquarium:part rack-cache -->
 | the temporary databases of large intermediate data, in `/tmp`, `/config/work/` or `/data/.work/` | Sanctum | SQLite through scratchvfs, Aquarium's extension: a VFS for each place keeps the sort files beside the database and stops every file at the place's line, give or take a MiB for each file that grows at the same time (DAT-08) | `src/app/platform/scratch.py`, `src/native/scratchvfs.c` |
 | `/data` and the external folders | gateway | the **file gateway**: fsspec, boltons for atomic writes, pathvalidate for names | `src/app/platform/gateways/file_gateway/` |
 | external folders on a file server | gateway | the **file gateway** through the server's connection: webdav4 on the one way out for WebDAV, sshfs and asyncssh for SFTP with the host checked first (STK-06) | `src/app/platform/gateways/file_gateway/remote.py`, `src/app/platform/gateways/file_gateway/webdav.py`, `src/app/platform/gateways/file_gateway/sftp.py` |
-| the external database | gateway | the **relational database gateway**: SQLAlchemy, Alembic, psycopg, PyMySQL | `src/app/platform/gateways/relational_gateway/`, the modules' `adapters/sql_*.py` | <!-- aquarium:block external-db -->
+| the external database | gateway | the **relational database gateway**: SQLAlchemy, Alembic and the driver of the database | `src/app/platform/gateways/relational_gateway/`, the modules' `adapters/sql_*.py` | <!-- aquarium:block external-db -->
 | services outside the program | way out | httpx2, the one way out, with bridges for `requests` and classic `httpx` libraries (UI-20, STK-06) | `src/app/platform/outgoing.py`, `src/app/platform/outgoing_requests.py`, `src/app/platform/outgoing_httpx.py` |
 | notifications | way out | Apprise | `src/app/platform/notify.py` |
 
@@ -153,8 +155,9 @@ relational gateway's in `tests/contract/`). Structural tests check every boundar
 
 ## Processes
 
-One container runs the whole program, as one container per `/config` (CTR-10, CTR-15). Every process of it writes the
-databases at the same time through sqlite-multiwriter (DAT-11); none waits for another to finish its transaction.
+One container runs the whole program, as one container per `/config` (CTR-10, CTR-15).
+Every process of it writes the databases at the same time through sqlite-multiwriter (DAT-11); <!-- aquarium:variant reef -->
+none waits for another to finish its transaction. <!-- aquarium:variant reef -->
 
 ```mermaid
 flowchart TB
@@ -166,7 +169,9 @@ flowchart TB
     web["web-1, web-2 …: Granian with Django, 32 threads each"]
     worker["worker process: job runner, clock of the schedules, upkeep"]
     job["job processes"]
+    %% aquarium:begin variant reef
     scribe["Scribe: writes the documents"]
+    %% aquarium:end variant reef
     cli_steward["the command line's Steward"]
     db[("core.sqlite, program.sqlite")]
 
@@ -177,7 +182,9 @@ flowchart TB
     serve --> steward
     serve --> web
     serve --> worker
+    %% aquarium:begin variant reef
     serve --> scribe
+    %% aquarium:end variant reef
     serve --> cli_steward
     worker --> job
     web <--> db
@@ -197,7 +204,7 @@ flowchart TB
 | `web-1`, `web-2` … | one Granian with Django per web worker, on a Unix socket of its own, each with up to 32 threads; the Regulator runs between two and one per usable core | `src/app/processes.py` (`web`) |
 | the worker process | the job runner, the clock of the schedules, the upkeep of the databases at intervals, and the events of the processes that write no database | `src/app/processes.py` |
 | job processes | one per running job, started by the job runner with a lower priority, so that the web stays quick | `src/app/processes.py` (`job`) |
-| the **Scribe** | the one writer of the documents: every process sends its changes over a Unix socket, and the Scribe writes each file once for all that wait | `variants/reef/src/app/platform/document_writer.py` |
+| the **Scribe** | the one writer of the documents: every process sends its changes over a Unix socket, and the Scribe writes each file once for all that wait | `variants/reef/src/app/platform/document_writer.py` | <!-- aquarium:variant reef -->
 | the command line's **Steward** | gives every command line, shell line, job and run of a schedule its request ID, so that a command that changes data runs exactly once | `src/app/entrypoints/cli/steward.py` |
 | MCP and MCP's Steward | MCP over the network: a Granian on its own socket, and MCP's Steward on port 8081 | `src/app/entrypoints/mcp/` | <!-- aquarium:block external-access -->
 
@@ -210,29 +217,33 @@ caller gets 503 with `Retry-After`; a request that ended a worker twice is a poi
 (`variants/reef/src/app/platform/regulator.py`) adds a web worker when requests wait or the places fill, removes one when the load
 fits into one fewer, and gives the jobs the cores the web does not use; the memory regulator
 (`src/app/platform/memory_regulator.py`) gives every cache its budget, so that the memory used stays between 75 and
-80% of the limit. Only when every cache holds its least does the emergency mode follow, in three stages. Two optional
-caps, `WEB_MAX_WORKERS` and `JOBS_MAX_PARALLEL`, only lower the most.
+80% of the limit. Only when every cache holds its least does the emergency mode follow, in three stages.
+The optional cap `JOBS_MAX_PARALLEL` only lowers the most jobs at a time.
+A second one, `WEB_MAX_WORKERS`, does the same for the web workers. <!-- aquarium:part worker-limit -->
 
 **A command in a terminal** (`docker exec … aquarium <command>`) is a parent and its child: the parent announces the
 command to the command line's Steward and runs it as its child in the same terminal, and starts it again with the same
 request ID when the child is killed in the middle. While `serve` does not run, as with `docker compose run --rm app
 <command>`, the parent starts a **deputy** for the length of the command: the command line's Steward, the Watcher and
-the Scribe. A second container on the same `/config` is refused while the first works with the databases.
+the writer of the documents. A second container on the same `/config` is refused while the first works with the
+databases.
 
 The processes share the run folder on the tmpfs `/run/aquarium`: the sockets, the marks of running requests, the state
-files of `serve` and the Watcher, the spools of events and Halo 2, the rack cache. `status`, `health` and `/metrics`
-read the state files; [operations.md](operations.md) explains what they show.
+files of `serve` and the Watcher and the spools of events.
+Halo 2, the rack cache, lies there as well. <!-- aquarium:part rack-cache -->
+`status`, `health` and `/metrics` read the state files; [operations.md](operations.md) explains what they show.
 
 ## Caches: Aquarium Halo
 
 The program's caches are Aquarium Halo (DAT-18). **Halo 1, the blade cache,** lives in each process, shared by its
-threads (cachetools); **Halo 2, the rack cache,** is shared by every process of the container (diskcache on the tmpfs
-`/run/aquarium/cache`). Each kind of data has exactly one cache, fixed in the code: the settings and the accounts in
-Halo 1, the sessions and the counts of the API calls in Halo 2, the last checks of backups and tools with the kept results
-among the documents, the other documents in their own query caches, every other table in SQLite's page cache. A cache is
-never the only copy: records go to the database at once, and a missing entry is read anew. Version counters in the
-database keep every copy current, so that a change in one process counts at once in all. Nothing is pickled; Halo 2
-takes plain JSON and raw numbers only.
+threads (cachetools).
+**Halo 2, the rack cache,** is shared by every process of the container: diskcache on the tmpfs `/run/aquarium/cache`. <!-- aquarium:part rack-cache -->
+Each kind of data has exactly one cache, fixed in the code: the settings and the accounts in Halo 1, the last checks of
+backups and tools with the kept results among the documents, the other documents in their own query caches, every other
+table in SQLite's page cache.
+The sessions and the counts of the API calls are in Halo 2, which takes plain JSON and raw numbers only. <!-- aquarium:part rack-cache -->
+Nothing is pickled, and a cache is never the only copy: records go to the database at once, and a missing entry is read
+anew. Version counters in the database keep every copy current, so that a change in one process counts at once in all.
 
 ## Data flow per use case
 
@@ -352,7 +363,7 @@ all of that (SET-03), and a structural test assigns every file of the repository
 | `external-access` | asked (question `external_access`) | other programs reach the program from outside: the external API with access tokens, MCP for AI agents and the API reference | <!-- aquarium:block external-access -->
 | `installable-app` | asked | the program can be installed from the browser like an app, with its own icon and window | <!-- aquarium:block installable-app -->
 | `feedback` | asked | a tone, a spoken sentence or a notification of the system when one of the user's jobs has ended | <!-- aquarium:block feedback -->
-| `external-db` | asked (question `working_data`) | the program keeps working data in an external database (PostgreSQL, MariaDB, MySQL or a SQLite file) | <!-- aquarium:block external-db -->
+| `external-db` | asked (question `working_data`) | the program keeps working data in an external database | <!-- aquarium:block external-db -->
 | `sortable` | by need | a list the user reorders by dragging or with the keyboard | <!-- aquarium:block sortable -->
 | `dashboard` | by need | a view whose tiles the user arranges and resizes | <!-- aquarium:block dashboard -->
 | `panes` | by need | two resizable panes side by side, such as a list and its details | <!-- aquarium:block panes -->

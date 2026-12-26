@@ -226,8 +226,8 @@ of SQLite (`sqlite_commit`, `sqlite_retry`, DAT-11), measured cores and quota, w
 Regulator, the caches by their level (label `halo`) and the budgets of the memory regulator, and the stage of the memory
 emergency mode (CTR-16). Each process counts in its memory and adds its counts to a table of the core database every few
 seconds, so that the numbers are the sum over all processes (ARC-01); the last seconds of a killed process may be lost.
-What the processes without a database count, `serve`, the Stewards by their way in (label `door`: what they held, sent
-again, continued, gave up), the Watcher (what it ended and why) and the Scribe, comes from their state and count files
+What the processes without a database count, such as `serve`, the Stewards by their way in (label `door`: what they
+held, sent again, continued, gave up) and the Watcher (what it ended and why), comes from their state and count files
 (CTR-15). It is custom code, without a metrics library. The load test (QUA-14) reads it and checks that it counted every
 request. The Vue app measures its Core Web Vitals with `web-vitals` and reports them when its page hides (`POST
 /api/v1/vitals`, any account, fixed names and ratings, so that no client adds series); they count like the requests.

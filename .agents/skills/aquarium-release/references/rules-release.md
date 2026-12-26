@@ -28,8 +28,8 @@ only the files that have no dependable source. A source is dependable when it ke
 address: PyPI, the npm registry, snapshot.debian.org, nodejs.org, or a vendor's release page that publishes checksums.
 An archive GitHub makes of a tag is not one: the vendor publishes no checksum for it, and GitHub does not promise the
 same bytes for ever. From the start two things are archived: Playwright's browser, because its download server makes no
-promise to keep old builds, and the source archive of sqlite-multiwriter, from which the image builds the extension
-(DAT-11), as GitHub's archive of its tag with the SHA-256 recorded at the first download; in a project also a program
+promise to keep old builds, and the source archive of an SQLite extension the image builds (DAT-11), as GitHub's
+archive of its tag with the SHA-256 recorded at the first download; in a project also a program
 or file whose source may change or vanish (REL-03).
 
 The build never reads the source packages and SBOMs.

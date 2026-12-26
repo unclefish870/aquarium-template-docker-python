@@ -10,6 +10,9 @@ import blocks
 import standards_release
 from maintain import release_scope
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
+
 LOG = "git log --first-parent --format=%s v1.10.0..origin/main"
 TAGS = "git tag --list v* --merged origin/main"
 BLOCKS = "git show origin/main:config/build/blocks.toml"

@@ -154,7 +154,7 @@ The same knowledge as for any relational database, applied to SQLite through Dja
 - **Only the columns needed:** `values_list(..., flat=True)` for one column, `only()` for a few; a count is
   `count()`, a check is `exists()`, never `len(list(...))`.
 - **Short readers.** Never `QuerySet.iterator()` and never a cursor kept open while working on its rows: a reader that
-  never ends holds back what multiwriter folds into the file (DAT-11). Read a page, close it, work, read the next.
+  never ends keeps every old page of the database (DAT-11). Read a page, close it, work, read the next.
 - **`NOT IN` with a NULL** matches nothing; use `~Q(...)` on a column without NULLs or `exists()`.
 - **Raw SQL** only where the ORM cannot say it (an upsert that adds, a fair order, JSON functions, FTS5, PRAGMAs,
   DAT-14), through Django's connection with parameters, never with values formatted into the text.

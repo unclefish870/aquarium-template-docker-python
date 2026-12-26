@@ -5,31 +5,39 @@ What every supported database must do is in `tests/contract/test_relational_gate
 
 import contextlib
 import os
-import socket
+import socket  # aquarium:part database-servers
 import sqlite3
 import traceback
 from collections.abc import Iterator
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
-from types import SimpleNamespace
-from typing import Literal
+from types import SimpleNamespace  # aquarium:part database-servers
+from typing import Literal  # aquarium:part database-servers
 
-import pymysql
+import pymysql  # aquarium:part database-servers
 import pytest
 import sqlalchemy as sa
 import stamina
 from sqlalchemy import Engine, StaticPool, create_engine, event, text
-from sqlalchemy.exc import DBAPIError, InvalidRequestError, OperationalError
+from sqlalchemy.exc import (
+    DBAPIError,
+    InvalidRequestError,  # aquarium:part database-servers
+    OperationalError,
+)
 
-from app.kernel.errors import AdapterError, ConfigError, RefusedError
+from app.kernel.errors import (
+    AdapterError,
+    ConfigError,
+    RefusedError,  # aquarium:part database-servers
+)
 from app.kernel.settings import ExternalDbSettings
 from app.modules.system.adapters.external_db_status import ExternalDatabaseConnection
 from app.platform import volumes, waiting_board
 from app.platform.config_files import ConfigFiles
 from app.platform.gateways.relational_gateway import dialects, portable
 from app.platform.gateways.relational_gateway.connection import (
-    ATTEMPTS,
+    ATTEMPTS,  # aquarium:part database-servers
     ExternalDatabase,
     ExternalDatabaseMissingError,
     ExternalDatabaseUnavailableError,
@@ -39,7 +47,7 @@ from app.platform.gateways.relational_gateway.dialects import (
     capabilities_of,
     migration_lock,
     open_sqlite,
-    require_server,
+    require_server,  # aquarium:part database-servers
 )
 from app.platform.gateways.relational_gateway.health import ExternalDatabaseProbe
 from app.platform.gateways.relational_gateway.migration import ExternalMigrations
@@ -47,15 +55,16 @@ from app.platform.gateways.relational_gateway.model import Base
 from app.platform.waiting_board import BoardView, board_path
 
 NONE = ExternalDbSettings(
-    host="",
-    port=5432,
+    host="",  # aquarium:part database-servers
+    port=5432,  # aquarium:part database-servers
     name="",
-    user="",
-    dialect="postgresql+psycopg",
+    user="",  # aquarium:part database-servers
+    dialect="postgresql+psycopg",  # aquarium:part database-servers
     migrate="start",
     pool_size=2,
     max_overflow=1,
 )
+# aquarium:begin part database-servers
 PASSWORD = "very-secret-password"
 
 
@@ -66,6 +75,9 @@ def _closed_port() -> int:
         return int(probe.getsockname()[1])
 
 
+# aquarium:end part database-servers
+
+
 def _memory() -> Engine:
     return create_engine(
         "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
@@ -74,15 +86,22 @@ def _memory() -> Engine:
 
 @pytest.fixture
 def memory() -> Iterator[ExternalDatabase]:
-    database = ExternalDatabase(NONE, lambda: None, engine=_memory)
+    database = ExternalDatabase(
+        NONE,
+        lambda: None,  # aquarium:part database-servers
+        engine=_memory,
+    )
     with database.engine().begin() as connection:
         connection.execute(text("CREATE TABLE runs (id INTEGER PRIMARY KEY, folder TEXT)"))
     yield database
     database.close()
 
 
-def test_without_a_host_the_gateway_is_silent() -> None:
-    database = ExternalDatabase(NONE, lambda: pytest.fail("the secret is read"))
+def test_without_a_database_the_gateway_is_silent() -> None:
+    database = ExternalDatabase(
+        NONE,
+        lambda: pytest.fail("the secret is read"),  # aquarium:part database-servers
+    )
     assert not database.configured
     assert database.check().reachable is False
     with pytest.raises(ExternalDatabaseMissingError) as raised, database.transaction():
@@ -138,6 +157,7 @@ def test_a_refused_statement_names_only_its_kind(memory: ExternalDatabase) -> No
     assert "missing_secret_value" not in "".join(traceback.format_exception(raised.value))
 
 
+# aquarium:begin part database-servers
 class _DriverError(Exception):
     """A driver's error with its SQLSTATE, as psycopg raises one."""
 
@@ -178,6 +198,9 @@ def test_a_refusal_is_temporary_only_when_a_later_attempt_may_pass(
     assert error.exit_code == 4
 
 
+# aquarium:end part database-servers
+
+
 def _of_sqlite(code: int) -> sqlite3.Error:
     error = sqlite3.OperationalError("a message that may quote a value")
     error.sqlite_errorcode = code
@@ -187,6 +210,7 @@ def _of_sqlite(code: int) -> sqlite3.Error:
 @pytest.mark.parametrize(
     ("error", "temporary"),
     [
+        # aquarium:begin part database-servers
         (pymysql.err.OperationalError(1205, "lock wait", sqlstate="HY000"), True),
         (pymysql.err.OperationalError(1213, "deadlock", sqlstate="40001"), True),
         (pymysql.err.OperationalError(1290, "read-only server", sqlstate="HY000"), True),
@@ -202,6 +226,7 @@ def _of_sqlite(code: int) -> sqlite3.Error:
         (pymysql.err.ProgrammingError(1146, "no table", sqlstate="42S02"), False),
         (pymysql.err.OperationalError(4025, "a check failed", sqlstate="23000"), False),
         (pymysql.err.OperationalError(3819, "a check failed", sqlstate="HY000"), False),
+        # aquarium:end part database-servers
         (_of_sqlite(sqlite3.SQLITE_BUSY), True),
         (_of_sqlite(sqlite3.SQLITE_BUSY_SNAPSHOT), True),
         (_of_sqlite(sqlite3.SQLITE_FULL), True),
@@ -210,12 +235,11 @@ def _of_sqlite(code: int) -> sqlite3.Error:
         (_of_sqlite(sqlite3.SQLITE_READONLY), False),
     ],
 )
-def test_the_numbers_of_the_other_databases_tell_it_too(
-    error: Exception, *, temporary: bool
-) -> None:
+def test_the_numbers_of_the_databases_tell_it_too(error: Exception, *, temporary: bool) -> None:
     assert refusal(DBAPIError("SELECT 1", {}, error), "key").temporary is temporary
 
 
+# aquarium:begin part database-servers
 type Dialect = Literal["postgresql+psycopg", "mariadb+pymysql", "mysql+pymysql", "sqlite"]
 
 
@@ -302,18 +326,31 @@ def test_the_check_refuses_a_server_that_is_another_than_set(
     assert not memory.check().reachable
 
 
+# aquarium:end part database-servers
+
+
 # A SQLite file
+
+
+def _file(name: Path | str) -> ExternalDbSettings:
+    return replace(
+        NONE,
+        name=str(name),
+        dialect="sqlite",  # aquarium:part database-servers
+    )
 
 
 @pytest.fixture
 def filed(tmp_path: Path) -> Iterator[ExternalDatabase]:
-    settings = replace(NONE, name=str(tmp_path / "photos of 2026.sqlite"), dialect="sqlite")
-    database = ExternalDatabase(settings, lambda: pytest.fail("a file has no password"))
+    database = ExternalDatabase(
+        _file(tmp_path / "photos of 2026.sqlite"),
+        lambda: pytest.fail("a file has no password"),  # aquarium:part database-servers
+    )
     yield database
     database.close()
 
 
-def test_a_sqlite_file_needs_no_host_and_is_plain_sqlite(filed: ExternalDatabase) -> None:
+def test_a_sqlite_file_needs_its_path_only_and_is_plain_sqlite(filed: ExternalDatabase) -> None:
     assert filed.configured
     assert filed.file is not None
     assert filed.shown == str(filed.file)
@@ -349,7 +386,10 @@ def test_a_sqlite_file_on_a_share_or_without_its_path_is_refused(
         assert raised.value.params == {"file": str(filed.file), "type": kind}
         with pytest.raises(ConfigError), filed.transaction():
             pass
-    nameless = ExternalDatabase(replace(NONE, name="aquarium", dialect="sqlite"), lambda: None)
+    nameless = ExternalDatabase(
+        _file("aquarium"),
+        lambda: None,  # aquarium:part database-servers
+    )
     with pytest.raises(ConfigError) as raised:
         nameless.require_place()
     assert raised.value.message_key == "external_db_path"
@@ -364,7 +404,10 @@ def test_a_link_to_a_sqlite_file_on_a_share_is_refused_too(
     link = tmp_path / "x.sqlite"
     link.symlink_to(share / "x.sqlite")
     monkeypatch.setattr(volumes, "file_system", lambda at: "nfs4" if at == share else "ext4")
-    linked = ExternalDatabase(replace(NONE, name=str(link), dialect="sqlite"), lambda: None)
+    linked = ExternalDatabase(
+        _file(link),
+        lambda: None,  # aquarium:part database-servers
+    )
     with pytest.raises(ConfigError) as raised:
         linked.require_place()
     assert raised.value.params == {"file": str(link), "type": "nfs4"}
@@ -388,7 +431,10 @@ def test_a_sqlite_file_that_cannot_be_opened_is_unavailable(tmp_path: Path, brok
     file = tmp_path / ("missing/x.sqlite" if broken == "no folder" else "x.sqlite")
     if broken == "no database":
         file.write_text("a text of another program, long enough for a header\n" * 100)
-    database = ExternalDatabase(replace(NONE, name=str(file), dialect="sqlite"), lambda: None)
+    database = ExternalDatabase(
+        _file(file),
+        lambda: None,  # aquarium:part database-servers
+    )
     try:
         with (
             stamina.set_testing(True, attempts=1, cap=True),
@@ -422,6 +468,7 @@ def test_the_check_measures_the_answer(memory: ExternalDatabase) -> None:
     assert check.seconds >= 0
 
 
+# aquarium:begin part database-servers
 def test_the_url_is_built_from_the_parts_with_the_secret() -> None:
     settings = replace(NONE, host="db", port=5433, name="aquarium", user="app")
     database = ExternalDatabase(settings, lambda: PASSWORD)
@@ -449,6 +496,7 @@ def test_a_missing_part_is_named(name: str, user: str, missing: str) -> None:
     assert raised.value.params == {"missing": missing}
 
 
+@pytest.mark.texts
 def test_an_unreachable_database_is_tried_again_then_named() -> None:
     settings = replace(NONE, host="127.0.0.1", port=_closed_port(), name="aquarium", user="app")
     database = ExternalDatabase(settings, lambda: PASSWORD)
@@ -464,6 +512,9 @@ def test_an_unreachable_database_is_tried_again_then_named() -> None:
         assert database.check().reachable is False
     finally:
         database.close()
+
+
+# aquarium:end part database-servers
 
 
 def test_a_child_drops_the_inherited_pool(memory: ExternalDatabase) -> None:
@@ -487,7 +538,10 @@ def test_the_probe_and_the_status_ask_the_database(memory: ExternalDatabase) -> 
         True,
     )
     assert connection.capabilities == capabilities_of("sqlite")
-    without = ExternalDatabase(NONE, lambda: None)
+    without = ExternalDatabase(
+        NONE,
+        lambda: None,  # aquarium:part database-servers
+    )
     none = ExternalDatabaseConnection(without, migrations).status()
     assert (none.configured, none.reachable, none.target, none.seconds, none.capabilities) == (
         False,
@@ -539,9 +593,13 @@ def test_a_row_names_the_column_of_a_value_no_other_database_holds() -> None:
 
 @pytest.mark.parametrize(
     ("dialect", "kind"),
-    [("postgresql", "decimal"), ("sqlite", None), ("mysql", None)],
+    [
+        ("postgresql", "decimal"),  # aquarium:part database-servers
+        ("mysql", None),  # aquarium:part database-servers
+        ("sqlite", None),
+    ],
 )
-def test_a_numeric_without_precision_is_a_decimal_on_postgresql_only(
+def test_a_numeric_without_precision_is_a_decimal_only_where_the_database_keeps_it(
     dialect: str, kind: str | None
 ) -> None:
     found = portable.column_of("amount", sa.NUMERIC(), dialect)

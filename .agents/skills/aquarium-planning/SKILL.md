@@ -93,9 +93,9 @@ equals, the pre-release only when the project publishes; for a pre-release the s
   | Block | Decided by |
   | --- | --- |
   | `two-factor`, `installable-app`, `feedback` | `two_factor`, `installable_app`, `feedback` (preferences) |
-  | `external-access` | `external_access`: asked in every planning, never recommended; with "yes" also `mcp_schedule_changes` |
+  | `external-access` | `external_access`: asked in every planning, in a variant that has the block, never recommended; with "yes" also `mcp_schedule_changes` |
   | `backup-encryption` | the encryption answer of `backup` |
-  | `external-db` | `working_data` (an external database of the program's own); then also `db_password_way` |
+  | `external-db` | `working_data` (an external database of the program's own); then also `db_password_way`, in a variant with database servers |
   | `sortable`, `dashboard`, `panes`, `user-secrets` | by need, listed under `building_blocks` and confirmed with the plan |
 
 - **Where the program keeps its own data is no question** and no point of the plan the user decides (DAT-15): it lives

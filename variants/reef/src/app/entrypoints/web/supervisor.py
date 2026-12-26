@@ -117,8 +117,8 @@ class RestoreStep:
         open_elsewhere: How many registered processes still run, besides `serve`'s children:
             command lines and their jobs, which the watcher ends meanwhile.
         command: The switch's child: the preparing child, which switches first.
-        before: Runs once no process has a database open, right before the switch: empties the
-            rack cache, whose entries belong to the data before.
+        before: Runs once no process has a database open, right before the switch, such as to empty
+            a cache whose entries belong to the data before.
         forget: Forgets the handover once the switch ended, or when it is given up.
     """
 
@@ -470,8 +470,10 @@ class Supervisor:
                 state,
                 caches_used=sum(c.get("used", 0) for c in memory.caches.values()),
                 caches_budget=sum(c.get("budget", 0) for c in memory.caches.values()),
+                # aquarium:begin part rack-cache
                 rack_most=memory.rack_most or state.rack_most,
                 cache_tmpfs=memory.tmpfs or state.cache_tmpfs,
+                # aquarium:end part rack-cache
             )
         try:
             state.write(self.state_file)

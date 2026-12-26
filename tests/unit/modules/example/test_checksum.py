@@ -86,6 +86,7 @@ def test_unexpected_output_is_an_adapter_error(output: str) -> None:
     assert raised.value.message_key == "tool_output_invalid"
 
 
+@pytest.mark.texts
 def test_the_real_tool_computes_the_checksum(tmp_path: Path) -> None:
     file = LocalFile(tmp_path / "-")  # what sha256sum would read as stdin, also after --
     file.write_bytes(b"abc")
@@ -129,6 +130,7 @@ def test_any_answer_gives_a_version_or_an_adapter_error(output: str) -> None:
     assert " " not in version
 
 
+@pytest.mark.texts
 def test_the_real_tool_describes_itself_for_the_tool_directory() -> None:
     """DAT-07: the wrapper names its tool, its path and the version the tool tells."""
     tool = Sha256sumTool(ToolRunner(10))

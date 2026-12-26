@@ -13,15 +13,23 @@ import re
 import tomllib
 from pathlib import Path
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+import pytest
+
+import prune
 from app.catalog.verbs import FIXED
 from blocks import ROOT, files
+
+pytestmark = pytest.mark.texts
 
 README = ROOT / "README.md"
 GERMAN = ROOT / "README.de.md"
 CORE = ROOT / "AQUARIUM_CORE.md"
 BEFORE = ROOT / "BEFORE_YOU_START.md"
 BEFORE_GERMAN = ROOT / "BEFORE_YOU_START.de.md"
-PAGES = (README, GERMAN, CORE, BEFORE, BEFORE_GERMAN)
+VARIANTS = sorted((ROOT / "variants").glob("*/README.md"))
+VARIANTS_GERMAN = [page.with_name("README.de.md") for page in VARIANTS]
+PAGES = (README, GERMAN, CORE, BEFORE, BEFORE_GERMAN, *VARIANTS, *VARIANTS_GERMAN)
 _CODE = re.compile(r"^ *```(bash|text|python)\n(.*?)^ *```", re.MULTILINE | re.DOTALL)
 _FENCE = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
 _MARKDOWN_LINK = re.compile(r"\]\(([^)\s]+)\)")
@@ -66,15 +74,16 @@ def test_every_link_of_the_pages_leads_somewhere() -> None:
             if link.startswith(("https://", "http://")):
                 continue
             path, _, anchor = link.partition("#")
-            target = ROOT / path if path else page
+            target = page.parent / path if path else page
+            named = page.relative_to(ROOT)
             if not target.exists():
-                broken.append(f"{page.name}: {link}: no such file")
+                broken.append(f"{named}: {link}: no such file")
             elif (
                 anchor
                 and target.suffix == ".md"
                 and anchor not in _anchors(target.read_text(encoding="utf-8"))
             ):
-                broken.append(f"{page.name}: {link}: no such heading")
+                broken.append(f"{named}: {link}: no such heading")
     assert broken == []
 
 
@@ -133,6 +142,49 @@ def test_the_german_notes_before_the_start_have_the_structure_of_the_english_one
     assert _structure(german) == _structure(english)
     assert "](BEFORE_YOU_START.md)" in _readme()
     assert "](BEFORE_YOU_START.de.md)" in GERMAN.read_text(encoding="utf-8")
+
+
+def test_every_variant_has_its_page_in_both_languages() -> None:
+    """The README of the family leads to the page of each variant there is, and each back."""
+    known = prune.variant_names(prune.load_manifest(ROOT))
+    assert [page.parent.name for page in VARIANTS] == known
+    for english, german in zip(VARIANTS, VARIANTS_GERMAN, strict=True):
+        folder = english.parent.relative_to(ROOT).as_posix()
+        assert f"]({folder}/README.md)" in _readme()
+        assert f"]({folder}/README.de.md)" in GERMAN.read_text(encoding="utf-8")
+        texts = english.read_text(encoding="utf-8"), german.read_text(encoding="utf-8")
+        assert _structure(texts[1]) == _structure(texts[0])
+        assert "](README.de.md)" in texts[0] and "](README.md)" in texts[1]
+        for family, own in zip((README, GERMAN), texts, strict=True):
+            # the first link below the badges leads to the table of the family
+            table = re.search(r'<a href="(#[^"]+)">', family.read_text(encoding="utf-8"))
+            assert table is not None
+            assert f"](../../{family.name}{table.group(1)})" in own
+        # the shared parts stand once, on the page of the family
+        shared = set(_HEADING.findall(_readme())) & set(_HEADING.findall(texts[0]))
+        assert shared == set()
+
+
+def test_no_page_offers_a_variant_that_is_not_there() -> None:
+    """A variant without files says in the table of the family that it is on its way."""
+    there = {page.parent.name for page in VARIANTS}
+    rows = re.findall(r"^\| \*\*\[Aquarium (\w+)\].*\| ([^|]+) \|$", _readme(), re.MULTILINE)
+    assert [name for name, _ in rows] == ["Cove", "Reef", "Atoll"]
+    for name, state in rows:
+        assert (state == "**ready to use**") == (name.lower() in there), name
+
+
+def test_the_badge_of_the_release_never_shows_a_candidate() -> None:
+    """The version of `main` may be that of a candidate; GitHub's latest release never is one."""
+    badges = {
+        re.search(r'<a href="([^"]+)"><img src="([^"]+)" alt="Release">', page.read_text("utf-8"))
+        for page in (README, GERMAN)
+    }
+    for badge in badges:
+        assert badge is not None
+        assert badge.group(1).endswith("/releases/latest")
+        assert "img.shields.io/github/v/release/" in badge.group(2)
+        assert "include_prereleases" not in badge.group(2)
 
 
 def test_the_counts_of_the_readme_are_those_of_the_repository() -> None:

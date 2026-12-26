@@ -28,6 +28,9 @@ from app.modules.jobs.domain.job import OUTPUT_LINE_CHARS
 from app.platform import locks
 from app.platform.database import DatabaseError
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
+
 # A job that starts a grandchild, writes its number down and then waits.
 _FAMILY = """
 import subprocess, sys, time

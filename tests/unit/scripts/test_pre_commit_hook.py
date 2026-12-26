@@ -163,6 +163,7 @@ def test_scripts_dev_gives_the_container_the_folder_of_the_patches(
     assert given == expected
 
 
+@pytest.mark.texts
 def test_the_tests_a_commit_runs_see_neither_its_index_nor_its_hook(tmp_path: Path) -> None:
     """A commit's hooks run the tests with `GIT_INDEX_FILE` of the project and the variables of
     scripts/hooks/pre-commit (scripts/dev passes them on); tests/conftest.py removes them, else

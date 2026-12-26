@@ -1,6 +1,6 @@
 """The form the external database has in a backup, the same from every database (BAK-02, DAT-13).
 
-A backup of any of the four databases restores into any other. So a value never travels as one
+A backup of any of the databases restores into any other. So a value never travels as one
 database writes it: every column has one of ten kinds, read from the database and not from the
 models, which are those of this version while the tables may be older. A kind has one type of the
 gateway (types.py), which reads and writes the value, and one form in the file:
@@ -16,10 +16,14 @@ gateway (types.py), which reads and writes the value, and one form in the file:
 | `uuid` | with its hyphens |
 
 `null` is SQL's `NULL` in every kind. A column of any other type has no kind: the backup refuses it
-by name instead of leaving it out. One exception keeps an update possible: PostgreSQL's `NUMERIC`
-without precision, which an older version may have made for money, is a `decimal` read digit by
-digit, so that the backup before the migration that gives it one of the gateway's types passes. A
-value no other database holds (`NaN`, an infinite number) stops the backup with its column's name.
+by name instead of leaving it out. A value no other database holds (`NaN`, an infinite number)
+stops the backup with its column's name.
+
+# aquarium:begin part database-servers
+One exception keeps an update possible: PostgreSQL's `NUMERIC` without precision, which an older
+version may have made for money, is a `decimal` read digit by digit, so that the backup before the
+migration that gives it one of the gateway's types passes.
+# aquarium:end part database-servers
 """
 
 import base64
@@ -32,7 +36,7 @@ from typing import Any
 from uuid import UUID
 
 import sqlalchemy as sa
-from sqlalchemy.dialects import mysql
+from sqlalchemy.dialects import mysql  # aquarium:part database-servers
 from sqlalchemy.types import TypeEngine
 
 from app.platform.files import parse_json
@@ -48,10 +52,12 @@ from app.platform.gateways.relational_gateway.types import (
     UtcMoment,
 )
 
+# aquarium:begin part database-servers
 # MariaDB has no type for JSON: such a column is a text with a collation no text of the gateway has.
 _MARIADB_JSON = "utf8mb4_bin"
+# aquarium:end part database-servers
 _UUID_SIGNS = 32  # of an identifier where the database has no type for it
-_MICROSECONDS = 6
+_MICROSECONDS = 6  # aquarium:part database-servers
 # Any (QUA-02): the values of the ten kinds have no common type, and SQLAlchemy's is invariant.
 type _AnyType = TypeEngine[Any]
 
@@ -93,29 +99,38 @@ def column_of(name: str, found: TypeEngine[object], dialect: str) -> Column | No
     """
     if isinstance(found, sa.DateTime) and not _in_utc(found, dialect):
         return None
+    # aquarium:begin part database-servers
     if dialect == "postgresql" and _unbounded_decimal(found):
         return Column(name, "decimal", sa.Numeric(asdecimal=True))
+    # aquarium:end part database-servers
     known = _kind(found)
     return None if known is None else Column(name, *known)
 
 
 def _kind(found: TypeEngine[object]) -> tuple[str, _AnyType] | None:  # noqa: C901, PLR0911, PLR0912 - one line per kind
     match found:
-        case sa.Enum() | mysql.SET():  # the database's own lists
+        case sa.Enum():  # the database's own lists
             return None
+        # aquarium:begin part database-servers
+        case mysql.SET():
+            return None
+        case mysql.LONGTEXT() if found.collation == _MARIADB_JSON:
+            return "json", JsonValue()
+        case mysql.LONGBLOB():
+            return "bytes", Bytes()
+        # aquarium:end part database-servers
         case sa.Uuid():
             return "uuid", sa.Uuid()
         case sa.CHAR():
             return ("uuid", sa.Uuid()) if found.length == _UUID_SIGNS else None
-        case sa.Boolean() | mysql.TINYINT(display_width=1):
+        # aquarium:without database-servers case sa.Boolean():
+        case sa.Boolean() | mysql.TINYINT(display_width=1):  # aquarium:part database-servers
             return "boolean", sa.Boolean()
         case JsonValue() | sa.JSON():
             return "json", JsonValue()
-        case mysql.LONGTEXT() if found.collation == _MARIADB_JSON:
-            return "json", JsonValue()
         case sa.String():
             return "text", LongText() if found.length is None else ShortText(found.length)
-        case _ if isinstance(found, sa.LargeBinary | mysql.LONGBLOB):
+        case sa.LargeBinary():
             return "bytes", Bytes()
         case sa.DateTime():
             return "moment", UtcMoment()
@@ -135,6 +150,7 @@ def _kind(found: TypeEngine[object]) -> tuple[str, _AnyType] | None:  # noqa: C9
             return None
 
 
+# aquarium:begin part database-servers
 def _unbounded_decimal(found: TypeEngine[object]) -> bool:
     """PostgreSQL's `NUMERIC` without precision: as many digits as a value has."""
     return (
@@ -144,21 +160,27 @@ def _unbounded_decimal(found: TypeEngine[object]) -> bool:
     )
 
 
+# aquarium:end part database-servers
 def _in_utc(found: sa.DateTime, dialect: str) -> bool:
     """Whether the column is a moment of the gateway and keeps it to the microsecond."""
+    # aquarium:without database-servers del found  # SQLite has only one kind of time
     match dialect:
+        # aquarium:begin part database-servers
         case "postgresql":
             return bool(found.timezone)
+        case "mariadb" | "mysql":
+            return isinstance(found, mysql.DATETIME) and found.fsp == _MICROSECONDS
+        # aquarium:end part database-servers
         case "sqlite":  # it has only one kind of time
             return True
         case _:
-            return isinstance(found, mysql.DATETIME) and found.fsp == _MICROSECONDS
+            return False
 
 
 def _exact(found: sa.Numeric[Decimal]) -> tuple[str, _AnyType] | None:
     try:
         return "decimal", Exact(found.precision or 0, found.scale or 0)
-    except ValueError:  # more digits than MariaDB and MySQL hold
+    except ValueError:  # more digits than every database holds
         return None
 
 

@@ -1,6 +1,6 @@
 """The backup of the program's own external database (BAK-02, DAT-13): export and restore.
 
-The same on all four databases, and a backup of one restores into any other, so that it is also
+The same on every database, and a backup of one restores into any other, so that it is also
 the way from one database to another. Every value has a form of no database (portable.py); what the
 databases do differently while all of it is read or replaced is in replacing.py. The export is one
 folder, `external/` in the archive:
@@ -61,7 +61,7 @@ BATCH_ROWS = 1000
 BATCH_BYTES = 4 << 20
 _ROWS_PER_FETCH = 200
 _STATEMENT_BYTES = 4096  # what a statement holds beside the values of one row
-_ESCAPED = "\\'\"\0\n\r\x1a"  # signs PyMySQL sends as two
+_ESCAPED = "\\'\"\0\n\r\x1a"  # signs a driver sends as two
 _MB = 1 << 20
 _LAST = 2**63 - 1  # the highest number a counter gives
 
@@ -241,7 +241,7 @@ class ExternalBackup:
                     "external_backup_value", database=self.shown, table=name, column=error.column
                 ) from error
             finally:
-                rows.close()  # PostgreSQL's cursor on the server stays open after a stop otherwise
+                rows.close()  # a cursor on a server stays open after a stop otherwise
 
     def _columns(self, connection: Connection, name: str) -> list[Column]:
         """The columns of a table with their kinds, without the generated ones.
@@ -414,7 +414,7 @@ def _insert(
 
 
 def _sent(value: object) -> int:
-    """The bytes a value takes in a statement of PyMySQL, which sends bytes as hexadecimal."""
+    """The bytes a value takes in a statement whose driver sends bytes as hexadecimal."""
     match value:
         case bytes():
             return 2 * len(value)

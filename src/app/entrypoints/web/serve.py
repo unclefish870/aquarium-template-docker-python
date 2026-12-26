@@ -58,10 +58,17 @@ from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.kernel.settings import STEWARD_BODY_MB
 from app.modules.backup import BackupList
 from app.modules.connections import ConnectionsSettings
-from app.platform import cache_store, capacity, database_engine, locks, restore_handover, watched
+from app.platform import (
+    cache_store,  # aquarium:part rack-cache
+    capacity,
+    database_engine,
+    locks,
+    restore_handover,
+    watched,
+)
 from app.platform.audit import Way
 from app.platform.document_writer import SCRIBE_VARIABLE  # aquarium:variant reef
-from app.platform.memory_regulator import rack_most
+from app.platform.memory_regulator import rack_most  # aquarium:part rack-cache
 from app.platform.serve_state import (
     CLI_STEWARD,
     MCP_STEWARD,  # aquarium:block external-access
@@ -118,7 +125,7 @@ WATCHER_LOOK_SECONDS = 0.05
 PREPARE_TRIES = 3
 # The files of the run folders a new start keeps: the spools of events.
 SPOOL_SUFFIX = "events.jsonl"
-# The folders below the run folder belong to the program alone, as the rack cache (DAT-18).
+# The folders below the run folder belong to the program alone (CTR-13).
 RUN_FOLDER_MODE = 0o770
 
 type RunChild = Callable[[Sequence[str], Mapping[str, str]], int]
@@ -205,7 +212,9 @@ class WebServer:
         self._forbid("serve (PID 1) opens no database once it started")
         prepare_run_folders(paths)  # the spool's folder first
         self.parts.record_events()
+        # aquarium:begin part rack-cache
         cache_store.empty(paths.rack_cache)  # every start begins with an empty one
+        # aquarium:end part rack-cache
         environ = children_environ(paths)
         environ[STEWARD_VARIABLE] = json.dumps(
             {
@@ -254,8 +263,10 @@ class WebServer:
             update.finish()
         cores, quota = self._cores()
         most = capacity.most_workers(cores)
+        # aquarium:begin part rack-cache
         # Known from the start, before the memory regulator's first budget (DAT-18).
         tmpfs = cache_store.tmpfs_bytes(paths.rack_cache)
+        # aquarium:end part rack-cache
         port = self.port
         calls = cli_socket(paths)
         children = [watcher, Child(CLI_STEWARD, partial(steward_cli_command, calls), socket=calls)]
@@ -302,8 +313,10 @@ class WebServer:
                 quota=quota,
                 workers_by_cores=most,
                 threads_limit=capacity.THREADS,
+                # aquarium:begin part rack-cache
                 rack_most=rack_most(tmpfs),
                 cache_tmpfs=tmpfs,
+                # aquarium:end part rack-cache
                 steward_requests=requests,
                 mcp_steward_requests=mcp_requests,  # aquarium:block external-access
                 steward_reserve=held * STEWARD_BODY_BYTES,
@@ -325,8 +338,10 @@ class WebServer:
                 "threads": capacity.THREADS,
                 "steward_requests": requests,
                 "mcp_steward_requests": mcp_requests,  # aquarium:block external-access
+                # aquarium:begin part rack-cache
                 "cache_tmpfs": tmpfs,
                 "rack_cache_most": rack_most(tmpfs),
+                # aquarium:end part rack-cache
             },
         )
         healthy = self._supervise(supervisor)
@@ -371,10 +386,12 @@ class WebServer:
         Raises:
             AppError: The database comes from a newer version, or a migration fails.
         """
+        # aquarium:begin part rack-cache
         from app.platform import cache_shards  # noqa: PLC0415 - diskcache loads Django
 
         # `serve` emptied the rack cache before it started this child.
         cache_shards.probe(app.paths.rack_cache)
+        # aquarium:end part rack-cache
         self.interface.application(self.site(app))
         self.parts.call_limit.load()  # the counts of this minute survive a restart (UI-18)
         self._write_setup_code(app)
@@ -666,11 +683,15 @@ def restore_step(paths: AppPaths) -> RestoreStep:
         handover = restore_handover.read(paths.run)
         return handover is not None and handover.by == restore_handover.SERVE
 
+    def emptied() -> None:
+        """Nothing of the data before stays in what the processes share."""
+        cache_store.empty(paths.rack_cache)  # aquarium:part rack-cache
+
     return RestoreStep(
         pending=pending,
         open_elsewhere=lambda: len(watched.running(paths.registered)),
         command=prepare_command,
-        before=lambda: cache_store.empty(paths.rack_cache),
+        before=emptied,
         forget=lambda: restore_handover.remove(paths.run),
     )
 

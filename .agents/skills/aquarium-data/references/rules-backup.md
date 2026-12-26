@@ -47,12 +47,13 @@ removing it also removes the backup before migrations.
   hold fails the backup by name; nothing is left out. The database belongs to the program alone: a restore replaces
   everything in its schema.
 
-Not included: secrets mounted under `/run/secrets` (they belong to the deployment, SEC-05), the kept results
-(`/config/documents/results.tinydb`) and the rack cache on its tmpfs (DAT-18), whatever `backup.exclude` says (a restore leaves it alone
-too), the lock files in `/config/locks`, the read-only reference
-database (it ships with the program), the record of which data volume the config volume belongs to (it belongs to the installation,
-CTR-13), the folders of a running or failed update (DAT-04; restored, they would put their old copies over the restored
-databases at the next start, so a restore leaves them alone too), the working data on `/data`, external paths and foreign databases (BAK-08). A backup and an export of a list (DAT-06) stay separate.
+Not included: secrets mounted under `/run/secrets` (they belong to the deployment, SEC-05), the kept results (the group
+`results` of the documents) and the rack cache on its tmpfs (DAT-18), whatever `backup.exclude` says (a restore leaves
+it alone too), the lock files in `/config/locks`, the read-only reference database (it ships with the program), the
+record of which data volume the config volume belongs to (it belongs to the installation, CTR-13), the folders of a
+running or failed update (DAT-04; restored, they would put their old copies over the restored databases at the next
+start, so a restore leaves them alone too), the working data on `/data`, external paths and foreign databases (BAK-08).
+A backup and an export of a list (DAT-06) stay separate.
 
 **Why.** A restore must bring back a working program, not just its data files. Copying a live SQLite file can capture
 a half-written transaction; the backup API cannot.
@@ -119,8 +120,8 @@ archives it is meant to protect.
 7. raises every counter of the table `version` by a random amount, so that no process keeps a cached value of the data
    before (DAT-18).
 
-The processes of a database share multiwriter's files, named after the database's path (DAT-11): a file switched
-under an open connection would leave that process on the old file and spoil the new one. So a restore runs in two
+The processes of a database share files beside it, named after its path (DAT-11): a file switched under an open
+connection would leave that process on the old file and spoil the new one. So a restore runs in two
 halves (`platform/restore_handover.py`):
 
 - **The job** checks and extracts the backup into a staging folder and makes the safety copy while everything runs;
@@ -135,15 +136,15 @@ halves (`platform/restore_handover.py`):
   process that started the job and waits for it switches, the command line's. When the processes with a database have
   not ended after two minutes, `serve` gives the switch up, starts them again, and the data stays as it was. The log
   says `restore_switch` at each step.
-- **The switch itself** takes multiwriter's lock of every database exclusively, so that it runs only while no process,
-  no other thread of its own either, has one open. A connection opens the file before it takes that lock, so every
-  opening holds a lock of Aquarium's own around both (`database_engine.opening()`), which the switch takes as well: one
-  that opens meanwhile waits, then starts on the new file and on fresh shared files, the first process alone, because
-  it switches the restored file to WAL. The switch takes the locks of all databases at once and holds none while it
-  waits, since a process with one database open may need another one to end. After 30 seconds it gives up
-  (`database_in_use`). It holds `locks/documents.lock` exclusively while it moves `documents/`, so that no write of the
-  Scribe lands between the two moves (DAT-07). A connection that still finds a replaced file opens the new one at its
-  next use (DAT-14), a net beside the rule.
+- **The switch itself** takes the lock of every database exclusively, so that it runs only while no process, no other
+  thread of its own either, has one open. A connection opens the file before it takes that lock, so every opening holds
+  a lock of Aquarium's own around both (`database_engine.opening()`), which the switch takes as well: one that opens
+  meanwhile waits, then starts on the new file and on fresh shared files, the first process alone, because it switches
+  the restored file to WAL. The switch takes the locks of all databases at once and holds none while it waits, since a
+  process with one database open may need another one to end. After 30 seconds it gives up (`database_in_use`). It holds
+  `locks/documents.lock` exclusively while it moves `documents/`, so that no write of a document lands between the two
+  moves (DAT-07). A connection that still finds a replaced file opens the new one at its next use (DAT-14), a net beside
+  the rule.
 
 The handover lives in memory: a restart of the container forgets it, and the staging folders it names on `/config` are
 removed as left over. A restore without a job, such as the way back of a failed update (DAT-04), switches at once in

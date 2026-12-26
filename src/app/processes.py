@@ -84,7 +84,7 @@ def _program(
 ) -> Application:
     os.umask(0o007)  # as __main__.py (CTR-13)
     # The parent checked the data volume before it started its children; each child checks the
-    # config volume and the rack cache itself. Only the preparing child migrates the databases
+    # config volume itself. Only the preparing child migrates the databases
     # outside /config, the others start after it.
     options = StartOptions(
         None,

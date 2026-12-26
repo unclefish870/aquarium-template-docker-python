@@ -1,9 +1,10 @@
-"""Django's sessions in the database, read from the container's rack cache (DAT-18, SEC-08).
+"""Django's sessions in the database, read from the program's cache (DAT-18, SEC-08).
 
-Django's `cached_db`: a session is written to the core database and to the rack cache
-(platform/cache_backend.py), and read from the cache while it is there, so that a signed-in
-request reads no session from the database. Every web worker sees the same cache: signing out in
-one counts at once in the others.
+Django's `cached_db`: a session is written to the core database and to Django's cache `default`
+(platform/django_setup.py), and read from the cache while it is there, so that a signed-in request
+reads no session from the database. Signing out in one web worker counts at once in the others:
+they share the cache, or, where each has a cache of its own, signing out raises the version
+`sessions`, so that every copy misses.
 
 Django's own `cached_db` takes a cache that fails as an empty one and logs it; here a failing cache
 fails the request (DAT-18): the program works with the cache or not at all.
@@ -37,6 +38,7 @@ from django.contrib.sessions.backends import cached_db, db
 from django.core.cache import caches
 from django.db import transaction
 
+# aquarium:without rack-cache from app.platform import versions
 from app.platform.orm import retrying
 from app.platform.routers import CORE
 from app.platform.versions import SESSIONS, current, latest
@@ -59,7 +61,7 @@ class SessionStore(cached_db.SessionStore):
         """The session from the cache, else from the database into the cache.
 
         Raises:
-            CacheError: The cache failed.
+            AdapterError: The cache failed.
         """
         store: Any = self  # Any (QUA-02): Django's inner parts are not in the stubs
         cache = caches[settings.SESSION_CACHE_ALIAS]
@@ -88,7 +90,7 @@ class SessionStore(cached_db.SessionStore):
         The cache gets it after the commit of the transaction it is written in.
 
         Raises:
-            CacheError: The cache failed.
+            AdapterError: The cache failed.
         """
         store: Any = self  # Any (QUA-02): Django's inner parts are not in the stubs
         for attempt in retrying():
@@ -117,6 +119,7 @@ class SessionStore(cached_db.SessionStore):
         names = {f"session:{current(SESSIONS)}:{key}", f"session:{latest(SESSIONS)}:{key}"}
         for name in names:
             cache.delete(name)
+        # aquarium:without rack-cache versions.raise_version(SESSIONS)  # each worker has copies
 
         def ended() -> None:
             for name in names:

@@ -50,8 +50,10 @@
              label="settings.label.web.base_path" help="settings.help.web.base_path"/>
     <setting key="web.backup_key" type="bool" default="false" scopes="system" restart="true"
              label="settings.label.web.backup_key" help="settings.help.web.backup_key"/>
+    <!-- aquarium:begin part worker-limit -->
     <setting key="web.max_workers" type="string" default="" scopes="" restart="true" env="WEB_MAX_WORKERS"
              pattern="([0-9]{1,4})?" label="settings.label.web.max_workers" help="settings.help.web.max_workers"/>
+    <!-- aquarium:end part worker-limit -->
     <!-- aquarium:begin block two-factor -->
     <setting key="web.two_factor_admins" type="bool" default="false" scopes="system" restart="true"
              label="settings.label.web.two_factor_admins" help="settings.help.web.two_factor_admins"/>
@@ -85,14 +87,17 @@
   <!-- aquarium:end block external-access -->
   <!-- aquarium:begin block external-db -->
   <group name="external_db" label="settings.group.external_db">
+    <!-- aquarium:begin part database-servers -->
     <setting key="external_db.host" type="string" default="" scopes="" restart="true" env="DB_HOST"
              pattern="([A-Za-z0-9.\-]+)?"
              label="settings.label.external_db.host" help="settings.help.external_db.host"/>
     <setting key="external_db.port" type="int" default="0" min="0" max="65535" scopes="" restart="true"
              env="DB_PORT" label="settings.label.external_db.port" help="settings.help.external_db.port"/>
+    <!-- aquarium:end part database-servers -->
     <setting key="external_db.name" type="string" default="" scopes="" restart="true" env="DB_NAME"
              pattern="([A-Za-z0-9_\-]+|/[A-Za-z0-9 ._/\-]+)?"
              label="settings.label.external_db.name" help="settings.help.external_db.name"/>
+    <!-- aquarium:begin part database-servers -->
     <setting key="external_db.user" type="string" default="" scopes="" restart="true" env="DB_USER"
              pattern="([A-Za-z0-9_\-]+)?"
              label="settings.label.external_db.user" help="settings.help.external_db.user"/>
@@ -104,6 +109,7 @@
       <choice>mysql+pymysql</choice>
       <choice>sqlite</choice>
     </setting>
+    <!-- aquarium:end part database-servers -->
     <setting key="external_db.migrate" type="enum" default="start" scopes="" restart="true" env="DB_MIGRATE"
              label="settings.label.external_db.migrate" help="settings.help.external_db.migrate">
       <choice>start</choice>

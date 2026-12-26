@@ -34,7 +34,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import cast
@@ -449,7 +449,12 @@ def yes_no(value: str) -> bool | None:
 
 # The mandatory items a building block brings along when the plan names it (PLN-05).
 _BLOCK_ITEMS: dict[str, str] = {}
-_BLOCK_ITEMS["external-db"] = "db_password_way"  # aquarium:block external-db
+# The mandatory items about a part not every variant has: a database in a file needs no password.
+_ITEM_PARTS: dict[str, str] = {}
+# aquarium:begin block external-db
+_BLOCK_ITEMS["external-db"] = "db_password_way"  # aquarium:part database-servers
+_ITEM_PARTS["db_password_way"] = "database-servers"  # noqa: S105 - a part's name  # aquarium:part database-servers
+# aquarium:end block external-db
 
 
 def _required_items(root: Path, answers: dict[str, str], blocks: set[str]) -> list[str]:
@@ -474,7 +479,31 @@ def _required_items(root: Path, answers: dict[str, str], blocks: set[str]) -> li
         required.append("ci")
     if len(prune.variant_names(prune.load_manifest(root))) > 1:
         required.append("variant")
-    return required
+    away = _not_in_the_variant(root, answers.get("variant", ""))
+    return [
+        item
+        for item in required
+        if ITEM_BLOCKS.get(item) not in away.blocks and _ITEM_PARTS.get(item) not in away.parts
+    ]
+
+
+def _not_in_the_variant(root: Path, answer: str) -> prune.Selection:
+    """The blocks and parts the variant of the plan does not have: nobody is asked about them.
+
+    `answer` is the plan's to `variant`; without one the only variant there is counts (BLK-02).
+    """
+    manifest = prune.load_manifest(root)
+    known = prune.variant_names(manifest)
+    variant = _plan_variant(answer, root) if answer or len(known) != 1 else known[0]
+    return prune.lacking(manifest, variant) if variant in known else prune.Selection()
+
+
+def _foreign_blocks(root: Path, answer: str, blocks: Iterable[str]) -> list[str]:
+    """What is wrong with a plan that keeps building blocks its variant does not have (BLK-02)."""
+    return [
+        f"the plan keeps the building block `{name}`, which its variant does not have (BLK-02)"
+        for name in sorted(_not_in_the_variant(root, answer).blocks & set(blocks))
+    ]
 
 
 def _block_conflicts(answers: dict[str, str], blocks: set[str]) -> list[str]:
@@ -522,7 +551,9 @@ def _check_plan_file(root: Path, plan_path: Path) -> list[str]:
         for key in _required_items(root, answers, blocks)
         if not _is_answered(answers.get(key, ""))
     ]
-    return problems + _block_conflicts(answers, blocks) + _translation_steps(plan_path, answers)
+    foreign = _foreign_blocks(root, answers.get("variant", ""), blocks)
+    conflicts = _block_conflicts(answers, blocks)
+    return problems + foreign + conflicts + _translation_steps(plan_path, answers)
 
 
 def _translation_steps(plan_path: Path, answers: dict[str, str]) -> list[str]:
@@ -858,8 +889,12 @@ def _decouple_targets(root: Path, config: SetupConfig) -> list[str]:
     if config.git_variant == "github":
         text = _replace_toml_string(text, "base_image", "mirror", f"ghcr.io/{slug}/debian")
         text = _replace_toml_string(text, "uv", "mirror", f"ghcr.io/{slug}/uv")
+        # aquarium:begin block external-db
+        # aquarium:begin part database-servers
         if "[postgres]" in text:
             text = _replace_toml_string(text, "postgres", "mirror", f"ghcr.io/{slug}/postgres")
+        # aquarium:end part database-servers
+        # aquarium:end block external-db
     in_git = _keep_in_git(root, config, tomllib.loads(text))
     # A release of the template is not the project's: no entry keeps one (SET-07). The template's
     # entries name none since v1.0.0; this removes the field an older template still wrote.
@@ -1740,32 +1775,20 @@ def _take_from_prune(report: SetupReport, pruned: prune.PruneReport, *, keep_ci:
         report.updated_files.append(str(CI_PATH))
 
 
-def _keep_the_chosen(
-    root: Path, config: SetupConfig, report: SetupReport, *, relock: bool
-) -> dict[str, str]:
-    """Settles the variant and prunes what the plan does not name (SET-03).
-
-    Returns:
-        The names of the parts of the other variants, for `prune.find_foreign_parts`.
-    """
-    settled = prune.choose_variant(root, _chosen_variant(root, config))
-    if settled.foreign:  # its texts are those of the skills, which lost the other variants' parts
+def _keep_the_chosen(root: Path, config: SetupConfig, report: SetupReport, *, relock: bool) -> None:
+    """Settles the variant and prunes what the plan does not name (SET-03)."""
+    changed = prune.choose_variant(root, _chosen_variant(root, config))
+    # The chat package holds the texts of the skills, which may have lost those of other variants.
+    if any(name.startswith(f"{prune.SKILLS_DIR}/") for name in changed):
         report.updated_files.extend(chat_package.write_knowledge(root))
-    report.updated_files.extend(settled.files)
-    # Read anew: a block of another variant is gone already.
+    report.updated_files.extend(changed)
+    # Read anew: a block the variant does not have is gone already.
     selection = _build_prune_selection(root, config)
     if not selection.is_empty():
         pruned = prune.prune_repository(
             root, selection, dry_run=False, relock=relock, regenerate_docs=False
         )
         _take_from_prune(report, pruned, keep_ci=config.has_ci())
-    return settled.foreign
-
-
-def _left_of_others(root: Path, foreign: dict[str, str], *, regenerated: bool) -> list[str]:
-    """What is left of the other variants; without a new run the notices still name their parts."""
-    notices = () if regenerated else (license_tool.NOTICES_PATH.as_posix(),)
-    return prune.find_foreign_parts(root, foreign, (*prune.GENERATED_LATER, *notices))
 
 
 def apply_setup(
@@ -1795,7 +1818,7 @@ def apply_setup(
     if dry_run:
         return _fill_dry_run_report(root, config, report, targets, regenerate=regenerate)
 
-    foreign = _keep_the_chosen(root, config, report, relock=relock)
+    _keep_the_chosen(root, config, report, relock=relock)
     _update_pyproject(root, config)
     if relock:
         _relock_python(root)
@@ -1829,7 +1852,6 @@ def apply_setup(
         report.updated_files.extend(
             [str(license_tool.NOTICES_PATH), str(license_tool.REFERENCE_PATH)]
         )
-    report.orphans.extend(_left_of_others(root, foreign, regenerated=regenerate))
     if _write_project_section(root, _project_starts(root, config), report.git_files):
         report.updated_files.append(str(prune.MANIFEST_PATH))
     report.updated_files = list(dict.fromkeys(report.updated_files))
@@ -2151,6 +2173,8 @@ def _config_from_args(args: argparse.Namespace, root: Path = ROOT) -> SetupConfi
         if part.strip() and part.strip().lower() not in {"none", "keine", "-"}
     )
     kept = _kept_blocks(args, plan, plan_blocks)
+    if foreign := _foreign_blocks(root, args.variant or plan.get("variant", ""), kept):
+        raise ValueError("; ".join(foreign))
     if args.backup_working_data is None:
         raise ValueError(
             "--backup-working-data yes|no is required: the plan's answer to `backup` (BAK-08)"

@@ -1,8 +1,8 @@
 """How often one account may call an expensive command through the API (UI-18).
 
-The calls are counted per account, command and minute in the cache every process of the
-container shares (platform/cache_backend.py): every Granian worker sees the same count at once, and
-no call waits for a write to the core database. A thread writes the counts each process
+The calls are counted per account, command and minute in the cache every process that answers
+requests shares (platform/counting.py): every Granian worker sees the same count at once, and no
+call waits for a write to the core database. A thread writes the counts each process
 changed into the table `api_call` every few seconds and when the process ends (DAT-14), and the
 start of the container loads those of the current minute back, so that a restart keeps them. A
 command opts in with `calls_per_minute` in the catalog.
@@ -22,7 +22,7 @@ from typing import Any
 from app.kernel.background import Periodic
 from app.kernel.events import Event
 from app.platform import once
-from app.platform.cache_store import COUNT
+from app.platform.counting import COUNT, counted
 from app.platform.database import DatabaseError
 from app.platform.orm import retrying, translated
 
@@ -39,7 +39,7 @@ type Counted = tuple[str, str, int]
 
 
 class CallLimit:
-    """Counts the API calls in the rack cache, and keeps them in the table `api_call`.
+    """Counts the API calls in the cache of the program, and keeps them in the table `api_call`.
 
     Args:
         now: The current time, with time zone.
@@ -67,11 +67,9 @@ class CallLimit:
             Seconds until the next minute begins if the limit is reached, else 0.
 
         Raises:
-            CacheError: The rack cache failed.
+            AdapterError: The cache failed.
             DatabaseError: The saved count of a new minute cannot be read.
         """
-        from app.platform.cache_backend import counted  # noqa: PLC0415 - Django is set up
-
         seconds = int(self._now().timestamp())
         this = (account, command, seconds // _MINUTE)
         request = once.request()
@@ -164,8 +162,8 @@ class CallLimit:
         return len(rows)
 
 
-def _name(counted: Counted) -> str:
-    account, command, minute = counted
+def _name(one: Counted) -> str:
+    account, command, minute = one
     return f"{COUNT}calls:{minute}:{command}:{account}"
 
 
@@ -175,11 +173,11 @@ def _cache() -> Any:  # Any (QUA-02): Django's cache, known once it is set up
     return caches["default"]
 
 
-def _saved(counted: Counted) -> int:
+def _saved(one: Counted) -> int:
     """The count `api_call` holds, for a count the cache does not have (any more)."""
     from app.platform.models import ApiCall  # noqa: PLC0415 - Django is set up
 
-    account, command, minute = counted
+    account, command, minute = one
     with translated():
         found = (
             ApiCall.objects.filter(account=account, command_id=command, minute=minute)

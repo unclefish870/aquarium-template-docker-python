@@ -129,6 +129,7 @@ def test_a_project_without_a_plan_has_no_block_status(tmp_path: Path) -> None:
     assert any("PLN-10" in text for text in _findings(finish.check_blocks, root))
 
 
+@pytest.mark.texts
 def test_blocks_the_plan_does_not_keep_are_unused_and_the_reference_goes(tmp_path: Path) -> None:
     root = _project(tmp_path)
     status = finish.block_status(root)
@@ -139,6 +140,7 @@ def test_blocks_the_plan_does_not_keep_are_unused_and_the_reference_goes(tmp_pat
     assert status.missing == ()
 
 
+@pytest.mark.texts
 def test_a_block_a_kept_block_requires_stays_even_when_the_plan_omits_it(tmp_path: Path) -> None:
     root = _project(tmp_path)
     plan = root / "records" / "plan.md"
@@ -150,6 +152,7 @@ def test_a_block_a_kept_block_requires_stays_even_when_the_plan_omits_it(tmp_pat
     assert "alpha" not in status.removable()
 
 
+@pytest.mark.texts
 def test_a_planned_block_that_is_gone_is_named(tmp_path: Path) -> None:
     root = _project(tmp_path)
     plan = root / "records" / "plan.md"
@@ -168,6 +171,7 @@ def test_a_planned_block_that_is_gone_is_named(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.texts
 def test_a_by_need_block_nothing_uses_is_unverified_until_a_file_names_it(tmp_path: Path) -> None:
     root = _project(tmp_path)
     _write(root, "src/alpha/widget.py", "class AlphaWidget: ...\n")
@@ -322,6 +326,7 @@ def test_the_variant_comes_from_the_answer_to_permissions(answer: str, variant: 
     assert finish.permissions_variant(answer) == variant
 
 
+@pytest.mark.texts
 def test_the_records_hold_no_credentials_and_leave_git_for_the_github_variants(
     tmp_path: Path,
 ) -> None:
@@ -373,6 +378,7 @@ def test_incomplete_records_and_a_missing_report_are_findings(tmp_path: Path) ->
     assert "pass --variant" not in findings
 
 
+@pytest.mark.texts
 def test_blocks_are_removed_through_prune_with_the_lock_files_following(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -396,6 +402,7 @@ def test_blocks_are_removed_through_prune_with_the_lock_files_following(
     assert seen[2][0].blocks == frozenset({"example"})
 
 
+@pytest.mark.texts
 def test_check_collects_every_finding_and_exits_one_until_nothing_is_open(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -423,6 +430,7 @@ def test_inbox_secrets_and_records_commands_report_their_state(
     assert finish.main(["--root", str(root), "records", "--apply", "--variant", "local"]) == 0
 
 
+@pytest.mark.texts
 def test_the_shell_wrapper_refuses_secrets_inside_the_dev_container() -> None:
     wrapper = ROOT / "scripts" / "finish"
     result = subprocess.run(  # noqa: S603 - a fixed command line of the test
@@ -437,6 +445,7 @@ def test_the_shell_wrapper_refuses_secrets_inside_the_dev_container() -> None:
     assert "run scripts/finish secrets on the host" in result.stderr
 
 
+@pytest.mark.texts
 def test_a_block_the_code_uses_is_never_removed_for_missing_in_the_plan(tmp_path: Path) -> None:
     """B10: restored in the build but not entered in the plan: a finding, not a removal."""
     root = _project(tmp_path)

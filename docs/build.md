@@ -34,8 +34,8 @@ You never install anything for the program: no `pip install`, no system package,
 | Python (python-build-standalone), Node.js, actionlint, gitleaks, syft, zizmor | the vendor's release | version and address in `targets.toml` | the SHA-256 in `targets.toml`, compared with the vendor's own checksums when it was entered |
 | Biome | the npm registry, as the npm package `@biomejs/biome` | `package-lock.json` | as every npm package |
 | The Playwright browser (dev stage only) | the attachments of the release | `targets.toml` | the SHA-256 in `targets.toml` |
-| sqlite-multiwriter, built in the stage `native` | its source archive (GitHub's archive of the tag) with [Aquarium's patch](#self-provided-packages), kept in the attachments of the release because the vendor publishes no checksum for it | version and address in `targets.toml` | the SHA-256 in `targets.toml`; at every start, the version of the extension and of SQLite against `[sqlite_multiwriter]` |
-| scratchvfs, Aquarium's own SQLite extension, built in the stage `native` | `src/native/scratchvfs.c` of this repository, compiled against the SQLite header of the sqlite-multiwriter archive | the repository | every compiler warning stops the build; every start loads it |
+| sqlite-multiwriter, built in the stage `native` | its source archive (GitHub's archive of the tag) with [Aquarium's patch](#self-provided-packages), kept in the attachments of the release because the vendor publishes no checksum for it | version and address in `targets.toml` | the SHA-256 in `targets.toml`; at every start, the version of the extension and of SQLite against `[sqlite_multiwriter]` | <!-- aquarium:variant reef -->
+| scratchvfs, Aquarium's own SQLite extension, built in the stage `native` | `src/native/scratchvfs.c` of this repository, compiled against SQLite's own header | the repository | every compiler warning stops the build; every start loads it |
 | oasdiff (dev stage only) | the vendor's release | version and address in `targets.toml` | as gitleaks and syft | <!-- aquarium:block external-access -->
 | Base image and uv | `debian:13-slim` and `ghcr.io/astral-sh/uv`, mirrored | the digest in `targets.toml` and the Dockerfile | the digest |
 
@@ -65,8 +65,8 @@ snapshot.debian.org, nodejs.org, a vendor's release page with checksums. What ha
 attachments of every release `vX.Y.Z` (REL-01):
 
 - **The Playwright browser** of the dev stage: its download server makes no promise to keep old builds.
-- **The source archive of sqlite-multiwriter**, which the stage `native` builds the SQLite extension from: GitHub makes
-  its archive of a tag anew on request and gives no checksum for it, so the archive is kept with its own.
+- **The source archive of sqlite-multiwriter**, which the stage `native` builds the SQLite extension from: GitHub makes <!-- aquarium:variant reef -->
+  its archive of a tag anew on request and gives no checksum for it, so the archive is kept with its own. <!-- aquarium:variant reef -->
 - **What a project adds without a dependable source**, such as a program from a personal server or a self-provided
   package (REL-03).
 - **The source packages and SBOMs** of the images that are handed out, because distributing an image brings source
@@ -96,8 +96,8 @@ keeps `config/build/targets.toml`, `pyproject.toml`, the patches and this table 
 | Package | Origin & SHA-256 | Reason | License | Glue / wrapper | Date | Exit condition |
 | --- | --- | --- | --- | --- | --- | --- |
 | `adaptive-concurrency` 0.1.1 | `https://files.pythonhosted.org/packages/7b/09/01e9e52f299563317fc4cdf5d78e70eced9f15811365636ce3a6ed4a9262/adaptive_concurrency-0.1.1-py3-none-any.whl` · `05e598ddb3ebbe443b04d5fc1834b407ef040a382385f0c30e9e9f424507bc3c` | Ground 2: alpha release (`Development Status :: 3 - Alpha`) with single author and minimal adoption | Apache-2.0 (`LICENSE` and `NOTICE` in wheel metadata and beside the wheel in the attachments of the release) | `src/app/platform/parallel.py` (`WorkerTuner`) | 2026-11-28 | Return to PyPI once the package reaches a stable release (>= 1.0) with established adoption, or replace it behind `WorkerTuner`. |
-| `tinydb-smartcache` 2.0.0 | `https://files.pythonhosted.org/packages/08/c4/2190b0c9a5ed5f9791df94ccc4596982bad46842356af67144597d65db06/tinydb_smartcache-2.0.0-py3-none-any.whl` · `c162fe6c558bb73ff1e6b33b168807ea87063e47e2b85cb9e84c12d4354aa7c8` | Ground 3: unmaintained since 2020-08-25, no maintained replacement chosen, works with TinyDB 4.9 only through our glue code | MIT (`LICENSE` in wheel metadata and beside the wheel in the attachments of the release) | `variants/reef/src/app/platform/documents.py` (`DocumentTable`) | 2026-11-28 | Return to PyPI if active maintenance compatible with current TinyDB resumes, or adopt a maintained query-caching alternative. |
-| `sqlite-multiwriter` 0.7.0+patched.2 | `https://github.com/sqliteai/sqlite-multiwriter/archive/refs/tags/0.7.0.tar.gz` · `e98d8c1afd4511053b02ce8d89a22525cca0b6d5660d7447413f3404d3ccbc65` | Changed inside (STK-08), because no code around the extension solves these nine errors reliably. (1) With several processes, only the one that folds the log into the database let go of the folded, deleted log files. Every other process kept up to 128 of 16 MB for each database, and their disk space with them. Now the background thread of every process lets go of them once a second. (2) With more than 2 GB of log, a reader that paused between two checks could get the bytes of another log file. Now the checks have the right order. (3) SQLite 3.55.0 hands over a page before its header, no longer after it, and every commit reported success and wrote nothing. Now both orders work. (4) A new log file was filled in writes of 1 MB, and because of that a commit of one row sent 300 KB to the disk on average. Now it is filled in pieces of 16 KB, and the same commit sends 20 KB. (5) A process that was killed while it began the first log file, or a power failure then, left a file without a header, and the extension refused the database as malformed from then on, although nothing was wrong with it. Now such a log is begun anew. (6) A process that opened a database while the last one closed it went on with the size the file had before, and found it malformed. Now it takes the size once it holds the lock. (7) A process was killed in the middle of a commit while the shared index was full, which a long read can cause: the process that finished the commit for it found no room, and every later commit failed until all processes had closed the database. Now the commit waits for room, and commits are refused as busy until then. (8) Two threads used the mark of the next fold without a lock. Now it is atomic. (9) An empty list was sorted through a null pointer, which C does not define. Now it is not sorted. The patch is `config/build/patches/sqlite-multiwriter-0.7.0.patch`; its first lines describe each change. | Apache-2.0 (`LICENSE`, `NOTICE` and the note of the change `CHANGES` in `/opt/aquarium/licenses/sqlite-multiwriter/`) | `variants/reef/src/app/platform/database_engine.py`; the stage `native` applies the patch and builds it; tests in `variants/reef/tests/unit/platform/test_database_engine.py` fail without each change but (2), (7), (8) and (9), which have tests of the extension itself, part of the patch | 2026-12-25 | Build the archive as it is (a version without the label) once a release of the extension has all nine corrections. |
+| `tinydb-smartcache` 2.0.0 | `https://files.pythonhosted.org/packages/08/c4/2190b0c9a5ed5f9791df94ccc4596982bad46842356af67144597d65db06/tinydb_smartcache-2.0.0-py3-none-any.whl` · `c162fe6c558bb73ff1e6b33b168807ea87063e47e2b85cb9e84c12d4354aa7c8` | Ground 3: unmaintained since 2020-08-25, no maintained replacement chosen, works with TinyDB 4.9 only through our glue code | MIT (`LICENSE` in wheel metadata and beside the wheel in the attachments of the release) | `variants/reef/src/app/platform/documents.py` (`DocumentTable`) | 2026-11-28 | Return to PyPI if active maintenance compatible with current TinyDB resumes, or adopt a maintained query-caching alternative. | <!-- aquarium:variant reef -->
+| `sqlite-multiwriter` 0.7.0+patched.2 | `https://github.com/sqliteai/sqlite-multiwriter/archive/refs/tags/0.7.0.tar.gz` · `e98d8c1afd4511053b02ce8d89a22525cca0b6d5660d7447413f3404d3ccbc65` | Changed inside (STK-08), because no code around the extension solves these nine errors reliably. (1) With several processes, only the one that folds the log into the database let go of the folded, deleted log files. Every other process kept up to 128 of 16 MB for each database, and their disk space with them. Now the background thread of every process lets go of them once a second. (2) With more than 2 GB of log, a reader that paused between two checks could get the bytes of another log file. Now the checks have the right order. (3) SQLite 3.55.0 hands over a page before its header, no longer after it, and every commit reported success and wrote nothing. Now both orders work. (4) A new log file was filled in writes of 1 MB, and because of that a commit of one row sent 300 KB to the disk on average. Now it is filled in pieces of 16 KB, and the same commit sends 20 KB. (5) A process that was killed while it began the first log file, or a power failure then, left a file without a header, and the extension refused the database as malformed from then on, although nothing was wrong with it. Now such a log is begun anew. (6) A process that opened a database while the last one closed it went on with the size the file had before, and found it malformed. Now it takes the size once it holds the lock. (7) A process was killed in the middle of a commit while the shared index was full, which a long read can cause: the process that finished the commit for it found no room, and every later commit failed until all processes had closed the database. Now the commit waits for room, and commits are refused as busy until then. (8) Two threads used the mark of the next fold without a lock. Now it is atomic. (9) An empty list was sorted through a null pointer, which C does not define. Now it is not sorted. The patch is `config/build/patches/sqlite-multiwriter-0.7.0.patch`; its first lines describe each change. | Apache-2.0 (`LICENSE`, `NOTICE` and the note of the change `CHANGES` in `/opt/aquarium/licenses/sqlite-multiwriter/`) | `variants/reef/src/app/platform/database_engine.py`; the stage `native` applies the patch and builds it; tests in `variants/reef/tests/unit/platform/test_database_engine.py` fail without each change but (2), (7), (8) and (9), which have tests of the extension itself, part of the patch | 2026-12-25 | Build the archive as it is (a version without the label) once a release of the extension has all nine corrections. | <!-- aquarium:variant reef -->
 
 ### What it costs
 
@@ -146,7 +146,7 @@ rest. Python and npm packages are not part of it; their lock files pin them.
 | Kind | Content | Folder |
 | --- | --- | --- |
 | `browser` | the Chrome Headless Shell for Playwright, per architecture | `browsers/` |
-| `tool`, `model` | the source archive of sqlite-multiwriter, and programs and model files the project adds without a dependable source (`from = "release"`) | `tools/`, `models/` |
+| `tool`, `model` | the source archives the stage `native` builds from, and programs and model files the project adds without a dependable source (`from = "release"`) | `tools/`, `models/` |
 | `wheel`, `license` | wheels of self-provided packages, unmodified or with a recorded change (STK-08), and their `LICENSE` / `NOTICE` files beside them (`from = "release"`, REL-03) | `wheels/` |
 | `source`, `sbom` | source packages and SBOMs for the licenses; never read by the build | `sources/` |
 
@@ -174,7 +174,7 @@ it is first loaded. A file whose source address did not change must keep its che
 - **The local cache `toolchain/`.** Git ignores it except its `README.md` and `.dockerignore`.
   `scripts/update_toolchain fetch` fills it from the releases, with `gh` (private repositories too) or `curl`, and loads
   a damaged file again. For the template that is the browser of this computer's architecture, about 120 MB, and the
-  source archive of sqlite-multiwriter, about 3 MB.
+  source archives of the stage `native`, about 3 MB.
 
 ### How the build uses it
 
@@ -184,14 +184,19 @@ their vendors, checks every file against `targets.toml`, and resolves the Debian
 base image of the target architecture. uv installs `uv.lock` into two copies of the runtime, without and with the dev
 group, and `npm ci` installs `package-lock.json`. All later stages build without network.
 
-The `native` stage installs the group `native` (the C compiler) on top of the runtime packages and builds two SQLite
-extensions: sqlite-multiwriter from its source archive with the patch in `config/build/patches/`, and scratchvfs, which
-keeps the temporary databases of large intermediate data and their sort files in their place (DAT-08), from
-`src/native/scratchvfs.c` against the SQLite header of that archive, hardened and with every warning as an error. Only
-the extensions, the license, NOTICE and note of the change of sqlite-multiwriter and an SPDX SBOM of each go on to
-`/opt/aquarium/` in the image and the dev stage; the compiler and the C source go nowhere else. The build stops when the
-lines of the patch do not match, when an extension needs any library but the C library, when sqlite-multiwriter and the
-SQLite of the bundled Python are not the pair `[sqlite_multiwriter]` names, and when scratchvfs does not load.
+The `native` stage installs the group `native` (the C compiler) on top of the runtime packages and builds the SQLite
+extensions, hardened. scratchvfs, which keeps the temporary databases of large intermediate data and their sort files in
+their place (DAT-08), comes from `src/native/scratchvfs.c`, with every warning as an error. Only the extensions, their
+licenses and an SPDX SBOM of each go on to `/opt/aquarium/` in the image and the dev stage; the compiler and the C
+source go nowhere else. The build stops when an extension needs any library but the C library, and when scratchvfs does
+not load.
+<!-- aquarium:begin variant reef -->
+
+sqlite-multiwriter comes from its source archive with the patch in `config/build/patches/`, with its license, its NOTICE
+and a note of the change beside it, and scratchvfs is compiled against the SQLite header of that archive. The build also
+stops when the lines of the patch do not match, and when sqlite-multiwriter and the SQLite of the bundled Python are not
+the pair `[sqlite_multiwriter]` names.
+<!-- aquarium:end variant reef -->
 
 The Dockerfile reads `toolchain/` as the named build context `toolchain`; only the dev stage takes something from it
 (the browser), and its `.dockerignore` keeps the source packages out. A missing or damaged file stops the build,
@@ -217,7 +222,7 @@ Written by `scripts/update_toolchain`, read by the Dockerfile, the scripts and t
 | `[uv]` | the uv image, its version and digest, the mirror |
 | `[toolchain]` | the repository whose releases hold the toolchain; the architectures the project builds, the only ones whose files are loaded and for which `uv.lock` resolves; `images`, where the images of the build live: `"registry"` (the mirrors) or `"local"` (files in `toolchain/images/`, SET-08) |
 | `[tools]` | versions of the bundled programs; the browser follows the Playwright pin of `uv.lock` |
-| `[sqlite_multiwriter]` | the version of the SQLite extension (with a label such as `+patched.1` the build applies the patch of that version), its license, and the SQLite version it was tested with; the start refuses any other pair |
+| `[sqlite_multiwriter]` | the version of the SQLite extension (with a label such as `+patched.1` the build applies the patch of that version), its license, and the SQLite version it was tested with; the start refuses any other pair | <!-- aquarium:variant reef -->
 | `[debian_packages]` | the snapshot time and the package groups: `runtime` for the final image, `native` for the compiler of the stage `native`, the others for the dev stage |
 | `[vendored.htmx]` | the file committed under `static/vendor/` with its checksum (UI-03) |
 | `[npm_sources]` | source archives of npm packages under a weak copyleft license, for the sources attachment of the release (REL-04) |
@@ -275,7 +280,7 @@ of `tests/e2e/storage` (rclone) is pinned there too, but has no mirror and no ke
 official image, and only the tests use it.
 <!-- aquarium:begin block external-db -->
 
-PostgreSQL follows the same file with a mirror of its own; MariaDB and MySQL are pinned there like rclone.
+PostgreSQL follows the same file with a mirror of its own; MariaDB and MySQL are pinned there like rclone. <!-- aquarium:part database-servers -->
 <!-- aquarium:end block external-db -->
 
 **Skipping the 5-day wait for one package** (always for a security fix, which updates only that package and nothing
@@ -334,7 +339,7 @@ otherwise.
 | Command | What it does |
 | --- | --- |
 | `scripts/prune <block>… [--without-language <code>] [--pointer <tool>] [--template-only] [--dry-run] [--no-lock]`, `scripts/prune --restore <block>… [--from <path>]` | removes building blocks, an interface language, the pointer of an AI tool or the template-only files and the parts of the documents that speak only about the template, with everything that belongs to them, formats the files it changed and relocks; `--restore` brings them back from the template version in `[standards]` (its tag, or the copy after `--from`, which must carry the same skill checksums); exit 1 while leftovers remain (SET-03, BLK-05) |
-| `scripts/licenses generate\|audit\|collect` | writes `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` from shipped components, audits all licenses against `config/build/licenses.toml`, or collects the image license bundle (LIC-01, LIC-02, LIC-05); reads only the repository and the dev container, and stops when a source is missing or out of date (the Debian inventory, the inventory of what the binaries compile in, the npm packages, the extension's license) |
+| `scripts/licenses generate\|audit\|collect` | writes `THIRD_PARTY_NOTICES.md` and the component directory in `reference/seed/` from shipped components, audits all licenses against `config/build/licenses.toml`, or collects the image license bundle (LIC-01, LIC-02, LIC-05); reads only the repository and the dev container, and stops when a source is missing or out of date (the Debian inventory, the inventory of what the binaries compile in, the npm packages, the extension's license) |
 | `scripts/setup check [--plan records/plan.md]`, `scripts/setup apply [--from-plan records/plan.md] [flags] [--dry-run]` | `check` verifies the start (SET-02) and that every mandatory item of PLN-05 that applies is answered; `apply` carries out steps 2 to 7 of M1-S1 (SET-01): pruning with relocking, program name and the version `0.0.0` (REL-08), the program's command in the examples, decoupling with the archived files in Git or the project's release (SET-07), `LICENSE` with its full text (any other license than the five shipped ones from `--license-file inbox/<file>`), project README, the documents of DOC-03, `AGENTS.md`, `records/`, the notices; the plan is read by its keys, flags win, and `--owner`, `--description` and `--backup-working-data` are always given; `--dry-run` lists every file it would write |
 | `scripts/convert prepare --from <template> --target <repo>\|check\|screens` | assists conversions (CNV-01, CNV-05, CNV-06, CNV-11): `prepare` copies template files (with `--template-owned-only` the skills, `AGENTS.md`, the pointers and `records/`) into an existing repository (Way A) without overwriting a file or writing through a link and sets `[standards]`, `check` verifies conversion preconditions and `records/conversion/`, and `screens` builds side-by-side PNG comparisons of old vs. rebuilt UI screens; the folders after `--from` and `--target` count from where the command runs, also outside the project (`scripts/dev --paths`) |
 | `scripts/finish check` | the read-only checks of the clean-up in the closing milestone (FIN-01, FIN-06 to FIN-09): building blocks against `records/plan.md` (unused, gone, unverified, used but not planned), the purpose table of the building blocks (STK-02), the structural tests for blocked tools and documentation drift, template leftovers, what stays, TODO and FIXME comments, suggestions left in the plan, the banner, the playground, the inbox, the records; exit 1 while anything is open |

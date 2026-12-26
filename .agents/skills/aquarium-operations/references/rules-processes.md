@@ -17,7 +17,7 @@ ends `serve` with the child's exit code). Then it supervises its children:
 | --- | --- |
 | the Watcher | watches every process with a database and runs the regulators (CTR-16); opens no database |
 | the command line's Steward | announces the calls of the command lines, the lines of the shell, the jobs and the runs of schedules, on a Unix socket |
-| the Scribe | the one writer of the documents (DAT-07) |
+| the Scribe | the one writer of the documents (DAT-07) | <!-- aquarium:variant reef -->
 | `web-1`, `web-2` … | one Granian with Django per web worker, WSGI, each on a Unix socket of its own (UI-02) |
 | the worker process | the clock loop and the job runner (DAT-10) |
 | MCP, with the block `external-access` | a Granian with MCP over the network on its socket (ASGI), and MCP's Steward on port 8081 (MCP-05) |
@@ -27,8 +27,9 @@ ends `serve` with the child's exit code). Then it supervises its children:
 
 - passes SIGTERM and SIGINT on, from its first moment, also during the migrations of its start, which roll back: the
   Stewards on the ports first, so that they take no more requests while the workers finish theirs, the Watcher, the
-  Scribe and the command line's Steward last; the worker process gives running jobs `jobs.shutdown_grace` (45 s,
-  below the `stop_grace_period` of 60 s of the deployment files) before they are stopped and marked interrupted,
+  document writer, where it is a process of its own, and the command line's Steward last; the worker process gives
+  running jobs `jobs.shutdown_grace` (45 s, below the `stop_grace_period` of 60 s of the deployment files) before they
+  are stopped and marked interrupted,
 - collects every child that ended, orphans too (it is PID 1; no `tini`),
 - restarts a crashed child with a growing pause, and ends after five restarts within ten minutes, so that Docker's
   restart policy takes over; a child the Watcher ended starts again at once and counts as no crash,
@@ -41,8 +42,8 @@ ends `serve` with the child's exit code). Then it supervises its children:
   reaches the Stewards and no other user does.
 
 While `serve` does not run, as with `docker compose run --rm app <command>`, the command line's parent starts a
-deputy for the length of the command: the command line's Steward, the Watcher and the Scribe. Several commands share
-one deputy; the last that ends stops it.
+deputy for the length of the command: the command line's Steward, the Watcher and the document writer, where it is
+a process of its own. Several commands share one deputy; the last that ends stops it.
 
 **The Steward.** One per way in, a Granian with one worker: the web's on the published port, sending to the web
 workers, MCP's on its port, sending to MCP's Granian. It never opens a database: its counts go to a file for
@@ -116,16 +117,16 @@ start time, so that a process ID used again is never taken for it. The Watcher w
    a process ended as frozen, the other overdue requests get five seconds more, as they may wait behind the write
    lock it held.
 
-A hard end has its stacks logged and the database probed at once; a probe that gets no answer means a frozen
-database, and the Watcher ends every registered process (multiwriter finishes the commits of dead processes itself)
+A hard end has its stacks logged and the database probed at once; a probe that gets no answer means a frozen database,
+and the Watcher ends every registered process (the commits of a dead process are finished or dropped by the next one)
 for their owners to start again. A slow answer is no freeze: while the kernel shows that the probe waits for a core, or
 that it or a registered process waits for the disk, the Watcher waits on, 15 seconds at most; a stopped process excuses
 nothing, as it may hold a lock for ever. A web worker whose Granian answers no more is ended, but never one that has not
 answered once since its start, nor one `serve` drains. As a last net it ends a web worker that ran for 25 hours, also
 while its answers flow: the regulator renews workers after a day, but only while the load lets it. The marks of a
-process that ended stay 30 seconds, so that the Steward reads which requests it ran. Five freezes within ten minutes
-end `serve` (`failed`), so that Docker's restart policy takes over. While a restore switches the files, the Watcher
-probes nothing and ends every registered process that is still there after five seconds (`restoring`, BAK-04).
+process that ended stay 30 seconds, so that the Steward reads which requests it ran. Five freezes within ten minutes end
+`serve` (`failed`), so that Docker's restart policy takes over. While a restore switches the files, the Watcher probes
+nothing and ends every registered process that is still there after five seconds (`restoring`, BAK-04).
 
 **Why.** One supervisor that knows every process keeps the web interface available when a job crashes, and the
 instance lock prevents two schedulers from running the same schedule twice. With every process writing the databases

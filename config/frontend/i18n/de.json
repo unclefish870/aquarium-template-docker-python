@@ -187,7 +187,7 @@
     },
     "migrate_external": {
       "summary": "die externe Datenbank migrieren",
-      "description": "Spielt die Revisionen dieser Version ein, die der externen Datenbank des Programms fehlen, nach einer Sicherung; --dry-run nennt sie nur. PostgreSQL und SQLite nehmen einen gescheiterten Lauf ganz zurück; MariaDB und MySQL behalten, was vor dem Fehler fertig war. Bei PostgreSQL und SQLite tut der Start das selbst, außer external_db.migrate steht auf command."
+      "description": "Spielt die Revisionen dieser Version ein, die der externen Datenbank des Programms fehlen, nach einer Sicherung; --dry-run nennt sie nur. Nimmt die Datenbank einen gescheiterten Lauf ganz zurück, erledigt das der Start selbst, außer external_db.migrate steht auf command. Jede andere Datenbank wartet immer auf diesen Befehl und behält, was vor einem Fehler fertig war."
     },
     "dir_job": {
       "summary": "die Jobs auflisten",
@@ -840,10 +840,10 @@
       "external_db": {
         "host": "Hostname des Servers der eigenen externen Datenbank des Programms, zum Beispiel db; leer, wenn das Programm keine hat, und bei SQLite. Nur die Umgebungsvariable setzt ihn; das Passwort ist das Docker-Secret db_password.",
         "port": "Der Port, an dem der Datenbankserver lauscht; 0 nimmt den üblichen, 5432 bei PostgreSQL und 3306 bei MariaDB und MySQL.",
-        "name": "Die Datenbank des Programms auf dem Server; bei SQLite der absolute Pfad der Datei, auf einer lokalen Festplatte.",
+        "name": "Der Name der Datenbank des Programms; bei SQLite der absolute Pfad der Datei, auf einer lokalen Festplatte.",
         "user": "Der Datenbank-Benutzer, mit dem sich das Programm verbindet; ihm gehören die Tabellen des Programms, nie ein Superuser.",
         "dialect": "Mit welcher Datenbank das Programm spricht: postgresql+psycopg für PostgreSQL, mariadb+pymysql für MariaDB, mysql+pymysql für MySQL oder sqlite für eine SQLite-Datei.",
-        "migrate": "start migriert die Tabellen des Programms bei jedem Start, in einer Transaktion, die ein Fehler zurückrollt (PostgreSQL und SQLite; MariaDB und MySQL warten immer auf den Befehl); command überlässt es einem Administrator mit migrate external."
+        "migrate": "start migriert die Tabellen des Programms bei jedem Start, in einer Transaktion, die ein Fehler zurückrollt; eine Datenbank, die das nicht kann, wartet immer auf den Befehl. command überlässt es einem Administrator mit migrate external."
       },
       "mcp": {
         "schedule_changes": "KI-Agenten dürfen über MCP Zeitpläne anlegen, ändern und löschen. Sehen können sie sie immer. Das ändert nur ein Administrator, nie ein Agent.",
@@ -1138,7 +1138,7 @@
     "restore_replaced": "Sie ersetzt oder entfernt {count, plural, one {# Datei} other {# Dateien}} auf /config. Vorher wird der jetzige Stand gesichert.",
     "restore_external": "Sie ersetzt die externe Datenbank {database}: {count, plural, one {# Tabelle} other {# Tabellen}}, und schlägt das fehl, kommt ihr alter Stand zurück; vorher wird ihr jetziger Stand gesichert.",
     "restore_external_kept": "Sie lässt die externe Datenbank, wie sie ist (--internal-only).",
-    "restore_external_missing": "Sie enthält die externe Datenbank, aber hier ist keine eingerichtet: DB_HOST ist leer, und DB_DIALECT nennt keine SQLite-Datei. Ein Ja stellt nur die Daten auf /config wieder her (--internal-only).",
+    "restore_external_missing": "Sie enthält die externe Datenbank, aber hier ist keine eingerichtet (die Variablen, die mit DB_ beginnen). Ein Ja stellt nur die Daten auf /config wieder her (--internal-only).",
     "restore_other_key": "Achtung: Ein anderer Schlüssel als der dieser Installation hat sie signiert, Fingerabdruck {fingerprint}. Stellen Sie sie nur wieder her, wenn das der Fingerabdruck ist, den Sie notiert haben; ein Ja bestätigt ihn.",
     "restore_other_key_soft": "Achtung: Ein anderer Schlüssel als der dieser Installation hat sie signiert, Fingerabdruck {fingerprint}. Haben Sie diese Installation nicht neu aufgesetzt, hat sie vielleicht jemand verändert; der Stand davor bleibt in einer Sicherung.",
     "other_key": "anderer Schlüssel",
@@ -1247,6 +1247,7 @@
     "cache_folder_foreign": "Der Rack Cache {folder} gehört dem Nutzer {owner}, und dieser Prozess läuft als {user}, der weder Besitzer noch in dessen Gruppe ist. Starten Sie den Befehl als Nutzer des Containers, zum Beispiel docker exec ohne --user. Das Programm arbeitet mit diesem Cache oder gar nicht.",
     "cache_folder_unsafe": "Der Rack Cache {folder} ist kein einfacher Ordner mit den Rechten 0770 ({mode}). Starten Sie den Container neu; sein tmpfs beginnt leer.",
     "cache_unusable": "Der Rack Cache {folder} lässt sich nicht benutzen ({detail}). Starten Sie den Container neu; sein tmpfs beginnt leer. Das Programm arbeitet mit diesem Cache oder gar nicht.",
+    "count_failed": "Der Zähler {count} ging beim Zählen verloren. Versuchen Sie es erneut.",
     "cache_failed": "Der Rack Cache {folder} ließ sich nicht lesen oder schreiben ({detail}); die Anfrage oder der Befehl wurde abgebrochen. Starten Sie den Container neu, wenn es wieder geschieht; sein tmpfs beginnt leer.",
     "multiwriter_missing": "Die SQLite-Erweiterung {file} fehlt im Image. Das Programm schreibt seine Datenbanken nur über sie; bauen Sie das Image mit dem Dockerfile dieser Version neu.",
     "kernel_too_old": "Der Kernel des Hosts ist {found}; das Programm braucht mindestens {needed}, weil sein Watcher über einen pidfd von beendeten Prozessen erfährt. Aktualisieren Sie das Betriebssystem des Hosts.",
@@ -1388,10 +1389,10 @@
     "upload_length_missing": "Der Upload braucht seine Größe in Upload-Length.",
     "upload_offset_missing": "Ein Stück eines Uploads braucht Upload-Offset und Content-Length.",
     "external_db_incomplete": "Die externe Datenbank braucht außer DB_HOST auch {missing}.",
-    "external_db_missing": "Dafür braucht es die externe Datenbank, aber es ist keine eingerichtet: DB_HOST ist leer, und DB_DIALECT nennt keine SQLite-Datei.",
+    "external_db_missing": "Dafür braucht es die externe Datenbank, aber es ist keine eingerichtet. Die Variablen, die mit DB_ beginnen, nennen sie.",
     "external_db_unavailable": "Die externe Datenbank {database} auf {host} ist nicht erreichbar. Das Programm arbeitet weiter; versuchen Sie es erneut, sobald sie wieder da ist.",
     "external_db_file_unavailable": "Die externe Datenbank {file} lässt sich nicht öffnen: Ihr Ordner fehlt, das Programm darf dort nicht schreiben, oder die Datei ist keine SQLite-Datenbank. Das Programm arbeitet weiter.",
-    "external_db_file_network": "Die externe Datenbank {file} liegt auf einem Netzwerk- oder FUSE-Dateisystem ({type}), auf dem die Sperren von SQLite nicht halten. Legen Sie die Datei auf eine lokale Festplatte dieses Rechners, oder nehmen Sie einen Datenbankserver.",
+    "external_db_file_network": "Die externe Datenbank {file} liegt auf einem Netzwerk- oder FUSE-Dateisystem ({type}), auf dem die Sperren von SQLite nicht halten. Legen Sie die Datei auf eine lokale Festplatte dieses Rechners, oder nehmen Sie einen Datenbankserver, wenn das Programm einen unterstützt.",
     "external_db_path": "Bei SQLite ist DB_NAME der absolute Pfad der Datenbankdatei, etwa /external-db/photos.sqlite, nicht {path}.",
     "external_db_other_server": "DB_DIALECT nennt {expected}, aber der Server ist {found}. Stellen Sie DB_DIALECT auf die Datenbank, die dort läuft.",
     "external_db_server_old": "Auf dem Server läuft {database} {found}; das Programm braucht {database} {least} oder neuer.",
@@ -1399,8 +1400,8 @@
     "external_db_keys_broken": "Nach der Migration der externen Datenbank fehlte Zeilen der Tabelle {table} die Zeile, auf die sie verweisen; sie wurde zurückgenommen.",
     "external_db_value": "Die externe Datenbank kann diesen Wert nicht aufnehmen: {detail}.",
     "external_db_refused": "Die externe Datenbank {database} hat eine Anweisung abgelehnt ({detail}).",
-    "external_db_outdated": "Der externen Datenbank {database} {pending, plural, one {fehlt # Migration} other {fehlen # Migrationen}} dieser Version. Ein Administrator spielt sie mit migrate external ein, bei PostgreSQL und SQLite sonst der nächste Start.",
-    "backup_external_missing": "Die Sicherung {name} enthält die externe Datenbank, aber hier ist keine eingerichtet: DB_HOST ist leer, und DB_DIALECT nennt keine SQLite-Datei. Richten Sie sie ein oder stellen Sie nur die Daten auf /config wieder her: restore {name} --internal-only",
+    "external_db_outdated": "Der externen Datenbank {database} {pending, plural, one {fehlt # Migration} other {fehlen # Migrationen}} dieser Version. Ein Administrator spielt sie mit migrate external ein, sonst tut es der nächste Start, außer die Datenbank wartet auf den Befehl.",
+    "backup_external_missing": "Die Sicherung {name} enthält die externe Datenbank, aber hier ist keine eingerichtet (die Variablen, die mit DB_ beginnen). Richten Sie sie ein oder stellen Sie nur die Daten auf /config wieder her: restore {name} --internal-only",
     "external_db_interrupted": "Eine Wiederherstellung der externen Datenbank {database} brach mittendrin ab, und ihre Tabellen sind unvollständig. Stellen Sie eine Sicherung wieder her, um sie weiter zu nutzen; ihr Stand von vor der Wiederherstellung liegt in {backup}.",
     "external_backup_type": "Die externe Datenbank {database} kann nicht gesichert werden: {column} hat den Typ {type}, den es nur in dieser Art von Datenbank gibt. Eine Migration muss ihn in einen Typ ändern, den jede Datenbank hat.",
     "external_backup_value": "Die externe Datenbank {database} kann nicht gesichert werden: Die Spalte {column} der Tabelle {table} enthält einen Wert, den keine andere Datenbank aufnehmen kann, etwa eine unendliche Zahl oder NaN.",
@@ -1608,7 +1609,7 @@
         "restore_submit": "Sicherung wiederherstellen",
         "restore_other_key": "Diese Installation ist neu und hat einen neuen Signaturschlüssel. Die Sicherung hat der Schlüssel mit diesem Fingerabdruck signiert; vergleichen Sie ihn mit dem Fingerabdruck, den Sie von der Statusseite notiert haben:",
         "restore_confirm_key": "Das ist der Fingerabdruck des Schlüssels meiner Installation",
-        "restore_without_database": "Diese Sicherung enthält auch die externe Datenbank, aber hier ist keine eingerichtet: DB_HOST ist leer. Wiederhergestellt werden nur die Daten auf /config. Soll auch die Datenbank zurückkommen, richten Sie sie zuerst ein und laden Sie diese Seite neu.",
+        "restore_without_database": "Diese Sicherung enthält auch die externe Datenbank, aber hier ist keine eingerichtet (die Variablen, die mit DB_ beginnen). Wiederhergestellt werden nur die Daten auf /config. Soll auch die Datenbank zurückkommen, richten Sie sie zuerst ein und laden Sie diese Seite neu.",
         "restoring": "Die Sicherung wird wiederhergestellt (Job {job}). Diese Seite wechselt zur Anmeldung, sobald sie fertig ist.",
         "restore_failed": "Die Wiederherstellung ist fehlgeschlagen: {error}. Wählen Sie eine andere Sicherung oder legen Sie einen neuen Benutzer an.",
         "terminal_restore": "Oder stellen Sie in einem Terminal des Containers eine Sicherung wieder her:",
@@ -2293,7 +2294,6 @@
       "version": "Version",
       "license": "Lizenz",
       "no_license": "keine angegeben",
-      "aquarium": "Aquarium",
       "python": "Python",
       "architecture": "Architektur",
       "repository": "Repository",

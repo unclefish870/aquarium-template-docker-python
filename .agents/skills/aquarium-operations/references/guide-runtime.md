@@ -120,7 +120,7 @@ workers only to wait. A module gets this by calling out only through the gateway
 ## 8. Start and stop
 
 - **Start:** a short child migrates the databases and makes the one-time setup code; then the Watcher, the Stewards,
-  the Scribe, two web workers and the worker process start. While `serve` starts, `health` is unhealthy; Docker's start
+  two web workers and the worker process start. While `serve` starts, `health` is unhealthy; Docker's start
   period covers it.
 - **Stop:** `docker stop` gives 60 seconds (`stop_grace_period`). The Stewards stop taking requests first, the workers
   finish theirs, running jobs get `jobs.shutdown_grace` (45 seconds) to end their item and save their state, then they

@@ -112,8 +112,8 @@ exists) with its license files; `[tool.uv.sources]` points only at the local fil
 `targets.toml` has its `[[file]]` entry with SHA-256 and reason; `docs/build.md` lists it with its exit condition; a
 structural test keeps the three in agreement. Fixes go into the glue code first. A package that STK-08 has changed
 inside needs none of the five grounds; it is built from the unchanged source plus one patch file, with a local version
-label and an ADR. Every update reviews whether it can return to its registry. The template's two examples are
-`adaptive-concurrency` (ground 2) and `tinydb-smartcache` (ground 3).
+label and an ADR. Every update reviews whether it can return to its registry. `docs/build.md` lists
+the template's own, such as `adaptive-concurrency` (ground 2).
 
 **Built from the source archive (ground 5).** In a disposable container from the base image, without network once the
 inputs are there: the unchanged source archive from PyPI and its build backend, both checked by SHA-256, Python from

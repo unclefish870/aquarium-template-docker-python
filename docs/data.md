@@ -31,18 +31,19 @@ an entry, and for an entry whose code is gone.
 <!-- aquarium:begin block external-db -->
 ## The external database
 
-The program supports four external databases; `DB_DIALECT` chooses one:
+The program supports these external databases:
 
-| Database | `DB_DIALECT` | Tested against | Oldest version | Migrates |
+| Database | Its name in the settings | Tested against | Oldest version | Migrates |
 | --- | --- | --- | --- | --- |
-| **PostgreSQL**, the recommended one | `postgresql+psycopg` | 19.0 | – | at every start |
-| **MariaDB** | `mariadb+pymysql` | 12.3 | 10.11 | with `migrate external` |
-| **MySQL** | `mysql+pymysql` | 9.7 | 8.4 | with `migrate external` |
+| **PostgreSQL**, the recommended one | `postgresql+psycopg` | 19.0 | – | at every start | <!-- aquarium:part database-servers -->
+| **MariaDB** | `mariadb+pymysql` | 12.3 | 10.11 | with `migrate external` | <!-- aquarium:part database-servers -->
+| **MySQL** | `mysql+pymysql` | 9.7 | 8.4 | with `migrate external` | <!-- aquarium:part database-servers -->
 | **SQLite**, a file on a local disk | `sqlite` | 3 | – | at every start |
 
 It holds working data in tables of the program's own, and it belongs to the program alone: a restore replaces
-everything in its schema. Every backup holds it, in a form that fits all four ([backup.md](backup.md)). How to set it
-up: [installation.md](installation.md#external-database).
+everything in its schema. Every backup holds it, in a form that fits every database ([backup.md](backup.md)). How to set
+it up: [installation.md](installation.md#external-database).
+`DB_DIALECT` chooses the database. <!-- aquarium:part database-servers -->
 
 - **Tables and revisions.** The modules' tables are SQLAlchemy models; each change of them is an Alembic revision in
   `src/app/platform/gateways/relational_gateway/migrations/versions/` (`scripts/external_migration.py` writes one from
@@ -50,11 +51,12 @@ up: [installation.md](installation.md#external-database).
   and the old column goes in a later version, so that the previous version still runs on the data until the update.
   Each revision has a number of its own and the chain one head; a test refuses two files with one number.
 - **Migrations.** At every start, after the program's own databases, the program brings the external database to the
-  revisions of its version (`external_db.migrate: start`), in one transaction that a failure takes back. MariaDB and
-  MySQL cannot take back a changed table, so there, and everywhere with `command`, only `migrate external` does it, and
-  until then the commands that need the database fail with `external_db_outdated`. A run that fails there keeps the
-  revisions recorded before it, and the next run goes on after them. A database from a newer version is refused.
-- **The same on all four.** Models and revisions use only the column types of
+  revisions of its version (`external_db.migrate: start`), in one transaction that a failure takes back. With `command`
+  only `migrate external` does it, and until then the commands that need the database fail with `external_db_outdated`.
+  A database from a newer version is refused.
+  MariaDB and MySQL cannot take back a changed table, so there it is always `migrate external`. A run that fails there <!-- aquarium:part database-servers -->
+  keeps the revisions recorded before it, and the next run goes on after them. <!-- aquarium:part database-servers -->
+- **The same on every database.** Models and revisions use only the column types of
   `src/app/platform/gateways/relational_gateway/types.py` (a test checks it), so one chain of revisions serves every
   database. Texts differ by capitals, accents and trailing spaces, times are in UTC, exact decimals come back digit by
   digit, and a value that does not fit is refused (`external_db_value`), never cut. A sum of exact decimals goes
@@ -67,10 +69,12 @@ up: [installation.md](installation.md#external-database).
 - **What it can.** Every supported database states its capabilities, and the program follows them, never the name of
   the database: whether a failed migration takes its changes back (transactional DDL), whether it holds a lock while
   one process migrates, whether a backup exports and restores it, and whether a column changes in its table. `status`
-  names the database with them, for example `postgresql: transactional DDL, migration lock, backup, columns altered in
-  place`. A further database comes as an adapter behind the relational database gateway and passes the same contract
+  names the database with them.
+  PostgreSQL, for example, shows as `postgresql: transactional DDL, migration lock, backup, columns altered in place`. <!-- aquarium:part database-servers -->
+  A further database comes as an adapter behind the relational database gateway and passes the same contract
   tests (`tests/contract/test_relational_gateway_contract.py` and `test_external_backup_contract.py`).
 
+<!-- aquarium:begin part database-servers -->
 ### Moving to another database
 
 A backup of one external database restores into any other, for example from a SQLite file to PostgreSQL:
@@ -87,6 +91,7 @@ Every value comes back as it was. Only the order of texts follows the new databa
 larger than their `max_allowed_packet` (16 and 64 MB unless set otherwise): the restore then names the table and the
 limit (`external_restore_row`), and the new database is as it was before.
 
+<!-- aquarium:end part database-servers -->
 <!-- aquarium:end block external-db -->
 ### What /config holds
 
@@ -101,11 +106,11 @@ Generated from `config/build/data_map.toml` (`scripts/generate_docs.py`); do not
 
 | Entry | Content | Kept | Backup |
 | --- | --- | --- | --- |
-| `core.sqlite` | the core database, with the files of SQLite and multiwriter next to it (`-wal`, `-shm`, `-mw*`) | its tables as listed below | yes |
-| `program.sqlite` | the program database, with the files of SQLite and multiwriter next to it; there even while no module keeps data in it | its tables as listed below | yes |
-| `documents/` | the program's documents in TinyDB, one file per group (`<group>.tinydb`): `system.tinydb` with the tool directory and the system profile, and the program's own; only the scribe writes them | bounded by their content: a document is set or deleted under its ID, never appended; the start replaces the tool directory | yes |
-| `documents/results.tinydb` | the kept results: what is expensive to compute and cheap to keep, such as the last check of each backup archive and the version and checksum of each external program; one document per result; a missing one is computed again; never replaced by a restore | at most `cache.files_max_mb` (256) megabytes; the clean-up removes the oldest results first | no |
-| `documents/dashboard.tinydb` | where each account put the tiles of the dashboards: one document per account with its layouts and their version, written by `edit layout` and `del layout` and taken over by `import preference` | one document per account, at most 50 dashboards of 200 tiles; deleted with the account | yes | <!-- aquarium:block dashboard -->
+| `core.sqlite` | the core database, with the files of SQLite and multiwriter next to it (`-wal`, `-shm`, `-mw*`) | its tables as listed below | yes | <!-- aquarium:variant reef -->
+| `program.sqlite` | the program database, with the files of SQLite and multiwriter next to it; there even while no module keeps data in it | its tables as listed below | yes | <!-- aquarium:variant reef -->
+| `documents/` | the program's documents in TinyDB, one file per group (`<group>.tinydb`): `system.tinydb` with the tool directory and the system profile, and the program's own; only the scribe writes them | bounded by their content: a document is set or deleted under its ID, never appended; the start replaces the tool directory | yes | <!-- aquarium:variant reef -->
+| `documents/results.tinydb` | the kept results: what is expensive to compute and cheap to keep, such as the last check of each backup archive and the version and checksum of each external program; one document per result; a missing one is computed again; never replaced by a restore | at most `cache.files_max_mb` (256) megabytes; the clean-up removes the oldest results first | no | <!-- aquarium:variant reef -->
+| `documents/dashboard.tinydb` | where each account put the tiles of the dashboards: one document per account with its layouts and their version, written by `edit layout` and `del layout` and taken over by `import preference` | one document per account, at most 50 dashboards of 200 tiles; deleted with the account | yes | <!-- aquarium:block dashboard --> <!-- aquarium:variant reef -->
 | `.instance.lock` | the lock of the running `serve` | one file | no |
 | `program.version` | the version that last started on this config volume; another one at the start means an update, which backs up first | one file | yes |
 | `external_db.revision` | the external database and the revisions it was last found up to date with, so that a start neither connects nor migrates while nothing changed | one file; removed when a process finds the database lacking migrations; a backup leaves it out and a restore keeps this installation's | no | <!-- aquarium:block external-db -->
@@ -175,12 +180,16 @@ external program is written there too and enters its folder in one step, only wh
 | `/config/program.sqlite` | the program database: the data of the program's own modules, such as parameters, lists, rules and states | read and write |
 | `/app/reference/reference.sqlite` | data shipped with the program, for example mappings and master data | read only |
 
+<!-- aquarium:begin variant reef -->
 Every process of the container writes the core and the program database at the same time, through the SQLite extension
 sqlite-multiwriter: each transaction works on a snapshot of its own, and none waits for a lock held by another. Its
 files lie next to the database (`-mw*`) and, shared by the processes, in memory in `/dev/shm/aquarium`, which is why the
 container needs `shm_size` ([operations.md](operations.md#capacity-and-memory)) and why only one container may work with
 a `/config` at a time. The image builds the extension for the SQLite of its Python, and every start checks both; without
-it the program does not start. The reference database, which is only read, is plain SQLite.
+it the program does not start.
+
+<!-- aquarium:end variant reef -->
+The reference database, which is only read, is plain SQLite.
 
 Django reads the core database as `default`, the program database as `program` and the reference database as
 `reference`, read only; a query that joins the core and the reference database attaches it. Each app's tables live in
@@ -309,19 +318,19 @@ and a missing or removed entry is read or computed anew, never an error.
 | Cache | Where | Holds |
 | --- | --- | --- |
 | Halo 1, the blade cache | the memory of each process, shared by its threads | the settings, the users with their roles and rights, the OpenAPI document |
-| Halo 2, the rack cache | SQLite files of diskcache on the tmpfs `/run/aquarium/cache`, shared by every process of the container | the sessions, the counts of the API calls and of the registrations of MCP clients |
-| the kept results | documents in `/config/documents/results.tinydb`, below `cache.files_max_mb` | what is expensive to compute and cheap to keep across starts: the last check of each backup, the version and checksum of each external program |
-| the documents' caches | each process, per file | the query caches and indexes of TinyDB |
+| Halo 2, the rack cache | SQLite files of diskcache on the tmpfs `/run/aquarium/cache`, shared by every process of the container | the sessions, the counts of the API calls and of the registrations of MCP clients | <!-- aquarium:part rack-cache -->
+| the kept results | documents of the group `results` in `/config/documents/`, below `cache.files_max_mb` | what is expensive to compute and cheap to keep across starts: the last check of each backup, the version and checksum of each external program |
+| the documents' caches | each process, per file | the query caches and indexes of the documents |
 | SQLite's page cache | each connection | every other table |
 
 Each kind of data has exactly one of them, fixed in the code. A copy is kept under the version the table `version` held
 when it was read; every change raises that version in the same transaction, so that the next look in any process misses
-and reads anew. Halo 2 takes plain JSON and raw numbers only and refuses any other entry; nothing is pickled. `serve`
-empties Halo 2 at its start, and neither Halo 2 nor the file of the kept results is ever backed up. The memory regulator gives each
-cache its share of the memory ([operations.md](operations.md#capacity-and-memory)). Beside them, a process keeps a few
-values bounded by their design (the effective settings, the counters of a request, the banner, the migration files), and
-the browser its last 50 answers with their ETag and the answers of the views it shows; a structural test lists each of
-them.
+and reads anew. Nothing is pickled, and neither a cache nor the file of the kept results is ever backed up.
+Halo 2 takes plain JSON and raw numbers only and refuses any other entry; `serve` empties it at its start. <!-- aquarium:part rack-cache -->
+The memory regulator gives each cache its share of the memory ([operations.md](operations.md#capacity-and-memory)).
+Beside them, a process keeps a few values bounded by their design (the effective settings, the counters of a request,
+the banner, the migration files), and the browser its last 50 answers with their ETag and the answers of the views it
+shows; a structural test lists each of them.
 
 ## Exports
 
@@ -346,15 +355,17 @@ with `scripts/dev scripts/reference.py dump`; then commit the CSV files.
 ## Documents
 
 Program information without a fixed structure that is mostly read, for example the descriptions of a tool, lives in
-`/config/documents/`, one TinyDB file per group of documents (`<group>.tinydb`). Everything relational, counters and
-values that change often belong in the program database. Every process reads the files itself and reads one again
-when it changed, with a query cache and indexes in memory; only the Scribe writes them, a process of its own that
-bundles the changes of all processes into one write per file, under the file's lock, atomically. A change sets a
+`/config/documents/`, one file per group of documents. Everything relational, counters and values that change often
+belong in the program database. Every process reads the files itself and reads one again when it changed, with a query
+cache and indexes in memory; only one process writes them and bundles the changes of all processes into one write per
+file, under the file's lock, atomically.
+The files are TinyDB's (`<group>.tinydb`), and the process that writes them is the Scribe. <!-- aquarium:variant reef -->
+A change sets a
 document under its ID or deletes it, so that a change sent again does no harm. A change may name the version of the
 document it was made for, and is written only while the document still has it; otherwise its sender alone gets
 `changed_meanwhile` (`412` in the API) and the other changes of the bundle are written. A restore holds the lock
 `locks/documents.lock` while it switches `documents/`, so that no change lands in between. Documents shipped with the
-program are read from `reference/seed/reference.tinydb` and never changed: the build's license inventory
+program are read from `reference/seed/` and never changed: the build's license inventory
 (`scripts/licenses generate`) writes the **component and license directory** (every shipped third-party Python,
 frontend, Debian, tool and vendored component plus the Aquarium template itself, with version, SPDX license, source
 and NOTICE text) into table `components` (and weak-copyleft, font and template license texts into `license_texts`,

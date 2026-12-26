@@ -11,6 +11,9 @@ import pytest
 from blocks import ROOT
 from maintain import check_commit
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
+
 GOOD = """\
 feat: add issue forms for bugs and wishes
 

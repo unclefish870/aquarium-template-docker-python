@@ -47,6 +47,7 @@ def _entry(kind: str, adr: str | None = None, *, path: str = MODULE, name: str =
     return Entry(path, (name,), kind, "why it is there", adr)
 
 
+@pytest.mark.texts
 def test_every_fact_in_the_code_has_its_entry_and_every_entry_its_fact() -> None:
     """DAT-15: a new list of facts goes into the database, or its entry says why it is logic."""
     found = facts_in_code.find(ROOT)

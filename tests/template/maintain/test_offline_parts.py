@@ -17,6 +17,9 @@ import pytest
 from blocks import ROOT
 from maintain import probe_project, readme_pictures, tabler_reference
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
+
 REFERENCE = ROOT / "docs" / "reference" / "tabler"
 MARK = "aquarium" + ":"
 

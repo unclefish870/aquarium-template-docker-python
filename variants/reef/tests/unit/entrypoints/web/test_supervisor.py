@@ -25,6 +25,9 @@ from app.platform.serve_state import ServeState
 from app.platform.watcher_state import FROZEN, CapacityState, MemoryState, WatcherState
 from conftest import logged
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
+
 SLEEPER = [sys.executable, "-c", "import time; time.sleep(60)"]
 CRASHER = [sys.executable, "-c", "raise SystemExit(3)"]
 
@@ -190,8 +193,9 @@ def test_the_regulator_s_number_starts_new_web_workers_under_the_lowest_free_num
         decided=True, target=4, status="starting", stage=1, job_cores=3, caches_reclaimable=7,
         last={"change": "up", "reason": "cpu", "worker": ""},
     )  # fmt: skip
-    caches = {"blade": {"used": 10, "budget": 30}, "rack": {"used": 5, "budget": 8}}
-    memory = MemoryState(generation=2, caches=caches, tmpfs=900, rack_most=450)
+    caches = {"blade": {"used": 10, "budget": 30}, "documents": {"used": 5, "budget": 8}}
+    memory = MemoryState(generation=2, caches=caches)
+    memory.tmpfs, memory.rack_most = 900, 450  # aquarium:part rack-cache
     _watcher_wrote(watching, capacity=capacity, memory=memory)
     starts: list[str] = []
     make = _web(starts)
@@ -210,7 +214,7 @@ def test_the_regulator_s_number_starts_new_web_workers_under_the_lowest_free_num
     assert (last["regulator_change"], last["regulator_why"]) == ("up", "cpu")
     # And the memory regulator's: what the caches give back for a job, what they hold.
     assert (last["memory_reclaimable"], last["caches_used"], last["caches_budget"]) == (7, 15, 38)
-    assert (last["cache_tmpfs"], last["rack_most"]) == (900, 450)
+    assert (last["cache_tmpfs"], last["rack_most"]) == (900, 450)  # aquarium:part rack-cache
 
 
 def test_a_drained_worker_ends_once_the_steward_has_nothing_open_at_it_and_never_again(
@@ -417,6 +421,7 @@ def test_the_threads_are_counted_every_round_until_granian_has_workers_then_ever
     assert counted == [6]
 
 
+# aquarium:begin part rack-cache
 def test_the_rack_cache_s_ceiling_is_known_from_the_start_before_the_first_budget(
     tmp_path: Path,
 ) -> None:
@@ -437,6 +442,9 @@ def test_the_rack_cache_s_ceiling_is_known_from_the_start_before_the_first_budge
     assert supervisor.run()
     assert (states[0]["cache_tmpfs"], states[0]["rack_most"]) == (900, 450)
     assert states[0]["caches_used"] is None  # what the caches hold waits for the first budget
+
+
+# aquarium:end part rack-cache
 
 
 def test_a_child_started_before_the_supervisor_runs_is_taken_as_it_is(tmp_path: Path) -> None:

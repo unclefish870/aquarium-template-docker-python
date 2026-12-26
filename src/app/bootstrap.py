@@ -264,7 +264,7 @@ from app.modules.system.adapters.machine import (
     SettingsProbe,
     WebProbe,
     WritableFolderProbe,
-    kept_entries,
+    kept_entries,  # aquarium:part rack-cache
 )
 from app.modules.system.adapters.measured_tool_directory import MeasuredToolDirectory
 from app.modules.system.domain.settings_document import MAX_BYTES as MAX_SETTINGS_BYTES
@@ -306,7 +306,7 @@ from app.modules.vault.adapters.django_user_secrets import DjangoUserSecretStore
 
 # aquarium:end block user-secrets
 from app.platform import (
-    cache_store,
+    cache_store,  # aquarium:part rack-cache
     database_engine,
     database_owner,
     django_setup,
@@ -324,7 +324,11 @@ from app.platform import (
 from app.platform import reference as reference_db
 from app.platform.audit import AuditLog
 from app.platform.call_limit import CallLimit
-from app.platform.capacity import MIN_WORKERS, ceiling, measured_cores
+from app.platform.capacity import (
+    MIN_WORKERS,  # aquarium:part worker-limit
+    ceiling,
+    measured_cores,
+)
 from app.platform.config import AppConfig, load_app_config, resolve, usable_values
 from app.platform.config_files import MEGABYTE, ConfigFiles
 from app.platform.cron import LocalCron, local_zone
@@ -356,7 +360,11 @@ from app.platform.gateways.file_gateway.webdav import WebdavStore
 
 # aquarium:begin block external-db
 from app.platform.gateways.relational_gateway.backup import ExternalBackup
+
+# aquarium:begin part database-servers
 from app.platform.gateways.relational_gateway.connection import SECRET as EXTERNAL_DB_SECRET
+
+# aquarium:end part database-servers
 from app.platform.gateways.relational_gateway.connection import ExternalDatabase
 from app.platform.gateways.relational_gateway.health import ExternalDatabaseProbe
 from app.platform.gateways.relational_gateway.migration import STAMP as EXTERNAL_DB_STAMP
@@ -529,20 +537,21 @@ class Bootstrap:
         self._mcp_port = mcp_port  # aquarium:block external-access
 
     def _check_before_the_databases(self, options: StartOptions) -> None:
-        """Refuses an unsafe host or volume, a missing or untested SQLite extension, a broken cache.
+        """Refuses an unsafe host or volume, and a missing or untested SQLite extension.
 
         CTR-13 for the volume, DAT-11 and DAT-08 for the extensions, the room in `/dev/shm` and one
-        container on the databases, DAT-18 for the cache (platform/host.py,
-        platform/database_owner.py).
+        container on the databases (platform/host.py, platform/database_owner.py).
+        # aquarium:begin part rack-cache
+        Then the cache every process shares, DAT-18 (platform/cache_store.py).
+        # aquarium:end part rack-cache
 
         Raises:
             ConfigError: The kernel is older than 5.3, the volume is not local or not writable,
                 the SQLite extension and SQLite are not the pair that targets.toml names, the
-                extension scratchvfs is missing or does not load, `/dev/shm` is too small, or the
-                rack cache cannot be used by this process.
+                extension scratchvfs is missing or does not load, or `/dev/shm` is too small.
             BlockedError: Processes of another container work with the databases.
         """
-        # Before anything is written to the volume; in every process, as the rack cache below.
+        # Before anything is written to the volume, in every process.
         if not options.peek_settings:
             host.check_kernel()
             check_config_volume(self._paths.config)
@@ -552,6 +561,7 @@ class Bootstrap:
         if not options.peek_settings:
             host.check_shared_memory()
             database_owner.claim(self._paths.locks)
+        # aquarium:begin part rack-cache
         # Every process works with the rack cache or not at all, `serve` itself and `health`
         # too; only `--help` and `--version` do no work. Those with Django probe each shard.
         if not options.peek_settings:
@@ -560,6 +570,7 @@ class Bootstrap:
             from app.platform import cache_shards  # noqa: PLC0415 - diskcache loads Django
 
             cache_shards.probe(self._paths.rack_cache)
+        # aquarium:end part rack-cache
 
     def _register(self) -> None:
         """Registers a child of `serve` or of the deputy with the watcher (platform/watched.py).
@@ -701,8 +712,10 @@ class Bootstrap:
         # aquarium:begin block external-db
         external_db = ExternalDatabase(
             settings.external_db,
+            # aquarium:begin part database-servers
             # The file or the variable DB_PASSWORD, as the user chose: both are equal (SEC-05).
             lambda: parts.secrets.read(EXTERNAL_DB_SECRET, variable_allowed=True),
+            # aquarium:end part database-servers
             # Late: the migrations need the connection, which checks its tables through them.
             ready=lambda connection: external_migrations.require_current(connection),  # noqa: PLW0108 - `external_migrations` is made after this line
         )
@@ -1339,15 +1352,20 @@ def _server(paths: AppPaths, settings: Settings) -> ServeStateServer:
     files = ServerFiles(
         watcher_state=watcher_state_file(paths.watcher),
         scribe_counts=scribe_counts(paths),  # aquarium:variant reef
-        rack_cache=paths.rack_cache,
+        rack_cache=paths.rack_cache,  # aquarium:part rack-cache
     )
     ceilings = Ceilings(
+        # aquarium:begin part worker-limit
         workers=ceiling(settings.web.max_workers, least=MIN_WORKERS, most=sys.maxsize),
+        # aquarium:end part worker-limit
         jobs=most_jobs(settings.jobs.max_parallel),
         jobs_capped=bool(settings.jobs.max_parallel),
     )
     return ServeStateServer(
-        state_path(paths.config), files=files, ceilings=ceilings, entries=kept_entries
+        state_path(paths.config),
+        files=files,
+        ceilings=ceilings,
+        entries=kept_entries,  # aquarium:part rack-cache
     )
 
 

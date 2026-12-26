@@ -5,8 +5,13 @@ the same finding in a project (FIN-04). Rows of pruned blocks stay in the skill,
 only the blocks that remain in `config/build/blocks.toml`.
 """
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+import pytest
+
 import finish
 from blocks import BLOCKS, ROOT
+
+pytestmark = pytest.mark.texts
 
 
 def test_every_block_that_is_no_reference_has_a_row_in_the_purpose_table() -> None:

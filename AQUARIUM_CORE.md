@@ -1,7 +1,9 @@
 # What is Aquarium Core?
 
 Aquarium Core is the base every Aquarium program runs on. In the [README](README.md#aquarium-core), it appears as
-one package under one name, the way a job queue or a cache server appears in another stack. This page opens it up.
+one package under one name, the way a job queue or a cache server appears in another stack. This page opens it up. Every
+variant of [the family](README.md#which-one-suits-you) has this core; where they will differ, the page shows it as
+Aquarium Reef has it.
 
 It goes into detail on purpose. Do not let that put you off: a finished package is no less complex inside; you just
 rarely open it. And you do not have to run, configure or tune any of this. It works underneath, and your agent builds

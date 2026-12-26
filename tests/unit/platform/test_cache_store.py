@@ -198,6 +198,7 @@ assert cache.get("text") == "child"
 """
 
 
+@pytest.mark.texts
 def test_a_forked_child_never_closes_what_it_inherited(tmp_path: Path) -> None:
     command = [
         sys.executable,
@@ -224,6 +225,7 @@ print("won" if won else "lost")
 """
 
 
+@pytest.mark.texts
 def test_every_process_counts_into_the_same_number(tmp_path: Path) -> None:
     folder = tmp_path / "cache"
     cache_store.check(folder)

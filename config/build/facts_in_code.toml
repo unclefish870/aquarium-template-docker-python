@@ -580,11 +580,13 @@ names = ["_FORMULA"]
 kind = "logic"
 reason = "the signs that begin a formula in a spreadsheet; the code defuses them"
 
+# aquarium:begin part rack-cache
 [[fact]]
 path = "src/app/platform/cache_backend.py"
 names = ["_BUSY", "_PAUSES"]
 kind = "logic"
 reason = "result codes of SQLite, and the technical constants of a wait"
+# aquarium:end part rack-cache
 
 [[fact]]
 path = "src/app/platform/cache_blade.py"
@@ -592,17 +594,21 @@ names = ["_STORES"]
 kind = "logic"
 reason = "the store of the process itself"
 
+# aquarium:begin part rack-cache
 [[fact]]
 path = "src/app/platform/cache_shards.py"
 names = ["_SETTINGS", "_COUNT_SETTINGS", "_PRAGMAS", "_INHERITED"]
 kind = "logic"
 reason = "the settings of diskcache, and the connections a forked process inherited"
+# aquarium:end part rack-cache
 
+# aquarium:begin part rack-cache
 [[fact]]
 path = "src/app/platform/cache_store.py"
 names = ["_EMPTIED"]
 kind = "logic"
 reason = "what this process has emptied"
+# aquarium:end part rack-cache
 
 [[fact]]
 path = "src/app/platform/capacity.py"
@@ -704,15 +710,19 @@ reason = "a file within a backup, written by the same class; read while the exte
 # aquarium:begin block external-db
 [[fact]]
 path = "src/app/platform/gateways/relational_gateway/dialects.py"
-names = ["COLLATIONS", "DATABASES"]
+names = ["COLLATIONS", "DATABASES", "WITH_TIME_ZONES"]  # aquarium:part database-servers
+# aquarium:without database-servers names = ["DATABASES", "WITH_TIME_ZONES"]
 kind = "logic"
-reason = "the drivers of the supported databases, each with code of its own"
+reason = "the supported databases, each with code of its own"
 # aquarium:end block external-db
 
 # aquarium:begin block external-db
 [[fact]]
 path = "src/app/platform/gateways/relational_gateway/dialects.py"
+# aquarium:begin part database-servers
 names = ["_PASSING_CLASSES", "_PASSING_STATES", "_PASSING_MYSQL", "_CHANGING_MYSQL", "_PASSING_SQLITE"]
+# aquarium:end part database-servers
+# aquarium:without database-servers names = ["_PASSING_SQLITE"]
 kind = "logic"
 reason = "the error numbers of the databases after which the code tries again"
 # aquarium:end block external-db
@@ -734,11 +744,13 @@ reason = "how each type of a column is written and read: a dispatch to code"
 # aquarium:end block external-db
 
 # aquarium:begin block external-db
+# aquarium:begin part database-servers
 [[fact]]
 path = "src/app/platform/gateways/relational_gateway/replacing.py"
 names = ["_FIXED_SETTINGS", "_RELATION_KINDS", "_ROUTINE_KINDS", "_OTHERS"]
 kind = "logic"
 reason = "the statements and catalog letters of PostgreSQL, MariaDB and MySQL this code is written for"
+# aquarium:end part database-servers
 # aquarium:end block external-db
 
 # aquarium:begin variant reef

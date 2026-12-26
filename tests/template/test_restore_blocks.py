@@ -14,6 +14,9 @@ import pytest
 import prune
 from blocks import BLOCKS, ROOT, pruned
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
+
 OPTIONAL = sorted(BLOCKS["block"])
 
 

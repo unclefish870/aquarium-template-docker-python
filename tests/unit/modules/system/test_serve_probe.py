@@ -13,7 +13,7 @@ import sys
 import threading
 from collections.abc import Iterator
 from contextlib import closing
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -28,10 +28,10 @@ from app.modules.system.adapters.machine import (
     ServerFiles,
     ServeStateServer,
     WebProbe,
-    kept_entries,
+    kept_entries,  # aquarium:part rack-cache
 )
-from app.platform import cache_store, versions
-from app.platform.cache_blade import BladeCache
+from app.platform import cache_store, versions  # aquarium:part rack-cache
+from app.platform.cache_blade import BladeCache  # aquarium:part rack-cache
 from app.platform.capacity import Memory
 from app.platform.document_writer import ScribeCounts  # aquarium:variant reef
 from app.platform.gateways.file_gateway import LocalArea
@@ -66,6 +66,7 @@ def test_both_children_alive_is_healthy(tmp_path: Path) -> None:
     assert _state(tmp_path / "s.json", pids={"web": pid, "worker": pid}, failed=False).healthy()
 
 
+@pytest.mark.texts
 def test_a_missing_or_ended_child_or_a_failed_serve_is_unhealthy(tmp_path: Path) -> None:
     ended = subprocess.Popen([sys.executable, "-c", "pass"])
     ended.wait()
@@ -100,6 +101,7 @@ def test_every_child_serve_supervises_must_run(tmp_path: Path) -> None:
     assert not _state(path, children=three, pids={"web": pid, "worker": pid}).healthy()
 
 
+@pytest.mark.texts
 def test_a_web_worker_that_is_drained_is_no_missing_child(tmp_path: Path) -> None:
     """CTR-10: the renewal of a worker is no fault, while it ends and the new one already runs."""
     pid = os.getpid()
@@ -218,29 +220,34 @@ def test_without_serve_the_status_measures_the_container_now(tmp_path: Path) -> 
 
 
 def test_the_status_shows_the_caps_the_helpers_and_what_they_counted(tmp_path: Path) -> None:
-    """`WEB_MAX_WORKERS` and `JOBS_MAX_PARALLEL`, the watcher, the rack cache."""
+    """The caps from the environment, the watcher and the caches."""
     state = tmp_path / "s.json"
     ServeState(
         cores=8, workers=2, workers_by_cores=8, steward_requests=51, draining=["web-3"]
     ).write(state)
     watcher = WatcherState(pid=1, watched=7)
     watcher.counts.hard_ends, watcher.counts.freezes = 2, 1
-    watcher.memory.caches = {"rack": {"used": 4096}}
+    watcher.memory.caches = {"rack": {"used": 4096}}  # aquarium:part rack-cache
     watcher.write(tmp_path / "watcher.json")
-    counts = tmp_path / "counts.json"
+    files = ServerFiles(tmp_path / "watcher.json")
     # aquarium:begin variant reef
+    counts = tmp_path / "counts.json"
     counts.write_text(json.dumps(asdict(ScribeCounts(queue=3, failed=1))), encoding="utf-8")
+    files = replace(files, scribe_counts=counts)
     # aquarium:end variant reef
-    files = ServerFiles(tmp_path / "watcher.json", counts, tmp_path / "cache")
-    server = ServeStateServer(
-        state, files=files, ceilings=Ceilings(6, 3, jobs_capped=True), shared_memory=_shm
-    ).server()
-    assert (server.workers_most, server.workers_ceiling, server.draining) == (6, 6, 1)
+    files = replace(files, rack_cache=tmp_path / "cache")  # aquarium:part rack-cache
+    caps = Ceilings(jobs=3, jobs_capped=True)
+    caps = replace(caps, workers=6)  # aquarium:part worker-limit
+    server = ServeStateServer(state, files=files, ceilings=caps, shared_memory=_shm).server()
+    assert (server.workers_most, server.workers_ceiling) == (6, 6)  # aquarium:part worker-limit
+    assert server.draining == 1
     assert (server.jobs_most, server.jobs_ceiling, server.steward_requests) == (3, 3, 51)
     assert (server.watched, server.crashes, server.freezes) == (7, 2, 1)
     assert (server.scribe_queue, server.scribe_failed) == (3, 1)  # aquarium:variant reef
+    # aquarium:begin part rack-cache
     assert (server.cache_rack, server.cache_entries) == (4096, None)  # no shard yet
-    uncapped = ServeStateServer(state, ceilings=Ceilings(None, 8), shared_memory=_shm).server()
+    # aquarium:end part rack-cache
+    uncapped = ServeStateServer(state, ceilings=Ceilings(jobs=8), shared_memory=_shm).server()
     assert (uncapped.workers_most, uncapped.jobs_most, uncapped.jobs_ceiling) == (8, 8, None)
     (tmp_path / "bad.json").write_text("[]", encoding="utf-8")
     unread = ServeStateServer(tmp_path / "bad.json", cores=lambda: (4, None), memory=lambda: None)
@@ -254,6 +261,7 @@ def test_each_data_folder_has_its_own_state_file(tmp_path: Path) -> None:
     assert first == state_path(Path("/config"), tmp_path)
 
 
+# aquarium:begin part rack-cache
 def test_the_count_of_the_rack_cache_s_entries_is_kept_a_moment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -270,6 +278,9 @@ def test_the_count_of_the_rack_cache_s_entries_is_kept_a_moment(
     assert [kept_entries(tmp_path), kept_entries(tmp_path)] == [12, 12]
     assert kept_entries(tmp_path / "other") == 12
     assert counted == [tmp_path, tmp_path / "other"]
+
+
+# aquarium:end part rack-cache
 
 
 def test_the_volumes_tell_what_the_file_gateways_area_in_a_folder_can_do(tmp_path: Path) -> None:

@@ -1,15 +1,18 @@
-"""The four databases behind the relational database gateway, and how each is spoken to (DAT-13).
+"""The databases behind the relational database gateway, and how each is spoken to (DAT-13).
 
-PostgreSQL, MariaDB, MySQL and a SQLite file. What they do differently is here, and only here:
-the port, the oldest version of the server, the settings of a connection, the errors that may
+What they do differently is here, and only here: the settings of a connection, the errors that may
 pass, and the lock while one process migrates; how the backup reads and replaces each is in
 replacing.py. Everything else of the program acts on the capabilities, never on the dialect's name.
 
+# aquarium:begin part database-servers
+- PostgreSQL, MariaDB and MySQL are servers: each has its port and the oldest version the program
+  works with.
 - MariaDB and MySQL get the same session on every server, whatever its own settings say: strict
   mode (a value that does not fit is refused, never cut), a 0 in a column that counts up stays 0
   as on the others, UTC, InnoDB, and the isolation
   `READ COMMITTED` that PostgreSQL has by default. PyMySQL encrypts the connection by itself when
   the server offers TLS, as libpq does; neither checks the server's certificate.
+# aquarium:end part database-servers
 - SQLite is a file on a local disk of this machine, also one another program uses: plain SQLite
   with foreign keys, through SQLite's own VFS, never through the database engine, which keeps its
   locks where another container does not see them (DAT-11). The migrations turn the program's own
@@ -19,10 +22,13 @@ replacing.py. Everything else of the program acts on the capabilities, never on 
 Nothing here imports SQLAlchemy when it is loaded.
 """
 
-import hashlib
+import hashlib  # aquarium:part database-servers
 import sqlite3
 from collections.abc import Iterator
-from contextlib import contextmanager, suppress
+from contextlib import (
+    contextmanager,
+    suppress,  # aquarium:part database-servers
+)
 from dataclasses import dataclass
 from decimal import Context, Decimal, InvalidOperation
 from pathlib import Path
@@ -35,22 +41,33 @@ from app.platform import retries, volumes
 if TYPE_CHECKING:
     from sqlalchemy import Connection
 
+# aquarium:begin part database-servers
 # The charset and the collation of a text on MariaDB and MySQL: by code point, with capitals,
 # accents and trailing spaces told apart, as PostgreSQL and SQLite compare (`utf8mb4_bin` would
 # take "a" and "a " for the same).
 CHARSET = "utf8mb4"
 COLLATIONS = {"mariadb": "utf8mb4_nopad_bin", "mysql": "utf8mb4_0900_bin"}
+# aquarium:end part database-servers
 # How a SQLite column of exact decimals compares and sorts (types.py); every connection has it.
 DECIMAL_COLLATION = "aquarium_decimal"
+# The databases whose moments know their time zone (types.py).
+WITH_TIME_ZONES = frozenset({"postgresql"})  # aquarium:part database-servers
+# aquarium:without database-servers WITH_TIME_ZONES: frozenset[str] = frozenset()
 # The sum of exact decimals on SQLite, whose own SUM adds them as floats with 15 digits.
 DECIMAL_SUM = "aquarium_decimal_sum"
+# aquarium:begin part database-servers
 # The key of PostgreSQL's advisory lock while a process migrates; any fixed number ("AQUA").
 LOCK_KEY = 0x41515541
-# How long a process waits for another one's migrations on the others; PostgreSQL waits for good.
+# aquarium:end part database-servers
+# How long a process waits for another one's migrations.
 LOCK_SECONDS = 3600
-AGAIN_SECONDS = 10  # ... and for the lock it lost with its connection
+# aquarium:begin part database-servers
+# PostgreSQL waits for good; MariaDB and MySQL this long for the lock lost with a connection.
+AGAIN_SECONDS = 10
+# aquarium:end part database-servers
 SQLITE_BUSY_SECONDS = 5.0  # how long a statement waits for another process's transaction
 
+# aquarium:begin part database-servers
 _SESSION = (
     "SET SESSION sql_mode = 'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,STRICT_ALL_TABLES,"
     "NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION,"
@@ -72,6 +89,7 @@ _PASSING_MYSQL = frozenset(
 # ... and a table another process creates or changes at this very moment.
 _CHANGING_MYSQL = frozenset({1412, 1684})
 _CLIENT_ERRORS = range(2000, 3000)  # the client's own: the connection is gone or was not made
+# aquarium:end part database-servers
 # SQLite's result codes BUSY, LOCKED, NOMEM, INTERRUPT, IOERR, FULL and PROTOCOL (a race for the
 # locks), without their extensions.
 _PASSING_SQLITE = frozenset({5, 6, 7, 9, 10, 13, 15})
@@ -84,18 +102,23 @@ class Database:
     Attributes:
         title: Its name in messages.
         capabilities: What it can do.
+        # aquarium:begin part database-servers
         port: The port its server listens on by default; `None` for a file.
         least: The oldest version of the server the program works with; `None` for any.
+        # aquarium:end part database-servers
     """
 
     title: str
     capabilities: DatabaseCapabilities
-    port: int | None
+    # aquarium:begin part database-servers
+    port: int | None = None
     least: tuple[int, ...] | None = None
+    # aquarium:end part database-servers
 
 
 # By SQLAlchemy's name of the dialect, without the driver.
 DATABASES = {
+    # aquarium:begin part database-servers
     "postgresql": Database(
         "PostgreSQL",
         DatabaseCapabilities(
@@ -127,6 +150,7 @@ DATABASES = {
         3306,
         (8, 4),
     ),
+    # aquarium:end part database-servers
     "sqlite": Database(
         "SQLite",
         DatabaseCapabilities(
@@ -136,13 +160,12 @@ DATABASES = {
             backup=True,
             alter_in_place=False,
         ),
-        None,
     ),
 }
 
 
 def capabilities_of(dialect: str) -> DatabaseCapabilities:
-    """What a database of this dialect can do, such as `postgresql` (without the driver).
+    """What a database of this dialect can do, such as `sqlite` (without the driver).
 
     A database not named here is held to nothing.
     """
@@ -167,12 +190,13 @@ def may_pass(error: BaseException) -> bool:
         error: The driver's own error, not SQLAlchemy's.
 
     Returns:
-        By its SQLSTATE or the number MariaDB, MySQL or SQLite gave; an error that tells neither,
-        from another driver, counts as one that may pass.
+        By its SQLSTATE or the number the database gave; an error that tells neither, from another
+        driver, counts as one that may pass.
     """
     code = getattr(error, "sqlite_errorcode", None)
     if isinstance(error, sqlite3.Error) and code is not None:
         return code & 0xFF in _PASSING_SQLITE
+    # aquarium:begin part database-servers
     state = getattr(error, "sqlstate", None)
     if state and (state[:2] in _PASSING_CLASSES or state in _PASSING_STATES):
         return True
@@ -182,8 +206,11 @@ def may_pass(error: BaseException) -> bool:
             return True
         return number in _PASSING_MYSQL | _CHANGING_MYSQL or number in _CLIENT_ERRORS
     return not state
+    # aquarium:end part database-servers
+    # aquarium:without database-servers return True
 
 
+# aquarium:begin part database-servers
 def being_changed(error: BaseException) -> bool:
     """Whether the server refused to read a table because another process just changes it.
 
@@ -232,6 +259,7 @@ def connect_args(dialect: str, timeout: int) -> dict[str, object]:
     }
 
 
+# aquarium:end part database-servers
 def require_local(file: Path) -> None:
     """Refuses a SQLite file that is not on a local disk of this machine.
 
@@ -249,8 +277,8 @@ def require_local(file: Path) -> None:
 def open_sqlite(file: Path) -> sqlite3.Connection:
     """A connection to a SQLite file as every process of the gateway opens it.
 
-    Transactions hold every statement, the changes of tables too, as on PostgreSQL; a transaction
-    sees one state of the data and takes the lock for writing with its first change.
+    Transactions hold every statement, the changes of tables too; a transaction sees one state of
+    the data and takes the lock for writing with its first change.
     """
     connection = sqlite3.connect(
         f"{file.as_uri()}?vfs=unix",
@@ -280,8 +308,10 @@ def prepare_sqlite(connection: sqlite3.Connection) -> None:
 def migration_lock(connection: Connection) -> Iterator[None]:
     """Lets one process migrate at a time; the next one waits, then finds the work done.
 
+    # aquarium:begin part database-servers
     PostgreSQL's lock ends with the transaction the caller has begun. MariaDB and MySQL hold it
-    for the session, named by the database, as each change of a table there ends the transaction;
+    for the session, named by the database, as each change of a table there ends the transaction.
+    # aquarium:end part database-servers
     SQLite's is its one lock for writing, taken at once, after the file has WAL. While SQLite
     migrates, its foreign keys are not enforced, as a changed table is a new one that takes the old
     one's place; they are checked before the end.
@@ -291,12 +321,14 @@ def migration_lock(connection: Connection) -> Iterator[None]:
             `LOCK_SECONDS`.
     """
     match connection.dialect.name:
+        # aquarium:begin part database-servers
         case "postgresql":
             connection.exec_driver_sql("SELECT pg_advisory_xact_lock(%s)", (LOCK_KEY,))
             yield
         case "mariadb" | "mysql":
             with _named_lock(connection):
                 yield
+        # aquarium:end part database-servers
         case "sqlite":
             with _sqlite_lock(connection):
                 yield
@@ -309,11 +341,16 @@ def kept_counters(connection: Connection) -> Iterator[None]:
     """Keeps the last numbers SQLite gave while a migration copies tables.
 
     The copy of a table counts on from its highest row and would give the number of a removed last
-    row again; the servers change a table in place and keep its counter.
+    row again.
+    # aquarium:begin part database-servers
+    The servers change a table in place and keep its counter.
+    # aquarium:end part database-servers
     """
+    # aquarium:begin part database-servers
     if connection.dialect.name != "sqlite":
         yield
         return
+    # aquarium:end part database-servers
     before = sqlite_counters(connection)
     yield
     for table, last in sqlite_counters(connection).items():
@@ -341,6 +378,7 @@ def set_sqlite_counter(connection: Connection, table: str, last: int) -> None:
     )
 
 
+# aquarium:begin part database-servers
 def session_of(connection: Connection) -> int:
     """The number of the connection's session on MariaDB and MySQL."""
     return int(connection.exec_driver_sql("SELECT connection_id()").scalar_one())
@@ -402,6 +440,7 @@ def _named_lock(connection: Connection) -> Iterator[None]:
             connection.commit()
 
 
+# aquarium:end part database-servers
 @contextmanager
 def _sqlite_lock(connection: Connection) -> Iterator[None]:
     """The transaction itself, begun with the lock for writing; the caller ends it."""
@@ -493,5 +532,9 @@ def _number(text: str) -> Decimal | None:
     return number if number.is_finite() else None
 
 
+# aquarium:begin part database-servers
 def _dotted(version: tuple[object, ...]) -> str:
     return ".".join(str(part) for part in version)
+
+
+# aquarium:end part database-servers

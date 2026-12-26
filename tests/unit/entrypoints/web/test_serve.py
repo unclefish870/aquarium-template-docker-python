@@ -51,12 +51,15 @@ from app.kernel.requester import TERMINAL
 from app.modules.system.adapters.machine import ServeProbe
 from app.platform import capacity, locks, watched
 from app.platform.document_writer import SCRIBE_VARIABLE  # aquarium:variant reef
-from app.platform.memory_regulator import rack_most
+from app.platform.memory_regulator import rack_most  # aquarium:part rack-cache
 from app.platform.serve_state import state_path
 from app.platform.watcher_state import WatcherState
 from app.platform.watcher_state import state_file as watcher_state_file
 from app.processes import every_minute
 from conftest import logged
+
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
 
 # The stand-ins of the watcher a test started, with their environment.
 STARTED: list[tuple[subprocess.Popen[bytes], dict[str, str]]] = []
@@ -188,9 +191,12 @@ def _shared_children(supervisor: Supervisor) -> list[Child]:
 
 
 def _web_started(events: pytest.LogCaptureFixture) -> dict[str, object]:
-    """What `web_started` logged, without the cache's ceiling, measured here (its own test)."""
+    """What `web_started` logged, without what is measured here and has a test of its own."""
     started = logged(events, Event.WEB_STARTED)
-    return {k: v for k, v in started.items() if k not in {"cache_tmpfs", "rack_cache_most"}}
+    # aquarium:begin part rack-cache
+    started = {k: v for k, v in started.items() if k not in {"cache_tmpfs", "rack_cache_most"}}
+    # aquarium:end part rack-cache
+    return started
 
 
 def test_serve_measures_the_cores_and_supervises_the_web_and_the_worker(
@@ -466,6 +472,8 @@ def test_serve_sizes_the_web_steward_by_the_memory(
     """4 GiB: 51 requests at once, MCP's 12; what they may hold the regulator keeps free."""
     code, (supervisor,) = _serve(_program(paths), cores=3)
     assert code == ExitCode.SUCCESS
+    assert _web_started(events)["cores"] == 3
+    # aquarium:begin part rack-cache
     # The ceiling of the rack cache: the tmpfs the kernel measured, half of it for the entries.
     started = logged(events, Event.WEB_STARTED)
     tmpfs = started["cache_tmpfs"]
@@ -476,6 +484,7 @@ def test_serve_sizes_the_web_steward_by_the_memory(
         tmpfs,
         rack_most(tmpfs),
     )
+    # aquarium:end part rack-cache
     steward = list(supervisor.children[-1].command())
     assert steward[steward.index("--backpressure") + 1] == "51"
     facts = supervisor.facts

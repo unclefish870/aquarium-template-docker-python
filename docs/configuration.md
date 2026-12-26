@@ -22,7 +22,7 @@ The format of a file tells who owns it and whether an update replaces it.
 | `src/app/platform/reference/migrations/*.py`, `reference/seed/*.csv` | the reference data, built into `reference.sqlite` | the developer | replaced | |
 | `/config/core.sqlite` | the program's own data: users, sessions, the sign-in throttle, the second factors, jobs, events, audit log, mirrored catalog and texts, and your settings | the program, through every command, the web interface and `manage migrate` | migrated at the next start, after a backup; never replaced; part of every backup | |
 | `/config/program.sqlite` | the data of the program's own modules, such as parameters, lists, rules and states | the program, through its modules' commands, and `manage migrate --database program` | migrated at the next start, after a backup; never replaced; part of every backup | |
-| `/config/documents/` | program information without a fixed structure, one TinyDB file per group: `system.tinydb` with the tool directory and the system profile ([data.md](data.md#documents)), and the program's own | the program, through its Scribe | the start replaces the tool directory when the tools or the system changed | |
+| `/config/documents/` | program information without a fixed structure, one file per group: `system` with the tool directory and the system profile ([data.md](data.md#documents)), and the program's own | the program, through its writer of the documents | the start replaces the tool directory when the tools or the system changed | |
 | `/data` | the backups in `backups/`, the external data the program works on and what it produces from it, exported settings in `exports/`; each folder carries a marker file `.aquarium` | you and the program | never touched by an update | |
 | `/config/program.version`, `/config/data.id` | the version that last ran on the data, and which `/data` the data belongs to ([operations.md](operations.md)) | the program | written by the program | |
 | `/config/web/secret_key` | the generated key of the session cookies and CSRF tokens | the program, at the first start of `serve` | never touched; in backups only with `web.backup_key`, otherwise a restore keeps the current key | |
@@ -130,7 +130,7 @@ Generated from `config/settings/settings.xml` (`scripts/generate_docs.py`); do n
 | `web.trusted_proxies` | a list separated by commas of text matching `[0-9A-Fa-f.:]+(/[0-9]{1,3})?` | empty | system | `WEB_TRUSTED_PROXIES` | at the next start | IP addresses and networks of the reverse proxies in front of the program, comma-separated, for example 172.18.0.0/16 for a proxy container in the same Docker network. Only a request from these may name the client's address and HTTPS (X-Forwarded-For, X-Forwarded-Proto). Never the whole home network: any device in it could then claim another address. | |
 | `web.base_path` | text matching `/?([A-Za-z0-9._~\-]+(/[A-Za-z0-9._~\-]+)*/?)?` | empty | system | `WEB_BASE_PATH` | at the next start | The path under which a reverse proxy serves the program on a host name it shares with others, for example /aquarium for https://nas.example.org/aquarium/. The proxy passes the path on as it came, without cutting it off. Empty: the program has the host name to itself. Directly at the container the program answers without the path as well. | |
 | `web.backup_key` | `true`, `false` | `false` | system | – | at the next start | Backups hold /config/web/secret_key, which signs the logins: whoever can read such a backup could forge a login. Without it a restore keeps the current key, and on a new computer everyone signs in again. | |
-| `web.max_workers` | text matching `([0-9]{1,4})?` | empty | only the environment | `WEB_MAX_WORKERS` | at the next start | Empty: as many as the cores allow. A number caps the web workers the program starts by the load: at least 2, at most one per core; only its environment variable changes it. | |
+| `web.max_workers` | text matching `([0-9]{1,4})?` | empty | only the environment | `WEB_MAX_WORKERS` | at the next start | Empty: as many as the cores allow. A number caps the web workers the program starts by the load: at least 2, at most one per core; only its environment variable changes it. | <!-- aquarium:part worker-limit --> |
 | `web.two_factor_admins` | `true`, `false` | `false` | system | – | at the next start | Administrators must sign in with a second factor; one without it sets it up right after signing in. | <!-- aquarium:block two-factor --> |
 | `transfer.max_upload_gb` | whole number, 1 to 10000, in GB | `10` | system | – | at once | The largest file the browser may upload, for example a backup; a purpose of the program may allow less. The upload also needs this much free space on /config. | |
 | `jobs.executor` | `thread`, `process` | `thread` | only the environment | `JOBS_EXECUTOR` | at the next start | Threads for files and external programs, processes for CPU-bound work; only its environment variable changes it. | |
@@ -138,12 +138,12 @@ Generated from `config/settings/settings.xml` (`scripts/generate_docs.py`); do n
 | `mcp.schedule_changes` | `true`, `false` | `false` | system | – | at once | AI agents may create, change and delete schedules through MCP. They always see them. Only an administrator changes this, never an agent. | <!-- aquarium:block external-access --> |
 | `mcp.client_ids` | a list separated by commas of text matching `https://[A-Za-z0-9.\-]+(:[0-9]{1,5})?/[^,\s]*` | empty | system | – | at once | The addresses (https) of the metadata documents of MCP clients that may sign in over the network, separated by commas, such as the address a client's documentation names. Empty: none. A user still allows each client on the consent page. Only an administrator changes this, never an agent. | <!-- aquarium:block external-access --> |
 | `mcp.open_registration` | `true`, `false` | `false` | system | – | at once | Any MCP client may register itself over the network and then ask a user for consent; at most 10 registrations per address and hour, and a client nobody allowed within 7 days is removed. Off: only the clients listed in mcp.client_ids. Only an administrator changes this, never an agent. | <!-- aquarium:block external-access --> |
-| `external_db.host` | text matching `([A-Za-z0-9.\-]+)?` | empty | only the environment | `DB_HOST` | at the next start | Host name of the server of the program's own external database, for example db; empty when the program has none, and with SQLite. Only its environment variable sets it; the password is the Docker secret db_password. | <!-- aquarium:block external-db --> |
-| `external_db.port` | whole number, 0 to 65535 | `0` | only the environment | `DB_PORT` | at the next start | The port the database server listens on; 0 takes the usual one, 5432 for PostgreSQL and 3306 for MariaDB and MySQL. | <!-- aquarium:block external-db --> |
-| `external_db.name` | text matching `([A-Za-z0-9_\-]+\|/[A-Za-z0-9 ._/\-]+)?` | empty | only the environment | `DB_NAME` | at the next start | The program's database on the server; with SQLite the absolute path of its file, on a local disk. | <!-- aquarium:block external-db --> |
-| `external_db.user` | text matching `([A-Za-z0-9_\-]+)?` | empty | only the environment | `DB_USER` | at the next start | The database user the program connects as; it owns the program's tables, never a superuser. | <!-- aquarium:block external-db --> |
-| `external_db.dialect` | `postgresql+psycopg`, `mariadb+pymysql`, `mysql+pymysql`, `sqlite` | `postgresql+psycopg` | only the environment | `DB_DIALECT` | at the next start | Which database the program speaks to: postgresql+psycopg for PostgreSQL, mariadb+pymysql for MariaDB, mysql+pymysql for MySQL, or sqlite for a SQLite file. | <!-- aquarium:block external-db --> |
-| `external_db.migrate` | `start`, `command` | `start` | only the environment | `DB_MIGRATE` | at the next start | start migrates the program's tables at every start, in one transaction that a failure rolls back (PostgreSQL and SQLite; MariaDB and MySQL always wait for the command); command leaves it to an administrator's migrate external. | <!-- aquarium:block external-db --> |
+| `external_db.host` | text matching `([A-Za-z0-9.\-]+)?` | empty | only the environment | `DB_HOST` | at the next start | Host name of the server of the program's own external database, for example db; empty when the program has none, and with SQLite. Only its environment variable sets it; the password is the Docker secret db_password. | <!-- aquarium:block external-db --> <!-- aquarium:part database-servers --> |
+| `external_db.port` | whole number, 0 to 65535 | `0` | only the environment | `DB_PORT` | at the next start | The port the database server listens on; 0 takes the usual one, 5432 for PostgreSQL and 3306 for MariaDB and MySQL. | <!-- aquarium:block external-db --> <!-- aquarium:part database-servers --> |
+| `external_db.name` | text matching `([A-Za-z0-9_\-]+\|/[A-Za-z0-9 ._/\-]+)?` | empty | only the environment | `DB_NAME` | at the next start | The name of the program's database; with SQLite the absolute path of its file, on a local disk. | <!-- aquarium:block external-db --> |
+| `external_db.user` | text matching `([A-Za-z0-9_\-]+)?` | empty | only the environment | `DB_USER` | at the next start | The database user the program connects as; it owns the program's tables, never a superuser. | <!-- aquarium:block external-db --> <!-- aquarium:part database-servers --> |
+| `external_db.dialect` | `postgresql+psycopg`, `mariadb+pymysql`, `mysql+pymysql`, `sqlite` | `postgresql+psycopg` | only the environment | `DB_DIALECT` | at the next start | Which database the program speaks to: postgresql+psycopg for PostgreSQL, mariadb+pymysql for MariaDB, mysql+pymysql for MySQL, or sqlite for a SQLite file. | <!-- aquarium:block external-db --> <!-- aquarium:part database-servers --> |
+| `external_db.migrate` | `start`, `command` | `start` | only the environment | `DB_MIGRATE` | at the next start | start migrates the program's tables at every start, in one transaction that a failure rolls back; a database that cannot do this always waits for the command. command leaves it to an administrator's migrate external. | <!-- aquarium:block external-db --> |
 | `example.skip_hidden` | `true`, `false` | `false` | system | – | at once | run checksum leaves out files and folders whose names start with a dot. | <!-- aquarium:block example --> |
 | `example.extensions` | a list separated by commas of text matching `[A-Za-z0-9_\-]+` | empty | system | – | at once | run checksum includes only files with these extensions, without the dot, for example jpg, png; empty includes every file. | <!-- aquarium:block example --> |
 <!-- end generated -->
@@ -172,7 +172,7 @@ The developer sets these in `app_config.yaml`; an update replaces them.
 | `jobs.output_keep_days` | whole number, at least 1 | `14` | days an ended job keeps the output of its process; then the job page says it is gone; it goes no later than the job | |
 | `config.reserve_mb` | whole number, at least 1 | `100` | the megabytes a large write leaves free on `/config`, so that the databases never run out of space; a write that would eat into them stops with a message | |
 | `data.reserve_mb` | whole number, at least 1 | `100` | the megabytes a large write leaves free on `/data` and on each external folder the program writes to; a write that would eat into them stops with a message | |
-| `cache.files_max_mb` | whole number, at least 1 | `256` | the most megabytes the kept results take, such as the last check of each backup (`/config/documents/results.tinydb`); the clean-up removes the oldest first | |
+| `cache.files_max_mb` | whole number, at least 1 | `256` | the most megabytes the kept results take, such as the last check of each backup (the group `results` in `/config/documents/`); the clean-up removes the oldest first | |
 | `transfer.chunk_mb` | whole number, 1 to 8 | `8` | the largest piece of an upload in megabytes (MiB), at most the 8 MiB the Steward takes; the web server accepts a body this large only for the pieces of an upload, every other request stays below `web.max_request_bytes` | |
 | `transfer.unfinished_hours` | whole number, at least 1 | `24` | hours an upload may get no piece before the clean-up removes it with its bytes | |
 | `protection.originals` | absolute path | `/data/originals` | copies of files before a job changes them, for `undo job` | |
@@ -303,15 +303,19 @@ not read as empty instead of refusing it.
 
 ## Values for Compose: .env
 
-A file `.env` beside `compose.yaml` sets where the program keeps its volumes, its address and port, its time zone, the
-two optional caps on web workers and jobs (`WEB_MAX_WORKERS`, `JOBS_MAX_PARALLEL`,
-[operations.md](operations.md#capacity-and-memory)) and, with an external database, where that database is
-(`.env.example` shows every variable with its default; `config/build/environment.toml` explains each). It holds only
-values that may be seen: never a password, a token or a key, which are secrets (below), with one exception: the external
-database's password `DB_PASSWORD`, when you chose it as a variable
-([installation.md](installation.md); then `chmod 600 .env`). Without `.env` the defaults apply. The
-tests refuse a variable that is not listed, a value of the wrong kind, and anything that looks like a secret, also in
-your own `.env`.
+A file `.env` beside `compose.yaml` sets where the program keeps its volumes, its address and port, its time zone, its
+optional caps ([operations.md](operations.md#capacity-and-memory)) and, with an external database, where that database
+is (`.env.example` shows every variable with its default; `config/build/environment.toml` explains each). Without `.env`
+the defaults apply. It holds only values that may be seen: never a password, a token or a key, which are secrets
+(below). The tests refuse a variable that is not listed, a value of the wrong kind, and anything that looks like a
+secret, also in your own `.env`.
+<!-- aquarium:begin block external-db -->
+<!-- aquarium:begin part database-servers -->
+
+One secret may stand there: the external database's password `DB_PASSWORD`, when you chose it as a variable
+([installation.md](installation.md#external-database); then `chmod 600 .env`).
+<!-- aquarium:end part database-servers -->
+<!-- aquarium:end block external-db -->
 
 ## Secrets
 
@@ -322,7 +326,7 @@ only a fallback, because `docker inspect` shows it, and an empty one counts as n
 | Secret | Used for |
 | --- | --- |
 | `backup_password` | the password of encrypted backups (`backup.encrypt`); a lost password means a lost backup | <!-- aquarium:block backup-encryption --> |
-| `db_password` | the password of the program's own external database; the variable `DB_PASSWORD` is an equal way, without the warning ([installation.md](installation.md#external-database)) | <!-- aquarium:block external-db --> |
+| `db_password` | the password of the program's own external database; the variable `DB_PASSWORD` is an equal way, without the warning ([installation.md](installation.md#external-database)) | <!-- aquarium:block external-db --> <!-- aquarium:part database-servers --> |
 | `backup_signing_key` | the Ed25519 private key (PEM) that signs the backups; without it the program generates one at the first start in `/config/keys/backup_signing.key`; with it a new installation restores its own backups without asking for the key's fingerprint | |
 | `notification_urls` | the Apprise URLs of the notification services, one per line | |
 | `connection_<name>` | the token, key or `user:password` of a connection to a service the program calls; wins over a secret set in the app |
@@ -337,7 +341,7 @@ Formats other than TOML, YAML, JSON, XML and CSV appear only where a tool requir
 command line (`--json`) and `src/app/banner.txt`, the ASCII banner of `--version`, the shell and the page "About".
 Logs are plain text in logfmt.
 
-TinyDB files keep TinyDB's own JSON format.
+TinyDB files keep TinyDB's own JSON format. <!-- aquarium:variant reef -->
 
 A backup holds `manifest.json` and `SHA256SUMS`, so that it can be checked without the program (see
 [backup.md](backup.md)).

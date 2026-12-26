@@ -158,12 +158,12 @@ describe("the status page", () => {
     const { wrapper } = await mountApp("/");
     const card = wrapper.find("#operation-title").element.closest(".card");
     const text = card?.textContent ?? "";
-    expect(text).toContain("at most 3 (WEB_MAX_WORKERS)");
+    expect(text).toContain("at most 3 (WEB_MAX_WORKERS)"); // aquarium:part worker-limit
     expect(text).toContain("at most 8 at a time (the program's limit)");
     expect(text).toContain("at most 51 requests at once");
     expect(text).toContain("at most 12 requests at once");
     expect(text).toContain("2 MB of 1,074 MB");
-    expect(text).toContain("8 MB, 120 entries, at most 512 MB");
+    expect(text).toContain("8 MB, 120 entries, at most 512 MB"); // aquarium:part rack-cache
     expect(text).toContain("0 changes waiting, 0 failed"); // aquarium:variant reef
     expect(text).toContain("7 processes");
   });
@@ -174,7 +174,7 @@ describe("the status page", () => {
         ...STATUS,
         server: {
           ...STATUS.server,
-          workers_ceiling: null,
+          workers_ceiling: null, // aquarium:part worker-limit
           workers_most: 4,
           watched: null,
           scribe_queue: null, // aquarium:variant reef
@@ -200,8 +200,10 @@ describe("the status page", () => {
           threads: null,
           caches_used: null,
           caches_budget: null,
+          // aquarium:begin part rack-cache
           rack_most: null,
           cache_entries: null,
+          // aquarium:end part rack-cache
           shm_size: null,
           shm_used: null,
         },
@@ -214,11 +216,12 @@ describe("the status page", () => {
     expect(text).not.toContain("threads now");
     expect(text).toContain("missing, NOT writable");
     const card = wrapper.find("#operation-title").element.closest(".card")?.textContent ?? "";
-    expect(card).toContain("Rack cache8 MB");
+    expect(card).toContain("Rack cache8 MB"); // aquarium:part rack-cache
     expect(card).not.toContain("Caches");
     expect(card).not.toContain("/dev/shm");
   });
 
+  // aquarium:begin part rack-cache
   it("shows the rack cache's ceiling without its entries while they cannot be counted", async () => {
     server.use(answers.status({ ...STATUS, server: { ...STATUS.server, cache_entries: null } }));
     const { wrapper } = await mountApp("/");
@@ -233,6 +236,7 @@ describe("the status page", () => {
     const card = wrapper.find("#operation-title").element.closest(".card")?.textContent ?? "";
     expect(card).toContain("8 MB, 1 entry, at most 512 MB");
   });
+  // aquarium:end part rack-cache
 
   it("shows the connections to services outside the program only when there are any", async () => {
     const { wrapper } = await mountApp("/");
@@ -277,14 +281,14 @@ describe("the status page", () => {
           {
             name: "external_db",
             need: null,
-            target: "aquarium on db:5432",
+            target: "/external-db/photos.sqlite",
             configured: true,
             reachable: true,
             seconds: 0.0042,
             migrations: "current",
             restore_interrupted: false,
             capabilities: {
-              dialect: "postgresql",
+              dialect: "sqlite",
               transactional_ddl: true,
               migration_lock: true,
               backup: true,
@@ -297,10 +301,10 @@ describe("the status page", () => {
     const { wrapper } = await mountApp("/");
     const card = wrapper.find("#connections-title").element.closest(".card");
     expect(card?.textContent).toContain("External database");
-    expect(card?.textContent).toContain("aquarium on db:5432");
+    expect(card?.textContent).toContain("/external-db/photos.sqlite");
     expect(card?.querySelector(".badge.bg-success-lt")?.textContent).toContain("reachable, 4 ms");
     expect(card?.textContent).toContain(
-      "postgresql: transactional DDL, migration lock, backup, columns altered in place",
+      "sqlite: transactional DDL, migration lock, backup, columns altered in place",
     );
   });
 
@@ -312,7 +316,7 @@ describe("the status page", () => {
           {
             name: "external_db",
             need: null,
-            target: "aquarium on db:5432",
+            target: "/external-db/photos.sqlite",
             configured: true,
             reachable: false,
             seconds: null,
@@ -336,7 +340,7 @@ describe("the status page", () => {
           {
             name: "external_db",
             need: null,
-            target: "aquarium on db:5432",
+            target: "/external-db/photos.sqlite",
             configured: true,
             reachable: true,
             seconds: 0.003,
@@ -749,7 +753,7 @@ describe("the backups", () => {
       other_key: false,
       confirm_key: false,
       external: true,
-      external_database: "aquarium on db:5432",
+      external_database: "/external-db/photos.sqlite",
       external_tables: ["ledger", "note"],
       external_missing: false,
       checks: [],
@@ -770,7 +774,7 @@ describe("the backups", () => {
     await flushPromises();
     await vi.waitFor(() =>
       expect(dialogText()).toContain(
-        "replaces the external database aquarium on db:5432: 2 tables",
+        "replaces the external database /external-db/photos.sqlite: 2 tables",
       ),
     );
     expect(dialogText()).toContain("leave the external database as it is");

@@ -10,7 +10,9 @@
 # secrets are Docker secrets in .secrets/, added under `secrets:` as docs/installation.md shows (Secrets with Docker
 # Compose, SEC-05).
 # aquarium:begin block external-db
-# With the program's own external database: compose.database.yaml, switched on in .env (COMPOSE_FILE).
+# aquarium:begin part database-servers
+# With the program's own external database on a server: compose.database.yaml, switched on in .env (COMPOSE_FILE).
+# aquarium:end part database-servers
 # aquarium:end block external-db
 #
 # In a project, the files for its deployment targets in deploy/ carry the same settings (CTR-12).
@@ -23,11 +25,14 @@ services:
       additional_contexts:
         toolchain: ./toolchain
     read_only: true
-    # In memory, counted toward the container's memory: the tools' temporary files in /tmp, and the cache every process
-    # shares in /run/aquarium (DAT-18). Its size is only a ceiling, a third of the host's memory, measured by the kernel
-    # at each start; it reserves nothing. The memory regulator gives the cache what the container's memory allows, at
-    # most half of the ceiling (CTR-16). Each process makes its folder there with the rights of /config and works with
-    # it or not at all.
+    # In memory, counted toward the container's memory: the tools' temporary files in /tmp, and what the processes of
+    # the program share in /run/aquarium (CTR-15). Its size is only a ceiling, a third of the host's memory, measured by
+    # the kernel at each start; it reserves nothing.
+    # aquarium:begin part rack-cache
+    # The cache every process shares is there too (DAT-18). The memory regulator gives it what the container's memory
+    # allows, at most half of the ceiling (CTR-16). Each process makes its folder there with the rights of /config and
+    # works with it or not at all.
+    # aquarium:end part rack-cache
     tmpfs:
       - /tmp:size=128m
       - /run/aquarium:size=33%,mode=1777
@@ -41,11 +46,12 @@ services:
       - no-new-privileges:true
     environment:
       TZ: ${TZ:-Etc/UTC}
-      # Optional caps, empty by default: the program fits its web workers and jobs to the cores and memory it measures,
-      # and a cap only lowers the most (CTR-16). For a smaller share of the host, Docker's own limits come first.
-      WEB_MAX_WORKERS: ${WEB_MAX_WORKERS:-}
+      # An optional cap is empty by default: the program fits itself to the cores and memory it measures, and a cap only
+      # lowers the most (CTR-16). For a smaller share of the host, Docker's own limits come first.
+      WEB_MAX_WORKERS: ${WEB_MAX_WORKERS:-}  # aquarium:part worker-limit
       JOBS_MAX_PARALLEL: ${JOBS_MAX_PARALLEL:-}
       # aquarium:begin block external-db
+      # aquarium:begin part database-servers
       # Which database the program's own external one is and where (DAT-13); without a host it stays silent, except
       # with DB_DIALECT=sqlite, where DB_NAME is the path of the file. Its password is the Docker secret db_password of
       # compose.database.yaml. Port 0 is the database's usual one.
@@ -54,6 +60,9 @@ services:
       DB_PORT: ${DB_PORT:-0}
       DB_NAME: ${DB_NAME:-aquarium}
       DB_USER: ${DB_USER:-aquarium}
+      # aquarium:end part database-servers
+      # aquarium:without database-servers # The path of a SQLite file, the program's own external database (DAT-13).
+      # aquarium:without database-servers DB_NAME: ${DB_NAME:-}
       # start: the program migrates its tables at every start; command: only `migrate external` does.
       DB_MIGRATE: ${DB_MIGRATE:-start}
       # aquarium:end block external-db

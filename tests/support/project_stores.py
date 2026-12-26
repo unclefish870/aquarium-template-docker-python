@@ -3,8 +3,8 @@
 test_internal_stores.py adds these to its lists (DAT-17): each table of a module of the project
 is in `PROJECT_STORES` with its bound, its clean-up and the file in `src/app` that calls it
 (`wiring.py`), or in `PROJECT_FIXED` with why its size is fixed. test_cache.py adds
-`PROJECT_CACHES` and `PROJECT_RACK` to its directory of the caches (DAT-18), for a module that
-keeps a kind of data in Halo. For example:
+`PROJECT_CACHES` to its directory of the caches (DAT-18), for a module that keeps a kind of data in
+Halo. For example:
 
     PROJECT_STORES = (
         Store(
@@ -42,5 +42,8 @@ PROJECT_FIXED: dict[str, str] = {
 # Halo 1 of the project's modules: (the version that keeps it current, or `None`, the start of
 # its key) -> what it holds.
 PROJECT_CACHES: dict[tuple[str | None, str], str] = {}
-# Halo 2 of the project's modules: the files that reach it -> what they keep there.
+# aquarium:begin part rack-cache
+# Halo 2 of the project's modules: the files that reach it -> what they keep there; read by
+# test_rack_cache.py.
 PROJECT_RACK: dict[str, str] = {}
+# aquarium:end part rack-cache

@@ -16,6 +16,9 @@ from app.platform.results import KeptResults
 from app.platform.tools import STDERR_LIMIT, MeasuredTool, ToolFacts, ToolRunner, measure
 from kept_results import results_in
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
+
 SH = Path("/bin/sh")
 
 

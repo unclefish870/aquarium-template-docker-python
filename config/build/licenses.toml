@@ -80,12 +80,14 @@ source = "https://github.com/certifi/python-certifi"
 reason = "Mozilla CA bundle shipped unchanged as a replaceable package (LIC-02)."
 
 # aquarium:begin block external-db
+# aquarium:begin part database-servers
 [[approved_weak_copyleft]]
 ecosystem = "python"
 name = "psycopg"
 license = "LGPL-3.0-only"
 source = "https://github.com/psycopg/psycopg"
 reason = "PostgreSQL driver of the relational database gateway, shipped unchanged with license text and source reference (LIC-02)."
+# aquarium:end part database-servers
 # aquarium:end block external-db
 
 [[approved_weak_copyleft]]

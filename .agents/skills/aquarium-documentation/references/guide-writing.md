@@ -94,9 +94,9 @@ checks; a further language adds its part the same way, under its name in itself 
 - **German as it is written, not translated word for word:** natural sentences, and the same form of address as the
   interface texts in `config/frontend/i18n/de.json` (the template's texts say "Sie"), one form throughout.
 - **What stays English** in the German part: commands, code, paths, keys, exit codes, log events, and the names of the
-  Aquarium parts (Steward, Watcher, Scribe, Regulator, Halo with its caches, Gateways, Sanctum, The Glass Wall,
-  Aquarium Core, Aquarium CLI, Deputy). They are used as German nouns: "der Watcher", "des Capacity Regulators",
-  "Web-Steward".
+  Aquarium parts (Steward, Watcher, Regulator, Halo with its caches, Gateways, Sanctum, The Glass Wall, Aquarium Core,
+  Aquarium CLI, Deputy and the names of the variant's own processes). They are used as German nouns: "der Watcher", "des
+  Capacity Regulators", "Web-Steward".
 - **`docs/glossary.md`** (DOC-07) holds every domain and technical term of the program with its name in each
   documentation language (one column per language), the one to use and the ones to avoid:
 

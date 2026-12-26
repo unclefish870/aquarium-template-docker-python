@@ -8,6 +8,8 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
 from app.platform import watched
 from app.platform.watcher_state import (
     FROZEN,
@@ -45,6 +47,7 @@ def _child(folder: Path, then: str, *, watched_too: bool = True) -> subprocess.P
     )
 
 
+@pytest.mark.texts
 def test_a_watched_process_registers_itself_and_a_clean_end_removes_it(tmp_path: Path) -> None:
     folder = tmp_path / "processes"
     child = _child(folder, "end")
@@ -55,6 +58,7 @@ def test_a_watched_process_registers_itself_and_a_clean_end_removes_it(tmp_path:
     assert folder.stat().st_mode & 0o777 == watched.FOLDER_MODE
 
 
+@pytest.mark.texts
 def test_a_killed_process_leaves_its_registration_for_the_watcher(tmp_path: Path) -> None:
     folder = tmp_path / "processes"
     child = _child(folder, "wait")
@@ -79,6 +83,7 @@ def test_a_killed_process_leaves_its_registration_for_the_watcher(tmp_path: Path
     assert watched.registration_path(folder, child.pid).exists()  # a hard end
 
 
+@pytest.mark.texts
 def test_without_the_variable_nothing_is_registered(tmp_path: Path) -> None:
     folder = tmp_path / "processes"
     child = _child(folder, "end", watched_too=False)

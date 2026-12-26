@@ -18,8 +18,8 @@ of the user's license with the project owner's copyright line (SET-09); a progra
 `LicenseRef-Proprietary` in `pyproject.toml` and the image labels. The Aquarium template is a third-party component like every
 other: its notice "Aquarium template, MIT, Copyright (c) 2026 Andreas Manz [unclefish870]" stays in
 `THIRD_PARTY_NOTICES.md` and in the image's license collection (LIC-05), as the template's MIT license requires. The
-Vue app's "About" page shows the program's name, version and license, "Built with Aquarium" with a link, and every
-third-party license.
+Vue app's "About" page shows the program's name, version and license, "Built with Aquarium" and its variant with a link,
+and every third-party license.
 
 **Why.** The program belongs to the user, so its license is theirs to choose. Keeping the template's notice is what
 the MIT license asks for, and the "About" page makes it visible without restricting anything.
@@ -118,7 +118,7 @@ in CPython) and the Aquarium template itself (LIC-01). NOTICE files of Apache-2.
 collection, and so do the license text and source reference of every weak-copyleft library (LIC-02), for example
 `psycopg` (LGPL-3.0) of the block `external-db` and `jwcrypto` (LGPL-3.0-or-later) of the block `external-access`, and
 the license texts of every Rust crate and library compiled into a shipped binary. `scripts/licenses generate` writes the
-notices and the directory of the page "About" in `reference.tinydb` from one inventory; it reads only what the
+notices and the directory of the page "About" among the shipped documents from one inventory; it reads only what the
 repository and the dev container hold, never the running system, so the result is the same on every machine and
 architecture. `scripts/update_toolchain update` writes two inventories for every image architecture. The Debian packages
 come from `config/build/debian_runtime.toml`: each package with its version per architecture and the licenses its Debian

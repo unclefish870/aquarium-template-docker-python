@@ -83,7 +83,7 @@ def test_the_backups_page_restores_only_config_and_leaves_the_database(
 def test_a_new_installation_without_a_database_restores_only_config_from_its_setup_page(
     browser: Browser, with_database: Running, tmp_path: Path
 ) -> None:
-    """BAK-04: /data of an installation with a database, a new /config and no DB_HOST; the setup
+    """BAK-04: /data of an installation with a database, a new /config and no database; the setup
     page names what comes back, restores it, and the account signs in."""
     context = browser.new_context(base_url=with_database.base)
     set_up(context.new_page(), with_database)
@@ -100,7 +100,7 @@ def test_a_new_installation_without_a_database_restores_only_config_from_its_set
         page.get_by_label("One-time code").fill(code)
         page.get_by_role("button", name="Check the code").click()
         page.get_by_label("Backup", exact=True).select_option(name)
-        expect(page.get_by_text("but none is set up here: DB_HOST is empty")).to_be_visible()
+        expect(page.get_by_text("but none is set up here")).to_be_visible()
         page.get_by_role("button", name="Restore the backup").click()
         expect(page.get_by_role("status")).to_contain_text("The backup is being restored")
         page.wait_for_url("**/login**", timeout=60_000)

@@ -118,11 +118,15 @@ class ServerStatus:
             `memory`, `emergency`), `None` before the first.
         caches_used: What the caches hold together, `None` before the memory regulator decided.
         caches_budget: What the memory regulator allows them together.
+        # aquarium:begin part rack-cache
         rack_most: The most the rack cache may hold: half its tmpfs.
         cache_tmpfs: The size of the rack cache's tmpfs, its ceiling.
+        # aquarium:end part rack-cache
         workers_most: The most web workers the regulator starts now: `workers_by_cores`, or
-            fewer with `WEB_MAX_WORKERS` (`workers_ceiling`).
+            fewer with a cap.
+        # aquarium:begin part worker-limit
         workers_ceiling: The cap of `WEB_MAX_WORKERS`, `None` without one.
+        # aquarium:end part worker-limit
         draining: The web workers being drained now.
         jobs_most: The most jobs at a time: 8, or fewer with `JOBS_MAX_PARALLEL`.
         jobs_ceiling: The cap of `JOBS_MAX_PARALLEL`, `None` without one.
@@ -130,8 +134,10 @@ class ServerStatus:
         mcp_steward_requests: The same for MCP's steward, `None` without it.
         shm_size: The size of `/dev/shm`, where the database engine maps its shared files.
         shm_used: What those files take of it now.
+        # aquarium:begin part rack-cache
         cache_rack: What the rack cache holds now, `None` before the watcher measured it.
         cache_entries: Its entries, `None` when they cannot be counted.
+        # aquarium:end part rack-cache
         scribe_queue: The writes waiting for the scribe, `None` without it.  # aquarium:variant reef
         scribe_failed: Its writes that failed since it started.  # aquarium:variant reef
         watched: The processes the watcher watches now, `None` without its state.
@@ -156,10 +162,12 @@ class ServerStatus:
     regulator_why: str | None = None
     caches_used: int | None = None
     caches_budget: int | None = None
+    # aquarium:begin part rack-cache
     rack_most: int | None = None
     cache_tmpfs: int | None = None
+    # aquarium:end part rack-cache
     workers_most: int | None = None
-    workers_ceiling: int | None = None
+    workers_ceiling: int | None = None  # aquarium:part worker-limit
     draining: int = 0
     jobs_most: int | None = None
     jobs_ceiling: int | None = None
@@ -167,8 +175,10 @@ class ServerStatus:
     mcp_steward_requests: int | None = None
     shm_size: int | None = None
     shm_used: int | None = None
+    # aquarium:begin part rack-cache
     cache_rack: int | None = None
     cache_entries: int | None = None
+    # aquarium:end part rack-cache
     scribe_queue: int | None = None  # aquarium:variant reef
     scribe_failed: int | None = None  # aquarium:variant reef
     watched: int | None = None

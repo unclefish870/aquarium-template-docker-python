@@ -56,16 +56,15 @@ needs no approval of a second person; once there are several maintainers, `CODEO
 
 An agent works for one maintainer, inside a piece of work whose scope that maintainer approved in its issue:
 
-- **Alone:** create the branch, commit, push the branch, open the pull request, fix what its CI finds, and merge
-  with squash and merge (`gh pr merge <n> --squash --delete-branch`) when the required checks are green, once the
-  message passes `check_commit.py` and the pull request `check_pr.py`.
-  When a test or a CI run on `main` fails, the agent runs the full fix loop automatically without waiting for a new
-  approval: open a labeled `bug` issue, create a `fix-…` branch from `main`, find and prove the root cause locally,
-  fix it with a test, verify locally, commit, push, open the pull request, get CI green, merge with squash and merge
-  (`gh pr merge <n> --squash --delete-branch`), run `after_merge.py --pr <n>`, wait for the merge run on `main` to turn
-  green, and only then continue with the next step (such as a release); a failure on an already open branch is fixed
-  directly on that branch. The owner's confirmation is still required if the fix would touch a gated area below
-  (architecture, scope, security, license, release, or an irreversible change).
+- **Alone:** create the branch, commit, push the branch, open the pull request, fix what its CI finds, and merge with
+  squash and merge (`gh pr merge <n> --squash --delete-branch`) when the required checks are green, once the message
+  passes `check_commit.py` and the pull request `check_pr.py`. When a test or a CI run on `main` fails, the agent runs
+  the full fix loop automatically without waiting for a new approval: open a labeled `bug` issue, create a `fix-…`
+  branch from `main`, find and prove the root cause locally, fix it with a test, verify locally, commit, push, open the
+  pull request, get CI green, merge with squash and merge (`gh pr merge <n> --squash --delete-branch`), run
+  `after_merge.py --pr <n>`, and see the run on `main` turn green before anything else is merged or released; a failure
+  on an already open branch is fixed directly on that branch. The owner's confirmation is still required if the fix
+  would touch a gated area below (architecture, scope, security, license, release, or an irreversible change).
 - **With the owner's confirmation, each one by itself:** every release and every release candidate (before the tag,
   before `scripts/update_toolchain release --confirm`, and before publishing; the owner may confirm the whole way of
   one release at once); files staged for the CI (`scripts/update_toolchain stage --confirm`); repository settings,
@@ -98,8 +97,8 @@ deals with them sparingly:
   rest is green. Then every cause is found and fixed locally, with a test, and committed, and one push starts the run
   again. No job of a matrix stops the others (`fail-fast: false`; a test keeps it so).
 - **Before every step that starts a run** the agent says which run starts and how long it takes
-  ([the three stages](#a-piece-of-work-from-its-issue-to-its-merge)): opening a pull request, a push to a branch with
-  an open one, a merge (the run on `main`) and a run started by hand.
+  ([the three stages](#the-three-stages-of-the-ci)): opening a pull request, a push to a branch with an open one, a
+  merge (the run on `main`) and a run started by hand.
 - **What belongs together before a release goes into one pull request with one run;** splitting it needs the
   maintainer's consent.
 - **Further agents** (a reviewer in a fresh context, a helper): before starting any, the agent asks the maintainer and
@@ -131,9 +130,9 @@ release ([maintaining/release.md](maintaining/release.md)): they hold always and
 
 At the start the agent names the state (branch, open issues and pull requests, unfinished work with the last comment of
 its issue, [Handing over](#handing-over-unfinished-work)) and waits for the maintainer's go; nothing starts only because
-it is the next thing in an issue. A go that comes with a condition is no go yet. Before a long run the agent names how
-long it takes. When the permission check of its tool blocks an action, the agent stops and explains it to the
-maintainer; it never works around the block and never leaves the step out quietly.
+it is the next thing in an issue. A go that comes with a condition is no go yet. When the permission check of its tool
+blocks an action, the agent stops and explains it to the maintainer; it never works around the block and never leaves
+the step out quietly.
 
 Several agents may work at once, never two on the same branch; every piece of work has its own branch. Nothing
 important lives only in an agent's memory: it belongs in the repository or in the issue.
@@ -177,15 +176,17 @@ Claude Code also lists the skills of the repository to the agent. A maintainer t
    off one by one before the pull request. Before asking, search the issues, the pull requests, the documents and the
    rules.
 3. **Branch.** One branch per piece of work, from `main`, named in lowercase English words with hyphens that say what
-   is done (`issue-forms`, `fix-test-ports`); never a milestone or a step of a plan. A run that turns red on `main`,
-   with no branch open, gets a labeled `bug` issue and a branch `fix-…` at once, automatically; the fix comes as its
-   own pull request, merges to `main`, and its merge run must turn green before the next step continues.
+   is done (`issue-forms`, `fix-test-ports`); never a milestone or a step of a plan. A run that turns red on `main`
+   gets a branch `fix-…` of its own ([the fix loop](#what-an-agent-may-do-for-a-maintainer)).
 4. **Work.** Tests first: a bug is shown by a test that fails without the fix. Documentation, rules and their
    generated files change in the same pull request as the code. What a variant has for itself lies below `variants/`; a
    change there reaches every variant it concerns, and the register stops the gates until it does
-   ([docs/development.md](docs/development.md#variants)). Run the tests a change touches while working, once;
-   the large runs belong to the release branch ([maintaining/pitfalls.md](maintaining/pitfalls.md#tests)).
-5. **Commit.** One commit per piece of work, unless the maintainer sets otherwise (a fix found on an open branch adds
+   ([docs/development.md](docs/development.md#variants)). Which tests run meanwhile, before the push and after it, is
+   in [Tests](#tests-few-and-exact).
+5. **Review.** Every branch gets one independent review, before its whole check and its push, so that both see the
+   reviewed state: an agent in a fresh context that sees only the change, started with the maintainer's consent, or a
+   second person.
+6. **Commit.** One commit per piece of work, unless the maintainer sets otherwise (a fix found on an open branch adds
    its own clean commit there, and so does [unfinished work](#handing-over-unfinished-work) at the end of a session).
    The message is English, in the form of every project (GIT-08: Conventional Commits, a subject of at most 72
    characters that starts in lowercase and does not end with a period), then a blank line and a body of lines of at most
@@ -194,25 +195,15 @@ Claude Code also lists the skills of the repository to the agent. A maintainer t
    before the commit; the hooks are never switched off ([Locks](#locks)). After any change to
    `config/build/targets.toml`, run `scripts/update_toolchain check-released` before pushing: it names every archived
    file the CI cannot load yet, which is staged first ([maintaining/packages.md](maintaining/packages.md)).
-6. **Pull request.** The title has the form of a commit subject (GIT-08) — under squash and merge, GitHub uses the
+7. **Pull request.** The title has the form of a commit subject (GIT-08) — under squash and merge, GitHub uses the
    pull request title plus `(#<n>)` as the commit subject on `main` and places the branch's commit details in the
    commit body. The description has the sections `## What and why` (with `Closes #<n>`), `## Changes` and `## Checks`
    ([the template](.github/pull_request_template.md)), from the second variant on also `## Variants`, with what the
-   change means for each; the scope `cove`, `reef` or `atoll` is for a change of that one alone. The checks are those that matter: the gates with their level
-   and architecture, mutation testing, the tests that prove the change; never checks that only read texts.
+   change means for each; the scope `cove`, `reef` or `atoll` is for a change of that one alone. The checks are those
+   that matter: the gates with their level and architecture, mutation testing, the tests that prove the change; never
+   checks that only read texts.
    `python3 scripts/maintain/check_pr.py` checks title, branch and description. The push, the new pull request and a run
    started by hand go through only when the state is green here and no other run is going ([Locks](#locks)).
-   **The CI's time is a fixed rule, in three stages.** A pull request runs the short check, aiming at 5 minutes, at
-   most 10: on x86-64 and ARM64, the fast gates and the unit, contract and structural tests, no integration tests and
-   no mutation testing. A push to `main`, after a merge, runs `check` over everything but the pruned program, with the
-   stress tests and the image, aiming at 15 minutes, at most 30; it blocks no pull request but reports at once what the
-   short check leaves out. The pull request of a release runs `full` and the whole mutation suite, aiming at 45
-   minutes, at most 60; that of a release candidate runs the short check only. Every stage runs in as many parts side
-   by side as GitHub runs at once, and every job has a timeout of its stage's limit. A stage that takes longer than its
-   aim is a defect: its tests are made faster or cut into more parts at once, never dropped. A test that fails by
-   chance, without a change that explains it, leaves the pull request's run at once: it gets an issue and is fixed
-   before the release; no release ships while such an issue is open, and nobody runs a pull request again until it
-   turns green. A red `main` comes first: it is fixed or its merge reverted before the next merge.
 
    **A red job is found locally, not by pushing again.** The workflows hold no logic: every step of more than two
    lines is a command of `scripts/workflow.py` (or, for the template's release, `scripts/standards_release.py`), and
@@ -221,8 +212,6 @@ Claude Code also lists the skills of the repository to the agent. A maintainer t
    a failed job then opens a terminal for 15 minutes (`docs/development.md`). Every run on GitHub counts against the
    account: a push is made once every local check is green, with everything that belongs to it
    ([runs on GitHub](#what-an-agent-may-do-for-a-maintainer)).
-7. **Review.** A change to rules or documents gets an independent review before its merge: an agent in a fresh
-   context that sees only the change, started with the maintainer's consent, or a second person.
 8. **Merge.** Always with "Squash and merge" (`gh pr merge <n> --squash --delete-branch`), never a merge commit or
    rebase: `main` stays linear, every commit carries the clickable `(#<n>)` pull request number in its subject
    ("Pull request title and commit details"), and the individual commits stay in the body and in the linked pull
@@ -241,6 +230,48 @@ them. Tags and releases come only from `main`. Before a release branch is commit
 the release branch comes last, with its own commit, pull request and merge
 ([maintaining/release.md](maintaining/release.md)).
 
+## Tests, few and exact
+
+A change runs exactly the tests it needs, and no test is ever left out for good: what a branch does not need runs on
+`main` after its merge and before every release. `scripts/gates check` makes the choice; the table in
+[docs/development.md](docs/development.md#the-gates) says for every part when it runs. The rest is up to whoever works,
+with these limits:
+
+1. **While working, only the tests of what changed:** the test files at hand (`scripts/dev pytest <file>`,
+   `scripts/dev scripts/vue.py related <file>`), never a whole level in between.
+2. **For each branch exactly one review, one whole check and one run on GitHub.** The review comes first, then
+   `scripts/gates check` on the state it left, then the push. After a red part and its fix the same command runs again,
+   and with it only what the fix concerns.
+3. **No test project for a branch.** Test projects are for a release
+   ([maintaining/release.md](maintaining/release.md#3-the-release-branch)). A change to the setup, the prune step or
+   the update proves itself with their tests.
+4. **Nothing twice without a reason.** What was green on the same files is not run again, neither by hand nor to be
+   sure. A reason is a test that turned red by chance, or a new test that has to prove itself under load
+   ([maintaining/pitfalls.md](maintaining/pitfalls.md#tests)).
+5. **A text alone** (Markdown, the README) runs only the parts that read texts: at most 3 minutes before the push, about
+   10 with the run on GitHub. An ordinary change of code takes at most 10 minutes before the push, on a computer with 16
+   threads; one that reaches everything, such as a change to `scripts/gates`, may take longer, once.
+6. **Nobody waits for the run on `main` after a merge.** The next piece of work starts; only its push waits while a run
+   is going ([Locks](#locks)). When the run turns red, it comes first: it is fixed or its merge reverted before the next
+   merge.
+7. **The time is named before the work starts,** together with the scope, and again before a long run. When it does not
+   hold, the agent says so at once, with the reason and a way to shorten it.
+
+### The three stages of the CI
+
+A pull request runs the short check, aiming at 5 minutes, at most 10: on x86-64 and ARM64, the fast gates and the unit,
+contract and structural tests, no integration tests and no mutation testing. A push to `main`, after a merge, runs
+`check` over everything, with the program without its parts, the stress tests, the image and the audits, aiming at 15
+minutes, at most 30; it blocks no pull request but reports at once what the short check leaves out. The pull request of
+a release runs `full` and the whole mutation suite, aiming at 45 minutes, at most 60; that of a release candidate runs
+the short check only. Every stage runs in as many parts side by side as GitHub runs at once, and every job has a timeout
+of its stage's limit. A stage that takes longer than its aim is a defect: its tests are made faster or cut into more
+parts at once, never dropped.
+
+A test that fails by chance, without a change that explains it, leaves the pull request's run at once: it gets an issue
+and is fixed before the release; no release ships while such an issue is open, and nobody runs a pull request again
+until it turns green.
+
 ## Handing over unfinished work
 
 A session may end in the middle of a piece of work, and the next one may run on another machine or with another AI
@@ -248,8 +279,8 @@ tool. Nothing of it stays on one machine or in an agent's context.
 
 **A session ends in one of two ways,** and there is no third; a file that is not committed is never left behind:
 
-- **The piece of work is closed:** merged, cleaned up, the run on `main` green. Whatever is still open or was noticed
-  on the way becomes an issue of its own, with its full scope.
+- **The piece of work is closed:** merged and cleaned up. A run on `main` that still goes is the first thing the next
+  session looks at. Whatever is still open or was noticed on the way becomes an issue of its own, with its full scope.
 - **The branch stays open:** everything is committed on it as unfinished work, and its issue says what is missing. The
   next session goes on with the same branch, a day later or more. On a long branch, such as that of a new variant, this
   is the normal case.

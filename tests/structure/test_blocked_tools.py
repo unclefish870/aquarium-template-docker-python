@@ -14,7 +14,12 @@ from fnmatch import fnmatchcase
 # Any (QUA-02): TOML as tomllib reads it.
 from typing import Any
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+import pytest
+
 from blocks import ROOT, files, placed, text
+
+pytestmark = pytest.mark.texts
 
 BLOCKED: list[dict[str, Any]] = tomllib.loads(
     (ROOT / "config" / "build" / "blocked.toml").read_text(encoding="utf-8")

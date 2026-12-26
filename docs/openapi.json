@@ -13443,7 +13443,7 @@
       "post": {
         "operationId": "migrate_external",
         "summary": "migrate the external database",
-        "description": "Applies the revisions of this version that the program's external database lacks, after a backup; --dry-run names them. PostgreSQL and SQLite take a failed run back as a whole; MariaDB and MySQL keep what was done before the failure. The start does this itself on PostgreSQL and SQLite unless external_db.migrate is command.",
+        "description": "Applies the revisions of this version that the program's external database lacks, after a backup; --dry-run names them. Where the database takes a failed run back as a whole, the start does this itself, unless external_db.migrate is command. Any other database always waits for this command and keeps what was done before a failure.",
         "tags": [
           "external"
         ],
@@ -22230,13 +22230,17 @@
               },
               "copyright": {
                 "type": "string"
+              },
+              "variant": {
+                "type": "string"
               }
             },
             "required": [
               "version",
               "repository",
               "license",
-              "copyright"
+              "copyright",
+              "variant"
             ],
             "additionalProperties": false
           },

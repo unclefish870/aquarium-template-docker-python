@@ -825,6 +825,7 @@ def tool_files(staging: Path) -> Iterator[ToolFiles]:
     assert not staging.exists() or list(staging.iterdir()) == []
 
 
+@pytest.mark.texts
 def test_a_tool_reads_a_file_of_any_area(
     storage: Storage, area: FileArea, tool_files: ToolFiles, staging: Path
 ) -> None:
@@ -864,6 +865,7 @@ def test_a_tool_never_gets_a_file_through_a_link(
         assert file.read_bytes() == b"content"
 
 
+@pytest.mark.texts
 def test_a_tool_s_result_enters_the_area_whole(area: FileArea, tool_files: ToolFiles) -> None:
     area.write("out/a.txt", b"old")
     with tool_files.result(area, "out/a.txt", size=100) as made:
@@ -876,6 +878,7 @@ def test_a_tool_s_result_enters_the_area_whole(area: FileArea, tool_files: ToolF
     assert _names(area, "out") == ["out/a.txt"]
 
 
+@pytest.mark.texts
 @pytest.mark.parametrize("script", ['printf half > "$1"; exit 3', 'printf half > "$1"; sleep 9'])
 def test_a_tool_that_fails_or_is_stopped_changes_nothing(
     area: FileArea, tool_files: ToolFiles, script: str
@@ -891,6 +894,7 @@ def test_a_tool_that_fails_or_is_stopped_changes_nothing(
     assert _names(area) == ["a.txt"]
 
 
+@pytest.mark.texts
 @pytest.mark.parametrize("script", ["true", 'mkdir "$1"', 'ln -s /etc/passwd "$1"'])
 def test_a_tool_that_leaves_no_file_is_an_error(
     area: FileArea, tool_files: ToolFiles, script: str

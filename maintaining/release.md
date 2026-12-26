@@ -89,34 +89,23 @@ form; nobody writes or changes one by hand. `check`, `notes` and `publish` refus
 ## The CI of the template
 
 The template runs the same `ci.yml` as a project (REL-06), and the plan job knows the template by
-`.github/workflows/standards-release.yml`, which the setup step removes. Here it runs three stages
-([MAINTAINING.md](../MAINTAINING.md#a-piece-of-work-from-its-issue-to-its-merge)), each in parts side by side, within
-the 20 jobs GitHub runs at once on a free account. Every pull request runs the short `check`, aiming at 5 minutes, at
-most 10: on both architectures, in four parts each (`static`, the fast gates without their tests and Vitest; `unit-1/3`
-to `unit-3/3`, the unit, contract and structural tests, every third test by name, `pytest --slice K/N`), with the test
-package `light`, without integration tests and mutation testing. A push to `main`, after a merge, runs `check` on both
-architectures over everything but the program without each of its blocks and without German, the stress tests (`deep`)
-included, in ten parts each (`static`; `unit-1/2` and `unit-2/2`; `int-1/3` to `int-3/3`, the integration tests;
-`heavy`, the browser tests and the tests with a program of their own; `serial`; `image-app` and `image-gateways`),
-aiming at 15 minutes, at most 30; it blocks no pull request. Other pushes run nothing; the summary of such a push is
-named `CI status (not run)`, so it never counts as the required `CI status`, and a push has a concurrency group of its
-own, so it never cancels the run of its pull request; only a newer run of the same event replaces a canceled one.
-Removing the template's own parts (`scripts/prune.py --template-only`, part of the setup step) gives a project one group
-for both. The pull request of a release branch `release-X.Y.Z` of the repository itself runs `full` on both
-architectures and `scripts/gates mutation --all` in 18 parallel shards, checked against the combined 80%, aiming at 45
-minutes, at most 60; `full` started by hand does the same. The pull request of a candidate, `release-X.Y.Z-rc.N`, runs
-the short check like every other one. `standards-release.yml` creates a release only for the squashed commit of a
-release branch that held the newest `main`, whose head ran its suite green and whose run on `main` is green too.
+`.github/workflows/standards-release.yml`, which the setup step removes. What each of its three stages tests and how
+long it may take is in [MAINTAINING.md](../MAINTAINING.md#the-three-stages-of-the-ci), how a project's CI differs in
+[docs/development.md](../docs/development.md#the-gates). Each stage runs in parts side by side; GitHub runs 20 jobs at
+once on a free account, and the others start as soon as one of those ends:
 
-| | The Aquarium template's own repository | A project made from the template |
-| --- | --- | --- |
-| when its CI runs | the short `check` on every pull request (at most 10 minutes); `check` over everything after a merge to `main` (at most 30); `full` with the whole mutation suite on the pull request of a release (at most 60), never on that of a candidate; always both architectures | on every push, pull request and version tag, when the user chose the GitHub CI |
-| `check` | on a pull request four parts on each architecture: `static` and three slices of the unit tests; after a merge ten parts, without the pruned program | three parts; a project has no tests of the pruned program |
-| after a merge to `main` | `check` over everything | `verify`; `full` on version tags |
-| test package | `light` on a pull request, `complete` after a merge and on the pull request of a release | the user's choice in `config/build/gates.toml` |
-| Aquarium Core's tests | all of them, every run | only when the project changed Aquarium Core |
-| mutation testing | every file (`--all`), 18 parallel shards, within 60 minutes | only the changed files, minutes, with the packages `heavy` and `complete`; never `--all` |
-| release | `standards-release.yml`; `release.yml` never publishes there | `release.yml`, without mutation testing, without the gates when the tag's CI ran green |
+| Stage | Parts |
+| --- | --- |
+| pull request, also that of a candidate `release-X.Y.Z-rc.N`; test package `light` | on both architectures four each: `static`, the fast gates without their tests, with Vitest; `unit-1/3` to `unit-3/3`, the unit, contract and structural tests, every third test by name (`pytest --slice K/N`) |
+| push to `main`, after a merge; test package `complete`, with the stress tests (`deep`) | on both architectures ten each: `static`; `unit-1/2` and `unit-2/2`; `int-1/3` to `int-3/3`, the integration tests; `heavy`, the browser tests and the tests with a program of their own; `serial`; `image-app` and `image-gateways`. On x86-64 alone four more, whose answer does not depend on the architecture: `pruned-1/3` to `pruned-3/3`, the program without its parts, and `audits`, the audits of the packages and licenses and the history |
+| pull request of a release branch `release-X.Y.Z` of the repository itself, and `full` started by hand; test package `complete` | `full` on both architectures and `scripts/gates mutation --all` in 18 parallel shards, checked against the combined 80% |
+
+Other pushes run nothing; the summary of such a push is named `CI status (not run)`, so it never counts as the required
+`CI status`, and a push has a concurrency group of its own, so it never cancels the run of its pull request; only a
+newer run of the same event replaces a canceled one. Removing the template's own parts (`scripts/prune.py
+--template-only`, part of the setup step) gives a project one group for both. `standards-release.yml` creates a release
+only for the squashed commit of a release branch that held the newest `main`, whose head ran its suite green and whose
+run on `main` is green too.
 
 ## How a fix reaches a project
 
@@ -171,9 +160,9 @@ and a pull request of its own. A candidate has none: it tries what is on `main`.
 2. **Every open Dependabot alert** of the repository (Security → Dependabot): read, fix, and after the merge check
    that GitHub closed it; otherwise close it with a link to the pull request.
 3. Then `scripts/update_toolchain update`, `scripts/update_toolchain check-released`, `scripts/licenses generate`,
-   and the checks of every branch: `scripts/gates fast`, before the commit `scripts/gates check` and `scripts/gates full
-   --part checks` with the audits of the packages and licenses, which neither the CI of this pull request nor the one
-   after its merge runs. The full gates and mutation testing run in the CI of the release pull request.
+   and before the push `scripts/gates check`, as on every branch, and `scripts/gates full --part checks` with the audits
+   of the packages and licenses, which `check` does not hold. The full gates and mutation testing run in the CI of the
+   release pull request.
    **New archived files (mandatory):** the CI never downloads a `from = "release"` file from its original source.
    `scripts/update_toolchain check-released` checks that it can load each of them, for all architectures: from a
    published release or candidate, or from the staged files. When it exits 1 (after a new browser of Playwright, a new
@@ -227,17 +216,17 @@ test and the stages that never ran are repeated, nothing from the start.
      pull request of the branch `release-X.Y.Z`, in about an hour; they are not run locally before, and a candidate
      does without them. The branch holds the newest `main` when it is merged, since the tag check of
      `standards-release.yml` accepts only the tree that ran green there;
-   - a probe project: `python3 scripts/maintain/probe_project.py build <name> --encryption --external-db`, with a
+   - a test project: `python3 scripts/maintain/probe_project.py build <name> --encryption --external-db`, with a
      table of its own in the external database (model, revision, entry in the data map) and backup encryption on,
      and `scripts/gates full` in it on the host (x86-64 is enough). It shows what only a real project shows: values
      of the template left in tests, parts the setup step should have removed;
-   - the update of existing projects: two more probe projects, one from the last release and one from v1.3.0, each with
+   - the update of existing projects: two more test projects, one from the last release and one from v1.3.0, each with
      removed blocks (`--external-access no`), a module of its own and a changed file of Aquarium Core. Each is updated
      with the `scripts/update_standards apply` it has and the steps of the changelog, then one removed block is
      restored. The module and the change are still there, nothing of the update is missing, and `scripts/gates full` is
      green in both. When a step changes, the update is tried again from its start;
    - the attachments: `scripts/update_toolchain release vX.Y.Z` without `--confirm` bundles all six and uploads nothing;
-   - **the proof:** `python3 scripts/maintain/release_proof.py X.Y.Z PROJECT PROJECT` with the folders of both probe
+   - **the proof:** `python3 scripts/maintain/release_proof.py X.Y.Z PROJECT PROJECT` with the folders of both test
      projects. It checks that each is committed and was green with a whole `scripts/gates full` after the last change of
      the branch that is not only text, checks the attachments, and runs `standards_release.py check`, `scripts/gates
      check` and `scripts/gates full --part checks` itself; what was green there on the same files is not run again

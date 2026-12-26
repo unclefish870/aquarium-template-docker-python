@@ -96,9 +96,9 @@ gateway when a program needs it (ARC-14).
 | | Reference data (shipped) | User data (runtime) |
 | --- | --- | --- |
 | Content | translation tables, mappings, master data | everything the program creates for the user |
-| Source in the repository | CSV seeds in `reference/seed/` plus Django migrations for the schema; TinyDB seeds in TinyDB's native JSON | created on first start |
-| File | `reference.sqlite`, built; `reference.tinydb`, the seed itself | `core.sqlite`, `program.sqlite` and the documents in `documents/<group>.tinydb` on `/config` |
-| Access | read-only (`?mode=ro`, `access_mode="r"`) | read and write |
+| Source in the repository | CSV seeds in `reference/seed/` plus Django migrations for the schema; shipped documents beside them, as text | created on first start |
+| File | `reference.sqlite`, built; the shipped documents, the seed itself | `core.sqlite`, `program.sqlite` and the documents in `documents/`, one file per group, on `/config` |
+| Access | read-only | read and write |
 | On update | replaced completely | untouched, only pending migrations |
 
 The reference database is Django's read-only alias `reference`; a query that joins both attaches it (`ATTACH`,
@@ -197,10 +197,10 @@ copies suffice.
 ## DAT-05 Program data lives on the local `/config` volume
 
 **Rule.** All internal data lives on the volume mounted at `/config`: the databases (`core.sqlite`, `program.sqlite`),
-the documents (`documents/<group>.tinydb`, DAT-07), generated keys, the program version that last started on it
+the documents (`documents/`, one file per group, DAT-07), generated keys, the program version that last started on it
 (DAT-04), the record of the data volume (CTR-13), optional log files (`/config/logs`, LOG-08), exports waiting for their
-download (DAT-06), the bytes of running uploads (`/config/inbox/uploads`, DAT-05) and the instance lock. Django writes the databases and the
-Scribe the documents; every other file, and every document the Scribe writes, goes through one writer, `ConfigFiles`
+download (DAT-06), the bytes of running uploads (`/config/inbox/uploads`, DAT-05) and the instance lock. Django writes
+the databases and the document writer the documents (DAT-07); every other file goes through one writer, `ConfigFiles`
 (`platform/config_files.py`, ARC-14): paths relative to the volume, atomic with `fsync` of file and folder, no symbolic
 link followed, and before a large write a check that `config.reserve_mb` stays free, so that a full volume stops one
 write with a message instead of breaking the databases. The reference database is built into the image and read-only at
@@ -245,48 +245,58 @@ pile up.
 
 ---
 
-## DAT-07 TinyDB for document-like program information, written by the Scribe
+## DAT-07 Documents for document-like program information, with one writer
 
-**Rule.** TinyDB holds document-like program information that is mostly read: the program's own documents in
-`/config/documents/`, one file per group (`<group>.tinydb`), so that a write replaces one group and the readers of the
-others keep their caches; shipped ones read-only in `reference.tinydb` (DAT-03). Everything relational, every value of
-a setting and everything written often goes into SQLite. TinyDB itself is imported only in `platform/documents.py`
-(`test_data_worlds.py`).
+**Rule.** Document-like program information that is mostly read lives in the program's documents in
+`/config/documents/`, one file per group, so that a write touches one group and the readers of the others keep their
+caches; shipped ones are read-only and lie beside the reference database (DAT-03). Everything relational, every value
+of a setting and everything written often goes into SQLite. The library that keeps the documents is imported only in
+`platform/documents.py` (`test_data_worlds.py`).
 
-- **Reading** happens in every process, in memory: one open instance per file, which compares the file's inode,
-  modification time and size before each access and reads it anew when one changed. Its query cache
-  (tinydb-smartcache) and its indexes (sortedcontainers) are one participant of the memory regulator (kind
-  `documents`, DAT-18). A reader never writes; its storage refuses it.
-- **Writing** goes through the Scribe (`platform/document_writer.py`), the one writer of the documents: a process of its own,
-  which `serve` runs as a child and the deputy of the command line starts while `serve` does not run. Every process
-  sends its changes over the Scribe's Unix socket, one changeset of one file at a time; the Scribe keeps one fair queue
-  in the order the changes came, bundles what waits and writes each file once for all of them, under the file's lock,
-  read as it is now, every change applied in order, atomically with `fsync` (`ConfigFiles`, DAT-05). Only then does
-  each sender get its answer. A process without a Scribe (the preparing child of `serve`, a command line that runs
-  without announcement, the tests) writes itself, through the same code under the same lock.
+- **Reading** happens in every process, through `platform/documents.py`. A reader never writes, and it sees a change at
+  its next access. The caches and indexes of the documents are one participant of the memory regulator (kind
+  `documents`, DAT-18).
+- **Writing** goes through the document writer (`platform/document_writer.py`), the one way to change a document from
+  any process: the changes of a file are applied one after the other, in the order they came, each changeset whole or
+  not at all, and safe on the disk before the sender gets its answer.
 - **Every change can be sent again:** it sets a document under its ID, whole, or deletes it; nothing is inserted with
-  a counted ID, updated by a function or counted up. When the Scribe ends in the middle, its senders get no answer and
-  send the same change again to the Scribe `serve` starts anew, waiting at most 60 seconds for one that answers;
-  whether the first one was written or not, the result is the same. Each changeset carries an ID, the same in every
-  try, and the file notes the IDs written within five minutes in its table `_scribe`, in the same write: one sent
+  a counted ID, updated by a function or counted up. Each changeset carries an ID, the same in every try, and one sent
   again that was written already is only confirmed, so that changes sent again in another order never undo the order
   they were written in. Tables whose names begin with `_` are the platform's; no change may name one.
-- **Conditional writes:** a change may name the version of the document it was made for; the Scribe applies it only
+- **Conditional writes:** a change may name the version of the document it was made for; the writer applies it only
   while the document still has that version, and only its sender hears `changed_meanwhile` (`ChangedMeanwhileError`,
-  `If-Match`, UI-18), while the others of the bundle are written. A changeset whose changes are already in the file
+  `If-Match`, UI-18), while the others are written. A changeset whose changes are already in the file
   passes, so that sending it again stays harmless.
 - **Restore:** every write holds `locks/documents.lock` shared, and the switch of a restore holds it exclusively while
   it moves `documents/` (BAK-04), so that no write lands between the two moves or carries documents of before into the
   restored folder.
+
+A structural test (`test_documents_writer.py`) holds that only the document writer's code writes a file and only by
+setting or deleting. A module that keeps documents adds its group and reads and writes it through
+`platform/documents.py`; it never writes a file of its own.
+
+<!-- aquarium:begin variant reef -->
+How this variant keeps them: in TinyDB, readable JSON, one file `<group>.tinydb` per group and `reference.tinydb` for
+the shipped ones, written by the **Aquarium Scribe**.
+
+- **Reading** is in memory: one open instance per file, which compares the file's inode, modification time and size
+  before each access and reads it anew when one changed, with a query cache (tinydb-smartcache) and indexes
+  (sortedcontainers). An instance of a reader refuses a write.
+- **The Scribe** is a process of its own, which `serve` runs as a child and the deputy of the command line starts while
+  `serve` does not run. Every process sends its changes over the Scribe's Unix socket, one changeset of one file at a
+  time; the Scribe keeps one fair queue in the order the changes came, bundles what waits and writes each file once for
+  all of them, under the file's lock, read as it is now, atomically with `fsync` (`ConfigFiles`, DAT-05). Only then does
+  each sender get its answer. A process without a Scribe (the preparing child of `serve`, a command line that runs
+  without announcement, the tests) writes itself, through the same code under the same lock.
+- **When the Scribe ends in the middle,** its senders get no answer and send the same change again to the Scribe `serve`
+  starts anew, waiting at most 60 seconds for one that answers; whether the first one was written or not, the result is
+  the same. The file notes the IDs written within five minutes in its table `_scribe`, in the same write.
 - **Watched:** the Scribe is registered with the Watcher (CTR-15) and opens no database. A write that runs longer than
   10 seconds has the Watcher log its stacks and end it like a hanging request; a Scribe that froze ran nothing
   meanwhile (`halted`), which is no fault of the change. Its counts (the queue, the size of the bundles, the time of
   the writes) go to `/metrics`.
 
-A structural test (`test_documents_writer.py`) holds that only the Scribe's code writes a file and only by setting or
-deleting. A module that keeps documents adds its group and reads and writes it through `platform/documents.py`; it
-never writes a file of its own.
-
+<!-- aquarium:end variant reef -->
 The base keeps one document itself, which is also the reference pattern (`adapters/document_tool_directory.py` of the
 module `system`): `tool_directory`, the tool directory with the system profile (SEC-02). The start writes it, the
 process that also migrates, and only when something differs from the last record.
@@ -299,31 +309,38 @@ process that also migrates, and only when something differs from the last record
   work with this version).
 
 The building block `dashboard` keeps the second pattern: what an account keeps beside its settings, one document per
-account (`documents/dashboard.tinydb`, `adapters/document_layouts.py` of the module `dashboard`) with the layouts of its
-dashboards. The web changes it from any process, so every change names the version it was read at: the Scribe writes
+account (the group `dashboard`, `adapters/document_layouts.py` of the module `dashboard`) with the layouts of its
+dashboards. The web changes it from any process, so every change names the version it was read at: the writer writes
 it only while the document still has that version, and refuses it otherwise (`ChangedMeanwhileError`, `If-Match`,
 UI-18); a change sent again after its write changes nothing more. Such a document travels with the account's
 preferences (FMT-07) and goes with the account.
 
 What is expensive to measure behind it (asking a tool for its version, hashing its file) is a kept result, a document
-of its own in `documents/results.tinydb` (DAT-18): the directory is a record that a backup holds, the kept results are
+of its own in the group `results` (DAT-18): the directory is a record that a backup holds, the kept results are
 only copies that a backup leaves out and the program can compute again. Which tool a program
 takes for a task, where it has several, is the program's own logic; the directory only says what is there.
 
-**Why.** TinyDB has no locks across processes, and every write rewrites the whole file: one writer that bundles the
-changes of every process writes each file once for many, and nothing can interleave. Readers in every process answer
-at the speed of memory. A change that sets a whole document can be sent again after any crash, and the version keeps a
-change made on an old reading from overwriting a newer one. The files stay readable JSON.
+**Why.** One writer means that nothing can interleave, whatever process a change comes from. A change that sets a whole
+document can be sent again after any crash, and the version keeps a change made on an old reading from overwriting a
+newer one.
 
-**Rejected alternatives.** "TinyDB for simplicity": the simplicity ends with the first query across documents.
+<!-- aquarium:begin variant reef -->
+TinyDB has no locks across processes, and every write rewrites the whole file: one writer that bundles the changes of
+every process writes each file once for many. Readers in every process answer at the speed of memory, and the files stay
+readable JSON.
+
+<!-- aquarium:end variant reef -->
+**Rejected alternatives.** "Documents for simplicity": the simplicity ends with the first query across documents.
+"Documents as the cache of requests": only the few kept results, bounded by the clean-up, are documents (DAT-18).
+"Settings as documents": their values are relational (scopes, roles, accounts) and written often; only what an account
+keeps beside them as a whole, such as its dashboards' layouts, is a document.
+
+<!-- aquarium:begin variant reef -->
 "Every process writes itself under the file lock": each change rewrites the whole file, and the writers queue on the
 lock one by one. "TinyDB's `CachingMiddleware`": changes stay in memory until the file is closed, and `kill -9` loses
-them. "A binary format (MessagePack, BetterJSONStorage)": no longer readable, against FMT-03. "TinyDB as the
-cache of requests": it writes the whole file for every entry; only the few kept results, bounded by the clean-up, are
-documents (DAT-18). "Settings in TinyDB": their values are relational (scopes,
-roles, accounts) and written often; only what an account keeps beside them as a whole, such as its dashboards'
-layouts, is a document.
+them. "A binary format (MessagePack, BetterJSONStorage)": no longer readable, against FMT-03.
 
+<!-- aquarium:end variant reef -->
 **Applies when.** Always for the tool directory; for the layouts with the block `dashboard`; for a program's own
 documents when it keeps document-like, mostly read information.
 
@@ -352,9 +369,10 @@ memory.
 ## DAT-09 Seeds as CSV; the reference database is a build artifact
 
 **Rule.** The content of shipped databases is kept as CSV seeds in `reference/seed/` and the schema as the Django
-migrations of the app `reference`, so that every row is traceable in Git. The build creates `reference.sqlite` from them; it is never committed. Reference
-data is maintained only in development mode (directly in the database), then written back
-with `scripts/dev scripts/reference.py dump` and committed. TinyDB seeds stay in TinyDB's native JSON format (FMT-03).
+migrations of the app `reference`, so that every row is traceable in Git. The build creates `reference.sqlite` from
+them; it is never committed. Reference data is maintained only in development mode (directly in the database), then
+written back with `scripts/dev scripts/reference.py dump` and committed. The shipped documents are one file of documents
+beside the CSV seeds (DAT-07).
 
 **Why.** A binary database in Git cannot be reviewed; CSV lines can.
 
@@ -366,11 +384,10 @@ with `scripts/dev scripts/reference.py dump` and committed. TinyDB seeds stay in
 
 ## DAT-11 Many writers at once; parallel work measured
 
-**Rule.** Every process of the container writes the internal databases at the same time: the web workers and their
-threads, the worker process and its jobs, the command line and `mcp`. Each database the program writes (`core.sqlite`,
-`program.sqlite`) is opened through sqlite-multiwriter (`platform/database_engine.py`): every transaction works on a
-snapshot of its own, and there is no lock for one writer. A commit that lost against another one on the same page
-fails with `SQLITE_BUSY_SNAPSHOT`, and the whole transaction runs again:
+**Rule.** Every process of the container writes the internal databases: the web workers and their threads, the worker
+process and its jobs, the command line and `mcp`. Each database the program writes (`core.sqlite`, `program.sqlite`) is
+opened in one way only, through the database engine (`platform/database_engine.py`). When another writer was in the
+way, the whole transaction runs again:
 
 - **Every write transaction runs in `retrying()`** (`platform/orm.py`), or `retried()` for one write Django runs in a
   transaction of its own; a statement outside a transaction runs again in the backend. After a conflict it waits a
@@ -380,7 +397,7 @@ fails with `SQLITE_BUSY_SNAPSHOT`, and the whole transaction runs again:
 - **Side effects after the commit:** what a transaction does besides the database (a file, a mail, a message) goes
   after the loop or into `transaction.on_commit()`, or it would happen once per try.
 - **No hot rows:** no `AUTOINCREMENT`, since every insert would write the same row of `sqlite_sequence`; counters are
-  kept per process or in the rack cache and written in batches (DAT-18). An ID that is an order or a cursor grows in
+  kept in memory and written in batches (DAT-18). An ID that is an order or a cursor grows in
   the order of the commits, and the clean-up never removes the newest row (`older`, `beyond` in `platform/orm.py`), so
   that no ID comes back.
 - **Short readers:** a reader that never ends holds back the clean-up of old page versions, without a warning. No
@@ -388,30 +405,39 @@ fails with `SQLITE_BUSY_SNAPSHOT`, and the whole transaction runs again:
   query of its own.
 - **Schema changes** run only under the update lock, before the other processes start (DAT-04): a schema change waits
   for the open transactions and makes them fail.
-- **No fallback:** the image builds the extension from its source for the SQLite version of the program's Python, and
-  every start checks the pair against `config/build/targets.toml`; a missing, failing or different extension stops the
-  start. There is neither a fallback to plain SQLite nor a setting for one. The reference database, which is only
-  read, is plain SQLite (DAT-14).
-- **One container:** the processes of a database share multiwriter's files in memory, in `/dev/shm/aquarium` with the
-  rights of `/config`. Every process checks at its start that `/dev/shm` holds those of three databases whole (a full
-  `/dev/shm` ends a process with SIGBUS); `compose.yaml` gives it `shm_size: 1g`, a ceiling that reserves nothing. Two
-  containers on the same `/config` would each keep their own and spoil the file, so every process that works with the
-  databases holds a shared lock on `locks/databases.users`, and a process of another container is refused
+- **One container:** two containers on the same `/config` would spoil each other's files, so every process that works
+  with the databases holds a shared lock on `locks/databases.users`, and a process of another container is refused
   (`database_other_container`) until every process of the first one ended (`platform/database_owner.py`).
-- **A process that ends in the middle** leaves nothing half done: multiwriter finishes or drops the commits of a dead
-  process itself, the Watcher ends a process that hangs, and the Steward sends its request again with the same request
+- **A process that ends in the middle** leaves nothing half done: SQLite finishes or drops the commits of a dead
+  process, the Watcher ends a process that hangs, and the Steward sends its request again with the same request
   ID, whose change is recorded with its result in the same transaction, so that it is made exactly once (CTR-15). An
   end by the kernel's OOM killer is no fault of the request: it never counts toward a poison request, and after three
   such ends the Steward answers 503 with `Retry-After` and the command line does not start the call again, so that a
   request that needs more memory than there is does not end one worker after another. The Watcher keeps the marks of a
   process that ended for 30 seconds, long enough for the Steward to read which requests it ran.
 
-Structural tests hold these rules (`test_transactions.py`): Django's `atomic()` only in `platform/orm.py`, no
-`BEGIN IMMEDIATE`, no `return` or `yield` inside a try, no open cursor (`QuerySet.iterator()`), no step-wise copy
-through SQLite's backup API (BAK-02), and every connection through multiwriter opened in `database_engine.opening()`, the
-lock that keeps a restore's switch away and lets the first process open a new or restored database alone (BAK-04); a
-test of the backend shows that no table gets `AUTOINCREMENT`.
+Structural tests hold these rules (`test_transactions.py`): Django's `atomic()` only in `platform/orm.py`, no `return`
+or `yield` inside a try, no open cursor (`QuerySet.iterator()`), no step-wise copy through SQLite's backup API (BAK-02),
+and every connection opened in `database_engine.opening()`, the lock that keeps a restore's switch away and lets the
+first process open a new or restored database alone (BAK-04); a test of the backend shows that no table gets
+`AUTOINCREMENT`.
 
+<!-- aquarium:begin variant reef -->
+How this variant opens the databases: through the SQLite extension **sqlite-multiwriter**, so that every process writes
+at the same time. Every transaction works on a snapshot of its own, and there is no lock for one writer: no
+`BEGIN IMMEDIATE` (`test_transactions.py`). A commit that lost against another one on the same page fails with
+`SQLITE_BUSY_SNAPSHOT`, and the whole transaction runs again.
+
+- **No fallback:** the image builds the extension from its source for the SQLite version of the program's Python, and
+  every start checks the pair against `config/build/targets.toml`; a missing, failing or different extension stops the
+  start. There is neither a fallback to plain SQLite nor a setting for one. The reference database, which is only
+  read, is plain SQLite (DAT-14).
+- **Shared memory:** the processes of a database share multiwriter's files in memory, in `/dev/shm/aquarium` with the
+  rights of `/config`. Every process checks at its start that `/dev/shm` holds those of three databases whole (a full
+  `/dev/shm` ends a process with SIGBUS); `compose.yaml` gives it `shm_size: 1g`, a ceiling that reserves nothing.
+  Each container has its own, so a second one on the same volume never sees the commits of the first.
+
+<!-- aquarium:end variant reef -->
 How a job runs its items in parallel is chosen in this order:
 
 1. Does the external tool offer a batch mode (for example ExifTool `-stay_open`)? It often beats parallelism.
@@ -432,20 +458,27 @@ worker must make before a change, such as an undo log entry (DAT-12), is one sho
 process of the pool sets Django up in its initializer, so that such a write goes through the ORM like every other.
 The memory need of parallel processes is part of the measurement.
 
-**Why.** A lock for one writer makes every writer of the container wait behind the slowest one, and a process that
-froze while it held the lock stopped them all. With multiwriter they write side by side, and a conflict costs one more
-try of a short transaction. The one container and the checks of the start keep the shared files of multiwriter
-consistent. Parallel items have costs (memory, complexity, more conflicts) that are only worth paying when a
-measurement shows the gain.
+**Why.** A request that finds another writer in its way costs one more try of a short transaction, never an error for
+the user, and a program that has one way to open its databases has one place where that is right. Parallel items have
+costs (memory, complexity, more conflicts) that are only worth paying when a measurement shows the gain.
 
-**Rejected alternatives.** "One writer at a time (`BEGIN IMMEDIATE`)": the whole container writes at the speed of one
-process. "Plain SQLite when the extension is missing": the program would run with other guarantees than it was built
-and tested for, unnoticed. "Run a single statement again": a transaction read a snapshot, and only running it whole
-keeps what it read and what it wrote together. "A second container on the same volume": each has its own `/dev/shm`,
-and neither sees the other's commits. "Parallelize by default": it often slows down I/O-bound tools and multiplies
+<!-- aquarium:begin variant reef -->
+A lock for one writer makes every writer of the container wait behind the slowest one, and a process that froze while it
+held the lock stopped them all. With multiwriter they write side by side, and the checks of the start keep its shared
+files consistent.
+
+<!-- aquarium:end variant reef -->
+**Rejected alternatives.** "Run a single statement again": a transaction read a snapshot, and only running it whole
+keeps what it read and what it wrote together. "A second container on the same volume": neither sees what the other
+does with the files. "Parallelize by default": it often slows down I/O-bound tools and multiplies
 memory use. "asyncio everywhere": a second programming model for gains that threads already deliver. "Workers and
 batch size as settings": values that fit one host and one data set; the tuner measures the actual ones.
 
+<!-- aquarium:begin variant reef -->
+"One writer at a time (`BEGIN IMMEDIATE`)": the whole container writes at the speed of one process. "Plain SQLite when
+the extension is missing": the program would run with other guarantees than it was built and tested for, unnoticed.
+
+<!-- aquarium:end variant reef -->
 **Applies when.** Always for the writers of the internal databases; the choice of parallelism when a job processes many
 items, or parallelism is considered (`data_amount`).
 
@@ -506,10 +539,10 @@ and the connection line of `status` shows them. Another database comes as an ada
   strict mode, UTC, InnoDB, `READ COMMITTED`. The first connection of a process refuses a server that is too old or
   another one than set. The connection is encrypted when the server offers it; its certificate is not checked, as
   `docs/installation.md` says.
-- **A SQLite file** is plain SQLite through its own VFS, never sqlite-multiwriter (DAT-11), so that another program on
-  the same machine may use it too: `DB_NAME` is its absolute path, on a local disk of its own mount; a network or FUSE
-  file system is refused (DAT-05). One process writes at a time. It is for working data of one program on one machine;
-  the program's own information stays in the internal databases (DAT-03).
+- **A SQLite file** is plain SQLite through its own VFS, never the engine of the internal databases (DAT-11), so that
+  another program on the same machine may use it too: `DB_NAME` is its absolute path, on a local disk of its own mount;
+  a network or FUSE file system is refused (DAT-05). One process writes at a time. It is for working data of one program
+  on one machine; the program's own information stays in the internal databases (DAT-03).
 - **Away is not broken:** connecting is retried with `stamina`; a database that stays away fails only the commands that
   need it (exit code 4) with an error that names host and database, never user or password. `health` stays healthy,
   status and `/metrics` name the database's state. A refused statement names only its kind; its SQLSTATE, or the number
@@ -570,35 +603,41 @@ spaces for the same as one without. "`TIMESTAMP` there": it ends in 2038 and fol
 
 ## DAT-14 SQLite at its best
 
-**Rule.** SQLite is the internal database, used to the full, through Django's ORM and sqlite-multiwriter (DAT-11):
+**Rule.** SQLite is the internal database, used to the full, through Django's ORM and the database engine (DAT-11):
 
 - WAL mode, `synchronous=FULL` (every commit on disk when it returns, safety before speed), foreign keys, temporary
   tables in memory, a wait of 30 seconds for a lock such as a schema change; indexes for every query path,
 - the page cache of each connection is sized by the memory regulator (kind `sqlite`, DAT-18): a connection takes a new
-  size at its next use, outside a transaction, and frees what it held above a smaller one. There is no
-  `soft_heap_limit` (above it SQLite frees memory of every connection, also in the middle of a transaction, and
-  multiwriter then refuses commits that read nothing changed), no `auto_vacuum` and no `page_size` (multiwriter does
-  neither), and no memory map for the databases it writes; the reference database, read through plain SQLite with
+  size at its next use, outside a transaction, and frees what it held above a smaller one. There is no `soft_heap_limit`
+  (above it SQLite frees memory of every connection, also in the middle of a transaction), no `auto_vacuum`, no
+  `page_size` and no memory map for the databases it writes; the reference database, read through plain SQLite with
   `mode=ro` and `immutable=1`, has a memory map of 256 MiB whose pages every process shares,
 - Django's tables are no `STRICT` tables: every status, number and yes/no column states its limits as a
   `CheckConstraint`, which a structural test requires,
-- short transactions; every `atomic()` starts with a plain, deferred `BEGIN` and runs inside `retrying()` (DAT-11),
+- short transactions; every `atomic()` runs inside `retrying()` (DAT-11),
 - warm connections: one per thread, never shared, kept open (`CONN_MAX_AGE=None`) so that SQLite's cache stays warm.
   Every thread is a `ProgramThread`, which closes its connections when it ends and calls `unit()` before each round of
   work; a structural test finds every other thread. A thread of a web worker has a second connection to each
-  database for the requests that may change data (`platform/change_connections.py`): multiwriter makes a connection
-  that lost several commits in a row wait for a shared turn for its next transactions, reading ones too, and with one
-  connection the requests that only read would wait behind those that change data,
+  database for the requests that may change data (`platform/change_connections.py`): with one connection the requests
+  that only read would wait behind those that change data,
 - a restore switches the files only while no process has them open (BAK-04). As a net beside it, a connection
   remembers the device and inode of its file and opens the new file when one replaced it, and a database this process
   opened once is never created anew,
-- no checkpoint: multiwriter folds its log into the file itself, and when the last connection closes an ordinary
-  SQLite file remains; `PRAGMA optimize` with the upkeep, `integrity_check` with every backup,
+- when the last connection closes, an ordinary SQLite file remains; `PRAGMA optimize` with the upkeep, `integrity_check`
+  with every backup,
 - Raw SQL on Django's connection only where the ORM cannot express it: the fair order of the queue, upserts that
   add or return, PRAGMAs, the online backup, JSON, FTS5 and the seeds (DAT-09),
 - JSON functions and FTS5 may be used, FTS5 for search indexes derived from the internal data (data search runs on
   the server, STK-02); a search index of working data lies outside (DAT-01).
 
+<!-- aquarium:begin variant reef -->
+What sqlite-multiwriter adds: every transaction starts with a plain, deferred `BEGIN`. It folds its log into the file
+itself, so nothing calls a checkpoint. It supports neither `auto_vacuum` nor another `page_size`, and refuses a commit
+when SQLite freed pages in the middle of its transaction. A connection that lost several commits in a row waits for a
+shared turn for its next transactions, reading ones too, which is why the changing requests have a connection of their
+own.
+
+<!-- aquarium:end variant reef -->
 **Why.** With several processes (UI-02), SQLite's settings decide whether the program stays correct under load;
 these make concurrent access safe and fast for the write volumes of self-hosted programs. A connection opened for every
 request throws SQLite's cache away each time; a warm one keeps it. A page cache the regulator sizes gives memory back
@@ -682,7 +721,7 @@ Where each kind of data goes:
 | Data | Place | Tool |
 | --- | --- | --- |
 | relational information several processes write: accounts, sessions, rights, settings, the queue and the jobs, schedules, events, audit, metrics, the program's own lookup tables | `core.sqlite` for the base and its blocks, `program.sqlite` for the program's modules (DAT-03) | Django's ORM (DAT-11, DAT-14) |
-| document-like information of the program, read often and written seldom, one document per subject, such as the record of a start with its tool directory, or the layouts of an account's dashboards (block `dashboard`) | the program's documents, `/config/documents/<group>.tinydb` | TinyDB through the Scribe (DAT-07) |
+| document-like information of the program, read often and written seldom, one document per subject, such as the record of a start with its tool directory, or the layouts of an account's dashboards (block `dashboard`) | the program's documents, a group in `/config/documents/` | `platform/documents.py` and the document writer (DAT-07) |
 | shipped lookup data that never changes while the program runs | the reference database, built from the seeds (DAT-09) | Django's ORM, read only |
 | what a process reads often and can make again | Halo 1, the blade cache, in each process; Halo 2, the rack cache, for what all processes share, such as the sessions and the counts of calls | Aquarium Halo (DAT-18) |
 | keys, configuration files and the program's other files | `/config`, at the place the data map names (DAT-01) | `ConfigFiles` |
@@ -774,14 +813,15 @@ what is old, and what belongs together, only the module that owns the data knows
 ## DAT-18 Aquarium Halo: one cache per kind of data, never the only copy
 
 **Rule.** The program's caches are Aquarium Halo. Its levels are named here, in this one place, and everywhere by
-these names: "Halo" written out, with its number and its name, never a short form.
+these names: "Halo" written out, with its number and its name, never a short form. A variant without the part
+`rack-cache` (BLK-02) has Halo 1 alone: what the table below gives to Halo 2 each process then keeps in its Halo 1.
 
 | Level | Name | Shared by | Built on | Kept |
 | --- | --- | --- | --- | --- |
 | Halo 1 | the blade cache | the threads of one process; each process has its own | cachetools' `TLRUCache` (`platform/cache_blade.py`), Django's cache `blade` | in the process's memory, as bytes: JSON written by `files.encode_json`, or bytes as they are |
 | Halo 2 | the rack cache | every process of the container | diskcache with 16 shards and 4 more for counts (`platform/cache_backend.py`, `cache_shards.py`), Django's cache `default` | SQLite files on the tmpfs `/run/aquarium/cache`, plain JSON and raw numbers (`SafeJSONDisk`, SEC-04) |
 
-Beside Halo stand the kept results, documents in `/config/documents/results.tinydb` (`platform/results.py`) for what is
+Beside Halo stand the kept results, documents of the group `results` (`platform/results.py`) for what is
 expensive to compute and cheap to keep across starts, the documents' own query caches and indexes (DAT-07), and SQLite's page cache
 of each connection (DAT-14).
 
@@ -853,8 +893,8 @@ signing out counts at once in every process.
   | `sqlite`, the page cache | connection | 512 KiB | 2 MiB | 64 MiB |
   | `rack`, Halo 2 | container | 4 MiB | 32 MiB | half its tmpfs |
 
-  The need is what the container cannot give back: `anon` and `shmem` of its cgroup, so the tmpfs of Halo 2 and
-  multiwriter's files in `/dev/shm` count in full, the page cache of files does not. The aim lies between 75% and 80%
+  The need is what the container cannot give back: `anon` and `shmem` of its cgroup, so the tmpfs of Halo 2 and the
+  files in `/dev/shm` count in full, the page cache of files does not. The aim lies between 75% and 80%
   of the limit, the container's or, without one, what it needs and what the host has free. Above it the regulator
   frees at once, Halo 1 first and Halo 2 last, each down to its least; below it, it grows slowly the caches that are
   full, by their hits per byte. Only when every cache holds its least do the stages of the emergency mode follow

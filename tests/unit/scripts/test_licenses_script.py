@@ -92,6 +92,7 @@ def test_collect_image_licenses_writes_expected_collection(tmp_path: Path) -> No
     assert (out / "notices" / "npm-fontsource-variable_geist.txt").is_file()
 
 
+@pytest.mark.texts
 @pytest.mark.skipif(
     not (ROOT / "frontend" / "node_modules").is_dir(), reason="needs the dev container"
 )
@@ -132,8 +133,8 @@ license = "LGPL-2.1+"
 x86_64 = "2.41-12"
 aarch64 = "2.41-12"
 
-[package."libpq5"]
-needed_by = ["libpq5"]
+[package."libzstd1"]
+needed_by = ["libzstd1"]
 license = "PostgreSQL"
 x86_64 = "17.6-1"
 aarch64 = "17.6-1"
@@ -161,12 +162,12 @@ def test_debian_packages_come_from_the_inventory_the_same_for_every_architecture
     root = _inventory(tmp_path)
     found = {
         c.name: c
-        for c in license_tool.collect_debian(root, _targets(["libpq5"], ["x86_64", "aarch64"]))
+        for c in license_tool.collect_debian(root, _targets(["libzstd1"], ["x86_64", "aarch64"]))
     }
     assert found["grep"].version == "3.11-4 (x86-64), 3.11-4+b1 (ARM64)"
     assert found["libc6"].version == "2.41-12"
-    assert (found["grep"].kind, found["libpq5"].kind) == ("debian_base", "debian_runtime")
-    one = license_tool.collect_debian(root, _targets(["libpq5"], ["aarch64"]))
+    assert (found["grep"].kind, found["libzstd1"].kind) == ("debian_base", "debian_runtime")
+    one = license_tool.collect_debian(root, _targets(["libzstd1"], ["aarch64"]))
     assert {c.name: c.version for c in one}["grep"] == "3.11-4+b1"
 
 
@@ -179,7 +180,7 @@ def test_a_debian_package_whose_root_is_pruned_leaves_the_inventory(tmp_path: Pa
 def test_a_missing_or_stale_debian_inventory_stops_the_inventory(tmp_path: Path) -> None:
     """LIC-05: never a smaller inventory without a word."""
     with pytest.raises(license_tool.InventoryError, match=r"debian_runtime\.toml is missing"):
-        license_tool.collect_debian(tmp_path, _targets(["libpq5"], ["x86_64"]))
+        license_tool.collect_debian(tmp_path, _targets(["libzstd1"], ["x86_64"]))
     root = _inventory(tmp_path)
     with pytest.raises(license_tool.InventoryError, match="lacks ca-certificates"):
         license_tool.collect_debian(root, _targets(["ca-certificates"], ["x86_64"]))

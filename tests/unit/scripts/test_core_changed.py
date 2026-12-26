@@ -155,6 +155,7 @@ def test_markdown_and_registers_alone_do_not_count_as_a_change_of_aquarium_core(
     assert core_changed.any_core_changed(manifest, [*not_counted, "src/app/kernel/errors.py"])
 
 
+@pytest.mark.texts
 def test_qua_14_names_every_file_that_does_not_count_as_a_change_of_aquarium_core() -> None:
     """QUA-14: the rule names the same files as the code, each as written there."""
     rules = blocks.ROOT / ".agents/skills/aquarium-testing/references/rules-testing.md"
@@ -217,6 +218,7 @@ def test_conftest_hook_deselects_core_tests_only_with_env_var(
     assert deselected_calls == ([extra_core] if extra_core else [])
 
 
+@pytest.mark.texts
 def test_pytest_subprocess_deselects_this_core_test_file_when_env_is_set() -> None:
     """QUA-14: real pytest collection respects AQUARIUM_PROJECT_TESTS_ONLY=1."""
     base_env = {k: v for k, v in os.environ.items() if k != "AQUARIUM_PROJECT_TESTS_ONLY"}

@@ -84,8 +84,10 @@ class CapacityState:
         decided: It decided at least once; until then `serve` keeps the workers it started.
         target: The web workers that take requests.
         drain: The web workers `serve` drains and ends.
-        most: The most web workers: one per usable core, or fewer with `WEB_MAX_WORKERS`.
+        most: The most web workers: one per usable core, or fewer with a cap.
+        # aquarium:begin part worker-limit
         ceiling: What `WEB_MAX_WORKERS` allows, 0 for no cap; above the cores it changes nothing.
+        # aquarium:end part worker-limit
         cap: The most the emergency mode allows, 0 for none.
         status: What it does now (`steady`, `starting`, `draining`, `pausing`, `most`,
             `cpu_full`, `memory_short`).
@@ -114,7 +116,7 @@ class CapacityState:
     target: int = 0
     drain: list[str] = field(default_factory=list)
     most: int = 0
-    ceiling: int = 0
+    ceiling: int = 0  # aquarium:part worker-limit
     cap: int = 0
     status: str = ""
     stage: int = 0
@@ -147,8 +149,10 @@ class MemoryState:
         need: `anon` and `shmem` of the container, `None` when they cannot be read.
         aim: The need the regulator aims at.
         reserve: What the stewards may hold at once, kept free (`steward_requests`).
+        # aquarium:begin part rack-cache
         tmpfs: The size of the rack cache's tmpfs, its ceiling; `None` when unknown.
         rack_most: The most the rack cache may hold: half its tmpfs.
+        # aquarium:end part rack-cache
         reclaimable: What the caches hold above their least.
         exhausted: Every cache holds its least and memory stays short.
         caches: By kind: `used`, `budget` (over every unit), `units`, `hits` and `misses` since
@@ -163,8 +167,10 @@ class MemoryState:
     need: int | None = None
     aim: int = 0
     reserve: int = 0
+    # aquarium:begin part rack-cache
     tmpfs: int | None = None
     rack_most: int = 0
+    # aquarium:end part rack-cache
     reclaimable: int = 0
     exhausted: bool = False
     caches: dict[str, dict[str, int]] = field(default_factory=dict)

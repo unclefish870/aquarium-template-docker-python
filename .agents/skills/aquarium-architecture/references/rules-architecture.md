@@ -261,7 +261,7 @@ src/app/
   bootstrap.py              composition root of Aquarium Core
   project_parts.py          what bootstrap.py hands the project's wiring
   wiring.py                 the project's wiring of its own modules (a file of the project, QUA-14)
-  __main__.py  processes.py  stewards.py  scribing.py  watching.py
+  __main__.py  processes.py  stewards.py  watching.py
                             the entries of the processes, part of the composition root (CTR-15)
   kernel/                   errors, exit codes, log events, Settings, AppPaths
   platform/                 config loaders, logging, i18n, secrets reader, system services, the writer of /config,
@@ -351,8 +351,8 @@ Sanctum (DAT-01). Each world of data has exactly one tool, and nothing reaches i
 
 | World | Side | Tool | Place |
 | --- | --- | --- | --- |
-| `core.sqlite`, `program.sqlite` | Sanctum | Django's ORM on SQLite with multiwriter (DAT-11, DAT-14) | the Django adapters of the modules and the platform |
-| the program's documents | Sanctum | TinyDB with smartcache, written by the Aquarium Scribe (DAT-07) | `platform/documents.py`, `platform/document_writer.py` |
+| `core.sqlite`, `program.sqlite` | Sanctum | Django's ORM on SQLite, through the database engine (DAT-11, DAT-14) | the Django adapters of the modules and the platform |
+| the program's documents | Sanctum | the documents, read in every process and written by one writer (DAT-07) | `platform/documents.py`, `platform/document_writer.py` |
 | every other file on `/config` | Sanctum | `ConfigFiles` | `platform/config_files.py` |
 | the caches | Sanctum | Aquarium Halo: Halo 1, the blade cache, and Halo 2, the rack cache (DAT-18) | `platform/cache_blade.py`, `platform/cache_backend.py` |
 | files on `/data` and the external paths | gateway | the file gateway: fsspec, boltons (atomic writes), pathvalidate (names); webdav4, sshfs and asyncssh for a remote area | `platform/gateways/file_gateway/` |
@@ -388,10 +388,10 @@ never the name of the target; the contract tests (`tests/contract/test_file_area
 the data map and `docs/data.md`. A target that cannot be mapped correctly behind its gateway is not built: the agent
 says why (STK-06) and asks the user, instead of building a way around.
 
-Structural tests check each boundary: each world's packages are imported only in its place, every storage target is
-an area of the file gateway, every external database a backend of the relational database gateway, and the steward
-uses httpx2 only to reach its own web workers over their Unix sockets (`test_data_worlds.py`); no call writes, moves
-or removes a file outside `ConfigFiles`, the Scribe and the file gateway (`test_writers.py`, exceptions named with
+Structural tests check each boundary: each world's packages are imported only in its place, every storage target is an
+area of the file gateway, every external database a backend of the relational database gateway, and the steward uses
+httpx2 only to reach its own web workers over their Unix sockets (`test_data_worlds.py`); no call writes, moves or
+removes a file outside `ConfigFiles`, the document writer and the file gateway (`test_writers.py`, exceptions named with
 their reason); the folders of working data are read only in the file gateway and where the program is wired, also for
 reading (`test_working_data_paths.py`); Django never enters a gateway (`test_repository.py`).
 
@@ -425,7 +425,7 @@ every one is checked, not just stated:
 | **The Glass Wall.** Internal data lives in the Sanctum, external data passes only through the gateways; no way crosses. | Django's ORM inside, SQLAlchemy outside, each made for its side; a new target is an adapter behind its gateway. | ARC-14, DAT-01, DAT-13; `test_data_worlds.py`, `test_writers.py`, the contract tests |
 | **One way.** One tool per purpose and per world of data, used by its rule of use. | The purpose table; never a second client, cache or writer beside the first. | STK-01, STK-02, STK-05, ARC-08; the structural tests of each tool |
 | **Build on what is there.** A new need extends the mechanism the program has. | An external backup copies the built-in backup through the file gateway; schedules are jobs; messages go through `notify`. | STK-01, PLN-10, ARC-14; the review |
-| **Proven before new.** A solved problem is solved with a finished package, made to fit with wrappers and glue even at considerable effort; custom parts exist only where a package is missing, unsuitable, out of all proportion or harmful elsewhere, and they carry a name. | Django, SQLite, TinyDB, diskcache and the like beside the parts of Aquarium Core: Steward, Watcher, Regulator, Scribe, Halo, the gateways and the CLI. | STK-06, STK-08, PRI-12; the ADRs of custom code, the tests of every custom part |
+| **Proven before new.** A solved problem is solved with a finished package, made to fit with wrappers and glue even at considerable effort; custom parts exist only where a package is missing, unsuitable, out of all proportion or harmful elsewhere, and they carry a name. | Django, SQLite, cachetools and the like beside the parts of Aquarium Core: Steward, Watcher, Regulator, Halo, the gateways and the CLI. | STK-06, STK-08, PRI-12; the ADRs of custom code, the tests of every custom part |
 | **Nothing grows unchecked.** Every internal store has a bound and a clean-up; the regulators fit workers, jobs and caches to the machine. | The program after a year runs as on its first day; external data grows as the user decides. | DAT-17, DAT-18, UI-02, CTR-16; `test_internal_stores.py`, the data map tests |
 | **Everything in the image.** The image brings all it runs; nothing is installed or fetched while it runs. | Pinned packages, a bundled toolchain, no download at start. | PRI-15, CTR-04, CTR-05; the build gates |
 | **Data is not code.** Every fact the program works with lives in its databases, never in the code; and data the program reads never runs as code. | Lookup tables, mappings, texts and allowed transitions are rows, shipped as seeds in Git; the code keeps only logic. No `pickle`, `eval` or YAML tags on anything the program reads. | PRI-14, DAT-15, DAT-09, SEC-04; the review's check for facts in code, `test_cache.py`, the security gate |

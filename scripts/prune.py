@@ -2,7 +2,9 @@
 """Prunes and restores Aquarium building blocks (BLK-03, BLK-05, SET-03, SET-04, SET-05, SET-11).
 
 With `--variant`, settles the program on one variant of the family (Cove, Reef, Atoll): the files
-of `variants/<name>/` move to their place, and everything of the others goes.
+of `variants/<name>/` move to their place, and what `blocks.toml` gives to the others goes, the
+parts and the blocks the chosen variant does not have among it. A part (`[part.<name>]`) is never
+chosen: it comes and goes with the variant, or with the block it belongs to.
 
 Reads config/build/blocks.toml and removes everything that belongs to the chosen blocks, optional
 UI languages, unused AI pointer files or template-only parts: their own files, marked lines and
@@ -18,6 +20,7 @@ With `--restore`, brings a removed block back from the exact template version re
 import argparse
 import contextlib
 import functools
+import hashlib
 import json
 import os
 import re
@@ -27,7 +30,7 @@ import sys
 import tempfile
 import tomllib
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from glob import translate
 from pathlib import Path, PurePosixPath
 
@@ -57,20 +60,31 @@ _PROJECT_CONCURRENCY = (
     " the newer run replaces the older.\n"
 )
 
-# Matches single-line and region markers for blocks, optional languages, pointer files and variants,
-# and the nameless ones of the parts of a document that speak only about the template (SET-04). They
-# stand only in Markdown and only as a whole HTML comment, so that a text naming them is none.
+# What every marker starts with: most files have none, and no search of their lines finds one.
+_MARK = "aquarium:"
+# Matches single-line and region markers for blocks, optional languages, pointer files, variants and
+# the parts that not every variant has, and the nameless ones of the parts of a document that speak
+# only about the template (SET-04). These stand only in Markdown and only as a whole HTML comment,
+# so that a text naming them is none.
 MARKER = re.compile(
-    r"aquarium:(begin|end) (block|language|pointer|variant) ([\w-]+)"
-    r"|aquarium:(block|language|pointer|variant) ([\w-]+)"
+    r"aquarium:(begin|end) (block|language|pointer|part|variant) ([\w-]+)"
+    r"|aquarium:(block|language|pointer|part|variant) ([\w-]+)"
     r"|<!-- aquarium:(begin|end) (template) -->"
     r"|<!-- aquarium:(template) -->"
+)
+# A line for the programs that lack a part, where they need another line in its place: a comment in
+# the template, which a program without the part gets as a line of its own.
+_INSTEAD = re.compile(
+    r"^(?P<indent>[ \t]*)(?:#|//|--|<!--|/\*)[ \t]*aquarium:without (?P<part>[\w-]+)"
+    r" ?(?P<line>.*?)[ \t]*(?:-->|\*/)?(?P<end>\n?)$"
 )
 # The `(kind, name)` pair of the template-only markers, which have no name.
 TEMPLATE_MARKER = ("template", "")
 # The `(kind, name)` pair of the lines that only the folder of the variants needs, such as the
 # second source folder: they go when a variant is chosen, whichever it is.
 LAYOUT_MARKER = ("variant", "layout")
+# The page GitHub shows in the folder of a variant, in each language: the template's alone.
+_VARIANT_README = re.compile(rf"{VARIANTS_DIR}/[^/]+/README(?:\.[\w-]+)?\.md")
 # The variant of a project whose `[standards]` names none: before the variants there was only Reef.
 FIRST_VARIANT = "reef"
 # What scripts/generate_docs.py writes from the code at the end of the setup step (SET-13); the
@@ -84,12 +98,21 @@ _SKIP_MARKER_FILES = frozenset({"uv.lock", "frontend/package-lock.json"})
 # stored prefix `aquarium sealed 1:` (platform/sealed.py).
 _TEMPLATE_COMMAND = re.compile(r"(?<![\w./@-])aquarium(?! sealed )(?= (?:--|<|[a-z]+[ `'\"\n]))")
 COMMAND_EXAMPLE_FILES: tuple[str, ...] = ("compose.yaml", "compose.dev.yaml", "docs/**/*.md")
-_SKIP_ORPHAN_FILES = frozenset(
+# The register itself, what is written anew after pruning, and the inventories and archives of what
+# the image holds, which name packages and texts of others: `scripts/licenses` lists a component
+# only while the program has it, and an archived source stays until the next
+# `scripts/update_toolchain update` (REL-04).
+SKIP_ORPHAN_FILES = frozenset(
     {
+        "config/build/debian_runtime.toml",
+        "config/build/targets.toml",
+        "reference/seed/reference.tinydb",  # aquarium:variant reef
         "docs/cli.md",
         "docs/openapi.json",
         "frontend/src/api/generated.ts",
         "config/build/blocks.toml",
+        "THIRD_PARTY_NOTICES.md",
+        "uv.lock",
     }
 )
 # The skills, Claude's pointer skills and the path-scoped hints of tools (DOC-12). A skill a block
@@ -97,6 +120,8 @@ _SKIP_ORPHAN_FILES = frozenset(
 # (BLK-03).
 SKILLS_DIR = PurePosixPath(".agents/skills")
 SKILL_POINTERS_DIR = PurePosixPath(".claude/skills")
+# The checksums of a skill's files, in its folder (PRI-06).
+SKILL_SUMS = "SHA256SUMS"
 PATH_HINT_PATTERNS: tuple[tuple[PurePosixPath, str], ...] = (
     (PurePosixPath(".claude/rules"), ".md"),
     (PurePosixPath(".github/instructions"), ".instructions.md"),
@@ -117,8 +142,10 @@ class Selection:
     languages: frozenset[str] = frozenset()
     pointers: frozenset[str] = frozenset()
     template_only: bool = False
-    # The variants to remove: every one but the chosen (`choose_variant`).
+    # The variants to remove, every one but the chosen (`choose_variant`), and the parts that go:
+    # those the chosen variant does not have, and those of a block that goes. Nobody chooses them.
     variants: frozenset[str] = frozenset()
+    parts: frozenset[str] = frozenset()
 
     def markers(self) -> set[tuple[str, str]]:
         """The `(kind, name)` marker pairs covered by this selection."""
@@ -127,6 +154,7 @@ class Selection:
             | {("language", name) for name in self.languages}
             | {("pointer", name) for name in self.pointers}
             | {("variant", name) for name in self.variants}
+            | {("part", name) for name in self.parts}
             | ({TEMPLATE_MARKER} if self.template_only else set())
         )
 
@@ -136,6 +164,7 @@ class Selection:
         headers |= {f"[language.{name}]" for name in self.languages}
         headers |= {f"[pointer.{name}]" for name in self.pointers}
         headers |= {f"[variant.{name}]" for name in self.variants}
+        headers |= {f"[part.{name}]" for name in self.parts}
         if self.template_only:
             headers.add("[template_only]")
         return headers
@@ -143,7 +172,12 @@ class Selection:
     def is_empty(self) -> bool:
         """Whether nothing is selected."""
         return not (
-            self.blocks or self.languages or self.pointers or self.template_only or self.variants
+            self.blocks
+            or self.languages
+            or self.pointers
+            or self.template_only
+            or self.variants
+            or self.parts
         )
 
 
@@ -187,7 +221,7 @@ def load_manifest(root: Path) -> dict[str, Any]:
 
 
 def manifest_owners(manifest: dict[str, Any]) -> dict[str, list[str]]:
-    """File globs per owner: core, project, template-only, blocks, languages, pointers, variants."""
+    """File globs per owner: core, project, template-only, blocks, languages, and so on."""
     owners: dict[str, dict[str, Any]] = {"core": manifest["core"]}
     if "project" in manifest:
         owners["project"] = manifest["project"]
@@ -196,6 +230,7 @@ def manifest_owners(manifest: dict[str, Any]) -> dict[str, list[str]]:
     owners |= {f"block.{name}": block for name, block in manifest.get("block", {}).items()}
     owners |= {f"language.{name}": lang for name, lang in manifest.get("language", {}).items()}
     owners |= {f"pointer.{name}": pointer for name, pointer in manifest.get("pointer", {}).items()}
+    owners |= {f"part.{name}": part for name, part in manifest.get("part", {}).items()}
     owners |= {f"variant.{name}": variant for name, variant in manifest.get("variant", {}).items()}
     return {name: list(entry.get("files", [])) for name, entry in owners.items()}
 
@@ -218,20 +253,20 @@ def matches_any(name: str, globs: Iterable[str]) -> bool:
 def file_owner(manifest: dict[str, Any], name: str) -> str | None:
     """The owner of `name` in `blocks.toml` (`core`, `project`, `block.<x>`, ...), or `None`.
 
-    A variant comes first: at its place in a project its file may lie below a glob of the core.
+    A variant and a part come first: a file of theirs may lie below a glob of the core.
     """
     owners = manifest_owners(manifest)
-    for owner_name in sorted(owners, key=lambda owner: not owner.startswith("variant.")):
+    for owner_name in sorted(owners, key=lambda owner: not owner.startswith(("variant.", "part."))):
         if matches_any(name, owners[owner_name]):
             return owner_name
     return None
 
 
 def is_core_owned(manifest: dict[str, Any], name: str) -> bool:
-    """Whether `name` belongs to Aquarium Core: `core`, a block, a UI language or a variant."""
+    """Whether `name` is Aquarium Core's: `core`, a block, a part, a UI language or a variant."""
     owner_name = file_owner(manifest, name)
     return owner_name is not None and (
-        owner_name == "core" or owner_name.startswith(("block.", "language.", "variant."))
+        owner_name == "core" or owner_name.startswith(("block.", "language.", "part.", "variant."))
     )
 
 
@@ -312,6 +347,35 @@ def with_dependents(manifest: dict[str, Any], pruned: set[str]) -> set[str]:
         result |= more
 
 
+def parts_of(manifest: dict[str, Any], blocks: Iterable[str]) -> set[str]:
+    """The parts that come and go with one of `blocks`, the block their `requires` names."""
+    chosen = set(blocks)
+    return {
+        name
+        for name, part in manifest.get("part", {}).items()
+        if chosen & set(part.get("requires", []))
+    }
+
+
+def lacking(manifest: dict[str, Any], variant: str) -> Selection:
+    """The parts and blocks `variant` does not have, with the blocks and parts that need them.
+
+    Every variant has what names no `variants` in `blocks.toml`.
+    """
+
+    def without(kind: str) -> set[str]:
+        return {
+            name
+            for name, entry in manifest.get(kind, {}).items()
+            if variant not in entry.get("variants", [variant])
+        }
+
+    blocks = with_dependents(manifest, without("block"))
+    return Selection(
+        blocks=frozenset(blocks), parts=frozenset(without("part") | parts_of(manifest, blocks))
+    )
+
+
 def _missing_requirements(
     blocks: dict[str, dict[str, Any]], result: set[str], present: set[str]
 ) -> set[str]:
@@ -357,9 +421,10 @@ def without_markers(content: str, removed: set[tuple[str, str]]) -> str:
     """Removes every line or region marked for a `(kind, name)` pair in `removed`.
 
     A line may carry several single-line markers (a table row of a block that speaks only about
-    the template); it goes when any of them is removed.
+    the template); it goes when any of them is removed. A line `aquarium:without <part>` outside
+    what goes becomes a line of the program when its part is removed.
     """
-    if not removed:
+    if not removed or _MARK not in content:
         return content
     kept: list[str] = []
     inside: tuple[str, str] | None = None
@@ -371,8 +436,17 @@ def without_markers(content: str, removed: set[tuple[str, str]]) -> str:
             if action == "end" and tag == inside:
                 inside = None
         elif action != "line" or not line_tags(line) & removed:
+            instead = _INSTEAD.match(line)
+            if instead is not None and ("part", instead["part"]) in removed:
+                line = instead["indent"] + instead["line"] + instead["end"]  # noqa: PLW2901 - the line it stands for
             kept.append(line)
     return "".join(kept)
+
+
+def instead_of(line: str) -> str | None:
+    """The part without which `line` counts (`aquarium:without <part>`), `None` for any other."""
+    found = _INSTEAD.match(line)
+    return None if found is None else found["part"]
 
 
 def _tag_of(found: re.Match[str]) -> tuple[str, tuple[str, str]]:
@@ -434,6 +508,9 @@ def _selected_entries(manifest: dict[str, Any], selection: Selection) -> list[di
         manifest["variant"][name]
         for name in selection.variants
         if name in manifest.get("variant", {})
+    ]
+    entries += [
+        manifest["part"][name] for name in selection.parts if name in manifest.get("part", {})
     ]
     if selection.template_only and "template_only" in manifest:
         entries.append(manifest["template_only"])
@@ -501,6 +578,9 @@ def _remaining_entries(manifest: dict[str, Any], selection: Selection) -> list[d
         entry
         for name, entry in manifest.get("variant", {}).items()
         if name not in selection.variants
+    ]
+    entries += [
+        entry for name, entry in manifest.get("part", {}).items() if name not in selection.parts
     ]
     if not selection.template_only and "template_only" in manifest:
         entries.append(manifest["template_only"])
@@ -806,39 +886,35 @@ def is_settled(root: Path) -> bool:
 
 
 def _variant_moves(root: Path, variant: str) -> dict[str, str]:
-    """The files of `variant` with the place each gets.
+    """The files of `variant` with the place each gets; its own README stays behind and goes.
 
     Raises:
         ValueError: A file lies at the place already; nothing was moved yet.
     """
     folder = f"{VARIANTS_DIR}/{variant}/"
-    moves = {name: placed(name) for name in repo_files(root) if name.startswith(folder)}
+    moves = {
+        name: placed(name)
+        for name in repo_files(root)
+        if name.startswith(folder) and not _VARIANT_README.fullmatch(name)
+    }
     if taken := sorted(place for place in moves.values() if (root / place).exists()):
         raise ValueError(f"shared files stand where the variant {variant} has its own: {taken}")
     return moves
 
 
-@dataclass(slots=True)
-class Settled:
-    """What `choose_variant` did.
-
-    Attributes:
-        files: The files it moved or changed, by their new place.
-        foreign: The regular expression for the names of each variant that went.
-    """
-
-    files: list[str] = field(default_factory=list)
-    foreign: dict[str, str] = field(default_factory=dict)
-
-
-def choose_variant(root: Path, variant: str) -> Settled:
+def choose_variant(root: Path, variant: str) -> list[str]:
     """Makes the template's copy at `root` the one variant `variant`.
 
     Its files move from `variants/<variant>/` to their place, and the path goes from every text
-    that names it. Everything of the other variants goes: their files, their marked lines, their
-    texts, packages and tools, and the lines only the folder `variants/` needs. The lock files and
-    what is made from the code follow in the setup step, which then lets `find_foreign_parts` look
-    for what is left. A second run changes nothing.
+    that names it. What `blocks.toml` gives to other variants goes: their own files, marked lines,
+    texts, packages and tools, the parts and blocks this variant does not have (`lacking`), and the
+    lines only the folder `variants/` needs. The parts it has are the program's like any other: only
+    their markers go. The lock files and what is made from the code follow in the setup step. That
+    nothing is left over is proven once, by the tests of the template (tests/template/). A second
+    run changes nothing.
+
+    Returns:
+        The files it moved or changed, by their new place.
 
     Raises:
         ValueError: The variant is unknown, or the project is another one already.
@@ -847,7 +923,7 @@ def choose_variant(root: Path, variant: str) -> Settled:
     if is_settled(root):
         if (own := project_variant(root)) != variant:
             raise ValueError(f"the project is the variant {own} already, never {variant} as well")
-        return Settled()
+        return []
     if variant not in known:
         raise ValueError(f"unknown variant {variant!r}; there is {', '.join(known)}")
     moves = _variant_moves(root, variant)
@@ -856,11 +932,7 @@ def choose_variant(root: Path, variant: str) -> Settled:
         target.parent.mkdir(parents=True, exist_ok=True)
         (root / name).rename(target)
     manifest = load_manifest(root)
-    others = Selection(variants=frozenset(known) - {variant})
-    names = {
-        name: "|".join([*manifest["variant"][name]["names"], *_module_names(root, name)])
-        for name in others.variants
-    }
+    others = replace(lacking(manifest, variant), variants=frozenset(known) - {variant})
     report = PruneReport()
     gone = _prune_files(root, manifest, others, report, dry_run=False)
     if not others.is_empty():
@@ -871,7 +943,36 @@ def choose_variant(root: Path, variant: str) -> Settled:
     changed = [*moves.values(), *report.updated_files, *_place_paths(root, variant)]
     changed = list(dict.fromkeys([*changed, TARGETS_PATH.as_posix()]))
     tidy(root, changed)
-    return Settled(changed, names)
+    return [*changed, *_renew_skill_sums(root, changed)]
+
+
+def skill_sums(skill: Path) -> str:
+    """The `SHA256SUMS` of one skill folder, as it follows from its files (PRI-06).
+
+    The format is the one `sha256sum` writes and `sha256sum -c` reads: the paths relative to the
+    skill, in byte order.
+    """
+    names = sorted(
+        (path.relative_to(skill).as_posix() for path in skill.rglob("*") if path.is_file()),
+        key=lambda name: name.encode(),
+    )
+    lines = [
+        f"{hashlib.sha256((skill / name).read_bytes()).hexdigest()}  {name}"
+        for name in names
+        if name != SKILL_SUMS
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def _renew_skill_sums(root: Path, changed: Iterable[str]) -> list[str]:
+    """Writes the checksums of the skills whose files the variant changed; returns those files."""
+    renewed = []
+    for name in sorted({PurePosixPath(*PurePosixPath(name).parts[:3]) for name in changed}):
+        sums = name / SKILL_SUMS
+        if name.parent == SKILLS_DIR and (root / sums).is_file():
+            (root / sums).write_text(skill_sums(root / name), encoding="utf-8")
+            renewed.append(sums.as_posix())
+    return renewed
 
 
 def _record_variant(root: Path, variant: str) -> None:
@@ -889,32 +990,6 @@ def _record_variant(root: Path, variant: str) -> None:
     targets.write_text(after, encoding="utf-8")
 
 
-def _module_names(root: Path, variant: str) -> list[str]:
-    """Regular expressions for the use of each module only `variant` has.
-
-    An import or a path of a module that the chosen variant, already at its place, has as well is
-    none of them.
-    """
-    folder = f"{VARIANTS_DIR}/{variant}/src/"
-    found = []
-    for name in repo_files(root):
-        if (
-            not name.startswith(folder)
-            or not name.endswith(".py")
-            or (root / placed(name)).exists()
-        ):
-            continue
-        path = PurePosixPath(name.removeprefix(folder)).with_suffix("")
-        path = path.parent if path.name == "__init__" else path
-        package, module = (re.escape(".".join(part)) for part in (path.parts[:-1], path.parts[-1:]))
-        found += [
-            rf"\b{package}\.{module}\b",
-            rf"\bfrom {package} import (?:\([^)]*|[^\n]*)\b{module}\b",
-            rf"\b{re.escape(path.as_posix())}(?:\.py|/)",
-        ]
-    return found
-
-
 def _remove_variants_folder(root: Path, known: Iterable[str]) -> None:
     """Removes the folders of the variants and the files beside them, never a folder of others."""
     folder = root / VARIANTS_DIR
@@ -928,14 +1003,21 @@ def _remove_variants_folder(root: Path, known: Iterable[str]) -> None:
 
 
 def placed_text(text: str, variant: str) -> str:
-    """`text` as the project of `variant` has it: every path at its place, no marker of its own."""
+    """`text` as the project of `variant` has it: every path at its place, no marker of its own.
+
+    The parts it does not have are gone by then, so every marker of a part goes as well, and with
+    it the lines for a program without that part.
+    """
     marker = re.compile(
-        rf"[ \t]*(?:#|//|--|<!--|/\*)[ \t]*aquarium:(?:(?:begin|end) )?variant {variant}\b"
-        r"[ \t]*(?:-->|\*/)?"
+        r"[ \t]*(?:#|//|--|%%|<!--|/\*)[ \t]*aquarium:(?:(?:begin|end) )?"
+        rf"(?:variant {variant}\b|part [\w-]+)[ \t]*(?:-->|\*/)?"
     )
     text = without_markers(text, {LAYOUT_MARKER}).replace(f"{VARIANTS_DIR}/{variant}/", "")
+    if _MARK not in text:
+        return text
     # A line that was the marker alone goes; the others keep what stands before it.
-    bare = [(line, marker.sub("", line)) for line in text.splitlines(keepends=True)]
+    lines = [line for line in text.splitlines(keepends=True) if instead_of(line) is None]
+    bare = [(line, marker.sub("", line)) for line in lines]
     return "".join(left for line, left in bare if left == line or left.strip())
 
 
@@ -949,31 +1031,6 @@ def _place_paths(root: Path, variant: str) -> list[str]:
             (root / name).write_text(after, encoding="utf-8")
             changed.append(name)
     return changed
-
-
-def find_foreign_parts(
-    root: Path, foreign: dict[str, str], later: Iterable[str] = GENERATED_LATER
-) -> list[str]:
-    """Every file name and line below `root` that names a part of a variant that went.
-
-    Unlike `find_orphans` it reads every text: nothing of a variant is another's.
-
-    Args:
-        root: The program, settled on its own variant.
-        foreign: By variant, the regular expression for the names of its parts (`Settled`).
-        later: Files left out, since a script writes them anew after this check.
-    """
-    patterns = {name: re.compile(names) for name, names in sorted(foreign.items())}
-    found: list[str] = []
-    for file in sorted(set(repo_files(root)) - set(later)) if patterns else []:
-        text = f"{file}\n{read_text(root / file) or ''}"
-        for name, pattern in patterns.items():
-            lines: dict[int, str] = {}  # the first name in each
-            for match in pattern.finditer(text):  # an import may go over several lines
-                number = text.count("\n", 0, match.start())
-                lines.setdefault(number, " ".join(match.group().split()))
-            found += [f"{file}:{number}: {part} (variant {name})" for number, part in lines.items()]
-    return found
 
 
 @contextlib.contextmanager
@@ -1000,11 +1057,6 @@ def copy_files(template: Path, target: Path) -> Path:
     return target
 
 
-def variant_skills(manifest: dict[str, Any], variants: Iterable[str]) -> set[str]:
-    """The skill folders the named variants own, as `block_skills` gives those of blocks."""
-    return _skills_of(manifest.get("variant", {}), variants)
-
-
 def _file_orphans(name: str, content: str, identifiers: list[tuple[str, str]]) -> list[str]:
     return [
         f"{name}:{number}: {identifier} ({block})"
@@ -1014,31 +1066,35 @@ def _file_orphans(name: str, content: str, identifiers: list[tuple[str, str]]) -
     ]
 
 
-def find_orphans(root: Path, manifest: dict[str, Any], pruned_blocks: set[str]) -> list[str]:
-    """Finds leftover identifiers of `pruned_blocks` in remaining files (SET-03, QUA-13).
+def find_orphans(root: Path, manifest: dict[str, Any], gone: Selection) -> list[str]:
+    """Finds leftover identifiers of the blocks and parts of `gone` in remaining files (SET-03).
 
-    The files of Aquarium Core and of the project, whose registers (`src/app/wiring.py`) carry
-    marked parts too.
+    The files of Aquarium Core, its blocks included, and of the project, whose registers
+    (`src/app/wiring.py`) carry marked parts too.
     """
     identifiers = [
         (identifier, name)
-        for name in sorted(pruned_blocks)
-        for identifier in manifest.get("block", {}).get(name, {}).get("identifiers", [])
+        for kind, names in (("block", gone.blocks), ("part", gone.parts))
+        for name in sorted(names)
+        for identifier in manifest.get(kind, {}).get(name, {}).get("identifiers", [])
     ]
     if not identifiers:
         return []
-    core_globs = [*manifest["core"].get("files", []), *manifest.get("project", {}).get("files", [])]
     found: list[str] = []
     for name in repo_files(root):
-        if name in _SKIP_ORPHAN_FILES or name.startswith(
+        if name in SKIP_ORPHAN_FILES or name.startswith(
             ("config/frontend/i18n/", ".agents/skills/aquarium-", "chat/")
         ):
             continue
-        if not any(PurePosixPath(name).full_match(glob) for glob in core_globs):
+        owner = file_owner(manifest, name) or ""
+        if owner.partition(".")[0] not in {"core", "project", "block", "variant"} or (
+            owner.removeprefix("block.") in gone.blocks
+        ):
             continue
         content = read_text(root / name)
-        if content is not None:
-            found.extend(_file_orphans(name, content, identifiers))
+        here = [one for one in identifiers if one[0] in (content or "")]
+        if content is not None and here:
+            found.extend(_file_orphans(name, content, here))
     return found
 
 
@@ -1074,6 +1130,7 @@ def prune_repository(
         pointers=selection.pointers,
         template_only=selection.template_only,
     )
+    effective = replace(effective, parts=frozenset(parts_of(manifest, effective.blocks)))
     report = PruneReport(
         blocks=sorted(effective.blocks),
         languages=sorted(effective.languages),
@@ -1087,7 +1144,7 @@ def prune_repository(
     _prune_structured_files(root, manifest, effective, report, dry_run=dry_run)
     if not dry_run:
         _cleanup_empty_dirs(root, deleted_paths)
-        report.orphans = find_orphans(root, manifest, set(effective.blocks))
+        report.orphans = find_orphans(root, manifest, effective)
         tidy(root, report.updated_files)
         _post_prune_hooks(root, manifest, effective, relock=relock, regenerate_docs=regenerate_docs)
     return report
@@ -1190,7 +1247,7 @@ def _prune_files(
     deleted_paths: list[Path] = []
     for name in repo_files(root):
         path = root / name
-        if any(PurePosixPath(name).full_match(glob) for glob in globs):
+        if matches_any(name, globs):
             report.removed_files.append(name)
             if not dry_run:
                 path.unlink()
@@ -1440,11 +1497,12 @@ def restore_repository(  # noqa: PLR0913 - explicit keyword options matching pru
             )
             source = _fetch_template_version(repository, version, temp / "template")
         # A block may have files among those of the project's variant (docs/development.md).
-        template = stack.enter_context(as_variant(source.resolve(), project_variant(root)))
+        source = source.resolve()
+        template = stack.enter_context(as_variant(source, project_variant(root)))
+        _check_source(root, (template, source), version)
         return _restore_from_dir(
             root,
             template,
-            version,
             selection,
             dry_run=dry_run,
             relock=relock,
@@ -1452,31 +1510,45 @@ def restore_repository(  # noqa: PLR0913 - explicit keyword options matching pru
         )
 
 
+def _check_source(root: Path, forms: tuple[Path, ...], expected_version: str) -> None:
+    """Refuses a source that is not the template version the project has (BLK-05).
+
+    The version alone does not bind the source: between two releases the template keeps the same
+    number. The skills' checksums do; the project keeps the skills unchanged (PRI-06). An update
+    from before the variants wrote the skills as the template has them, not as the variant does.
+
+    Args:
+        root: The project.
+        forms: The source in the forms the project may have its skills in.
+        expected_version: The version the project records.
+
+    Raises:
+        ValueError: The version or the checksums of a skill differ.
+    """
+    source_version, _ = _standards_version(forms[0])
+    if source_version != expected_version:
+        raise ValueError(
+            f"template version mismatch (BLK-05): project uses {expected_version}, "
+            f"source has {source_version}"
+        )
+    for skill in sorted((root / SKILLS_DIR).glob(f"aquarium-*/{SKILL_SUMS}")):
+        sums = skill.relative_to(root)
+        if read_text(skill) not in {read_text(form / sums) for form in forms}:
+            raise ValueError(
+                f"the source is not template {expected_version} the project started from (BLK-05): "
+                f"its {sums.as_posix()} differs"
+            )
+
+
 def _restore_from_dir(  # noqa: PLR0913 - internal helper for restore_repository
     root: Path,
     template: Path,
-    expected_version: str,
     selection: Selection,
     *,
     dry_run: bool,
     relock: bool,
     regenerate_docs: bool,
 ) -> RestoreReport:
-    source_version, _ = _standards_version(template)
-    if source_version != expected_version:
-        raise ValueError(
-            f"template version mismatch (BLK-05): project uses {expected_version}, "
-            f"source has {source_version}"
-        )
-    # The version alone does not bind the source: between two releases the template keeps the
-    # same number. The skills' checksums do; the project keeps the skills unchanged (PRI-06).
-    for skill in sorted((root / ".agents/skills").glob("aquarium-*/SHA256SUMS")):
-        sums = PurePosixPath(skill.relative_to(root).as_posix())
-        if read_text(root / sums) != read_text(template / sums):
-            raise ValueError(
-                f"the source is not template {expected_version} the project started from (BLK-05): "
-                f"its {sums} differs"
-            )
     tpl_manifest = load_manifest(template)
     _validate_selection(tpl_manifest, selection)
     cur_manifest = load_manifest(root)
@@ -1489,6 +1561,9 @@ def _restore_from_dir(  # noqa: PLR0913 - internal helper for restore_repository
         blocks=frozenset(missing_blocks),
         languages=frozenset(missing_languages),
         pointers=frozenset(missing_pointers),
+        # A part comes back with its block; the template here is the project's variant, so it holds
+        # only parts this variant has.
+        parts=frozenset(parts_of(tpl_manifest, missing_blocks)),
     )
     report = RestoreReport(
         blocks=sorted(effective.blocks),
@@ -1768,10 +1843,12 @@ def _owners_after_restore(
     blocks = set(current.get("block", {})) | effective.blocks
     languages = set(current.get("language", {})) | effective.languages
     pointers = set(current.get("pointer", {})) | effective.pointers
+    parts = set(current.get("part", {})) | effective.parts
     entries = [template["core"]]
     entries += [entry for name, entry in template.get("block", {}).items() if name in blocks]
     entries += [entry for name, entry in template.get("language", {}).items() if name in languages]
     entries += [entry for name, entry in template.get("pointer", {}).items() if name in pointers]
+    entries += [entry for name, entry in template.get("part", {}).items() if name in parts]
     if "template_only" in current and "template_only" in template:
         entries.append(template["template_only"])
     if "project" in current and "project" in template:
@@ -2307,8 +2384,8 @@ def _usage_error(args: argparse.Namespace, selection: Selection) -> str:
 def _run(args: argparse.Namespace, selection: Selection) -> int:
     """Prunes or restores as the options say and prints the report."""
     if args.variant:
-        settled = choose_variant(args.root, args.variant)
-        sys.stdout.write(f"Variant {args.variant}: {len(settled.files)} files moved or changed\n")
+        changed = choose_variant(args.root, args.variant)
+        sys.stdout.write(f"Variant {args.variant}: {len(changed)} files moved or changed\n")
         if selection.is_empty():
             return 0
     if args.restore:

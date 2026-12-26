@@ -1300,6 +1300,7 @@ def _run_ut(
     )
 
 
+@pytest.mark.texts
 def test_a_file_read_in_the_dev_container_does_not_end_the_loading(tmp_path: Path) -> None:
     """REL-04: the container that reads a .zst archive leaves the list of the files alone."""
     documents = {f"sbom-{arch}.json": arch.encode() for arch in ("aarch64", "x86_64")}
@@ -1353,6 +1354,7 @@ def test_a_file_read_in_the_dev_container_does_not_end_the_loading(tmp_path: Pat
     assert {path.name: path.read_bytes() for path in sources.iterdir()} == documents
 
 
+@pytest.mark.texts
 def test_fetch_falls_back_to_latest_release_when_version_is_not_published_yet(
     tmp_path: Path,
 ) -> None:
@@ -1418,6 +1420,7 @@ def test_fetch_falls_back_to_latest_release_when_version_is_not_published_yet(
     assert not (project / "toolchain/browsers/chrome.zip").exists()
 
 
+@pytest.mark.texts
 def test_fetch_loads_updated_file_from_semver_prerelease_without_touching_upstream(
     tmp_path: Path,
 ) -> None:
@@ -1523,6 +1526,7 @@ def _bundled_release(
     )
 
 
+@pytest.mark.texts
 def test_a_missing_file_is_loaded_out_of_the_archive_without_the_rest(tmp_path: Path) -> None:
     """REL-01: an update loads the one file that changed, not the whole archive of the release."""
     files = {"a.bin": b"a" * 700, "b.bin": b"b" * 90_000, "empty.txt": b"", "z.bin": b"new"}
@@ -1549,6 +1553,7 @@ def test_a_missing_file_is_loaded_out_of_the_archive_without_the_rest(tmp_path: 
     assert loaded == 5 * 512 + 700 + 3, "five headers and the two missing files with content"
 
 
+@pytest.mark.texts
 @pytest.mark.parametrize("mode", ["", "whole"])
 def test_the_whole_archive_is_loaded_where_the_server_gives_no_parts(
     tmp_path: Path, mode: str
@@ -1566,6 +1571,7 @@ def test_the_whole_archive_is_loaded_where_the_server_gives_no_parts(
     assert {path.name: path.read_bytes() for path in tools_folder.iterdir()} == files
 
 
+@pytest.mark.texts
 def test_the_whole_archive_is_loaded_when_the_parts_stop_coming(tmp_path: Path) -> None:
     """REL-01: the list of the archive is there from before, and the server refuses now."""
     files = {"a.bin": b"a" * 700, "z.bin": b"new"}
@@ -1581,6 +1587,7 @@ def test_the_whole_archive_is_loaded_when_the_parts_stop_coming(tmp_path: Path) 
     assert (project / "toolchain" / "tools" / "z.bin").read_bytes() == b"new"
 
 
+@pytest.mark.texts
 def test_a_part_with_another_checksum_or_without_a_place_in_the_archive_is_refused(
     tmp_path: Path,
 ) -> None:
@@ -1662,6 +1669,7 @@ def _with_a_new_tool(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
     return project, tools, state_file, tool
 
 
+@pytest.mark.texts
 def test_new_files_reach_the_ci_staged_and_never_through_a_release(tmp_path: Path) -> None:
     """REL-01, REL-02: what no release holds is staged under its SHA-256, and loaded from there."""
     project, tools, state_file, tool = _with_a_new_tool(tmp_path)
@@ -1696,6 +1704,7 @@ def test_new_files_reach_the_ci_staged_and_never_through_a_release(tmp_path: Pat
     assert tool.read_bytes() == b"extension-0.7.0~rc1"
 
 
+@pytest.mark.texts
 def test_a_staged_file_goes_once_a_release_holds_it(tmp_path: Path) -> None:
     project, tools, state_file, _ = _with_a_new_tool(tmp_path)
     assert _run_ut(project, tools, "stage", "--confirm").returncode == 0
@@ -1715,6 +1724,7 @@ def test_a_staged_file_goes_once_a_release_holds_it(tmp_path: Path) -> None:
     assert _remote(project, "for-each-ref") == ""
 
 
+@pytest.mark.texts
 def test_a_large_file_is_staged_in_parts(tmp_path: Path) -> None:
     """GitHub takes no file over 100 MB."""
     content = bytes(45_000_000) + b"the second part"
@@ -1733,6 +1743,7 @@ def test_a_large_file_is_staged_in_parts(tmp_path: Path) -> None:
     assert file.read_bytes() == content
 
 
+@pytest.mark.texts
 def test_a_staged_file_keeps_every_byte(tmp_path: Path) -> None:
     """The user's Git may turn line ends around, and an attribute may ask for it."""
     content = b"first\r\nsecond\nthird\r\n"
@@ -1757,6 +1768,7 @@ def test_a_staged_file_keeps_every_byte(tmp_path: Path) -> None:
     assert file.read_bytes() == content
 
 
+@pytest.mark.texts
 @pytest.mark.parametrize("broken", ["split", "git hash-object", "git mktree", "git commit-tree"])
 def test_a_failed_step_stages_nothing(tmp_path: Path, broken: str) -> None:
     """What is staged counts as there, so half a file never goes online."""
@@ -1780,6 +1792,7 @@ def test_a_failed_step_stages_nothing(tmp_path: Path, broken: str) -> None:
     assert _remote(project, "for-each-ref") != ""
 
 
+@pytest.mark.texts
 def test_a_staged_file_comes_before_the_archives_of_the_candidates(tmp_path: Path) -> None:
     """It is asked for by its SHA-256; a candidate has it only in an archive of hundreds of MB."""
     project, tools, state_file, tool = _with_a_new_tool(tmp_path)
@@ -1799,6 +1812,7 @@ def test_a_staged_file_comes_before_the_archives_of_the_candidates(tmp_path: Pat
     assert archive not in (state_file.parent / "calls.log").read_text(encoding="utf-8")
 
 
+@pytest.mark.texts
 def test_staging_stops_at_errors_and_at_a_damaged_file(tmp_path: Path) -> None:
     """REL-01: what cannot be asked is an error, never "every file is missing"."""
     tool = _archived("mw-0.7.0.tar.gz", "tool", b"extension-0.7.0-guard")
@@ -1829,6 +1843,7 @@ def test_staging_stops_at_errors_and_at_a_damaged_file(tmp_path: Path) -> None:
     assert "in no release and not staged" not in unread.stderr
 
 
+@pytest.mark.texts
 def test_a_staged_file_that_is_not_the_one_of_its_entry_is_refused(tmp_path: Path) -> None:
     """Its name is its SHA-256, and the entry's size and SHA-256 decide."""
     tool = _archived("mw-0.7.0.tar.gz", "tool", b"extension-0.7.0")
@@ -1852,6 +1867,7 @@ def test_a_staged_file_that_is_not_the_one_of_its_entry_is_refused(tmp_path: Pat
     assert not (project / "toolchain/tools/mw-0.7.0.tar.gz").exists()
 
 
+@pytest.mark.texts
 def test_a_release_candidate_loads_from_its_own_attachments(tmp_path: Path) -> None:
     """REL-01: a candidate is a release: 1.4.0rc1 in pyproject.toml is the release v1.4.0-rc.1."""
     new, old = b"chrome-161", b"chrome-160"
@@ -1882,6 +1898,7 @@ def test_a_release_candidate_loads_from_its_own_attachments(tmp_path: Path) -> N
     assert "v1.3.0" not in calls
 
 
+@pytest.mark.texts
 def test_aquarium_itself_never_uploads_a_release_of_single_files(tmp_path: Path) -> None:
     """Its releases are complete; `upload` is for a project that publishes none (REL-07)."""
     tool = _archived("mw-0.7.0.tar.gz", "tool", b"extension-0.7.0")
@@ -1911,6 +1928,7 @@ def _tag_head(project: Path, tag: str) -> None:
         subprocess.run(args, cwd=project, env=env, check=True)  # noqa: S603
 
 
+@pytest.mark.texts
 def test_fetch_replaces_same_name_file_from_prerelease_and_blocks_fallback_on_published_tag(
     tmp_path: Path,
 ) -> None:
@@ -1963,6 +1981,7 @@ def test_fetch_replaces_same_name_file_from_prerelease_and_blocks_fallback_on_pu
     assert not (project / "toolchain/browsers/chrome.zip").exists()
 
 
+@pytest.mark.texts
 def test_check_released_compares_the_size_too(tmp_path: Path) -> None:
     """REL-01: a release that lists another size for a file does not hold it."""
     chrome = _archived("chrome.zip", "browser", b"chrome-160-bytes", "x86_64")
@@ -1978,6 +1997,7 @@ def test_check_released_compares_the_size_too(tmp_path: Path) -> None:
     assert "chrome.zip" in done.stderr
 
 
+@pytest.mark.texts
 def test_curl_path_parses_prereleases_as_json_and_keeps_strict_mode_without_sums(
     tmp_path: Path,
 ) -> None:

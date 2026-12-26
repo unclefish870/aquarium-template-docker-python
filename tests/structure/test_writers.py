@@ -37,11 +37,13 @@ OWN_WRITERS = {
     "variants/reef/src/app/platform/document_writer.py": "the scribe's files in /run (DAT-07)",
     # aquarium:end variant reef
     "src/app/platform/event_table.py": "the spool of the steward's events in /run (LOG-09)",
+    "src/app/platform/group_folder.py": "the folders the processes share in memory (CTR-13)",
+    # aquarium:begin part rack-cache
     "src/app/platform/cache_store.py": "the rack cache's folder on its tmpfs (DAT-18)",
-    "src/app/platform/group_folder.py": "the folders of the rack cache and the engine (CTR-13)",
     "src/app/platform/cache_shards.py": "the rack cache's shards, folders and files (DAT-18)",
     "src/app/platform/cache_disk.py": "the files of large values in the rack cache (DAT-18)",
     "src/app/platform/cache_backend.py": "the rack cache's entries; `touch` is a new expiry",
+    # aquarium:end part rack-cache
     "src/app/platform/volumes.py": "the self-test of the config volume (CTR-13)",
     "src/app/platform/system.py": "the probe whether a folder can be written",
     "src/app/platform/reference/__init__.py": "the reference database, built in the image (DAT-09)",

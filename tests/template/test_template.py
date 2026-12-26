@@ -20,6 +20,9 @@ import yaml
 from blocks import BLOCKS, ROOT, files, pruned, with_dependents
 from maintain import traces
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
+
 
 def _modules_that_go(blocks: set[str]) -> set[str]:
     """The import names of the packages only these blocks need; pruning removes them (BLK-03)."""

@@ -10,14 +10,21 @@ from pathlib import Path
 
 import pytest
 
-from app.kernel.paths import AppPaths, paths_variable, rack_cache_for, run_folder_for
+from app.kernel.paths import (
+    AppPaths,
+    paths_variable,
+    rack_cache_for,  # aquarium:part rack-cache
+    run_folder_for,
+)
 
 CONFIG = Path("/srv/program/config")
 DIGEST = "f90984f24ea41d92"  # the first 16 digits of the SHA-256 of CONFIG
 
 
 def test_the_container_keeps_the_cache_and_the_run_folder_on_its_tmpfs() -> None:
+    # aquarium:begin part rack-cache
     assert rack_cache_for(Path("/config")) == Path("/run/aquarium/cache")
+    # aquarium:end part rack-cache
     assert run_folder_for(Path("/config")) == Path("/run/aquarium")
 
 
@@ -25,7 +32,9 @@ def test_elsewhere_both_are_in_the_temporary_folder_named_after_the_config_folde
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(tempfile, "tempdir", "/somewhere")
+    # aquarium:begin part rack-cache
     assert rack_cache_for(CONFIG) == Path(f"/somewhere/cache-{DIGEST}")
+    # aquarium:end part rack-cache
     assert run_folder_for(CONFIG) == Path(f"/somewhere/run-{DIGEST}")
 
 

@@ -398,7 +398,7 @@ def _connection_row(connection: ConnectionStatus, t: Translator) -> _Row:
 
 
 def _database_text(database: DatabaseCapabilities, t: Translator) -> str:
-    """The database and what it can do, such as `postgresql: transactional DDL, …`."""
+    """The database and what it can do, such as `sqlite: transactional DDL, …`."""
     held = (
         ("status.database.transactional_ddl", database.transactional_ddl),
         ("status.database.migration_lock", database.migration_lock),
@@ -470,6 +470,7 @@ def _server_lines(server: ServerStatus, t: Translator) -> list[str]:
                 budget=units.size_text(server.caches_budget),
             )
         )
+    # aquarium:begin part rack-cache
     if server.cache_tmpfs and server.rack_most:
         lines.append(
             t.text(
@@ -478,14 +479,18 @@ def _server_lines(server: ServerStatus, t: Translator) -> list[str]:
                 most=units.size_text(server.rack_most),
             )
         )
+    # aquarium:end part rack-cache
     return lines + _operation_lines(server, t)
 
 
 def _operation_lines(server: ServerStatus, t: Translator) -> list[str]:
-    """The caps, the stewards, `/dev/shm`, the rack cache, the watcher and the others."""
+    """The caps, the stewards, `/dev/shm`, the caches, the watcher and the others."""
     lines = []
     if server.workers_most is not None:
+        # aquarium:begin part worker-limit
         source = "environment" if server.workers_ceiling is not None else "cores"
+        # aquarium:end part worker-limit
+        # aquarium:without worker-limit source = "cores"
         lines.append(
             t.text(
                 "status.workers_most",
@@ -514,12 +519,14 @@ def _operation_lines(server: ServerStatus, t: Translator) -> list[str]:
                 size=units.size_text(server.shm_size),
             )
         )
+    # aquarium:begin part rack-cache
     if server.cache_rack is not None:
         used = units.size_text(server.cache_rack)
         if server.cache_entries is None:  # while they cannot be counted
             lines.append(t.text("status.rack_cache_uncounted", used=used))
         else:
             lines.append(t.text("status.rack_cache", used=used, entries=server.cache_entries))
+    # aquarium:end part rack-cache
     # aquarium:begin variant reef
     if server.scribe_queue is not None:
         lines.append(

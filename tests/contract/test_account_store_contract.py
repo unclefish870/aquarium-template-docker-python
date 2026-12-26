@@ -13,6 +13,9 @@ from app.modules.accounts import AccountStore, PendingCleanup, SignOut
 from app.modules.accounts.adapters.django_accounts import DjangoAccountStore
 from fakes.accounts import InMemoryAccountStore
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
+
 type SignIn = Callable[[str], str]
 
 

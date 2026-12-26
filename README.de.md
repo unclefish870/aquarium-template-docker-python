@@ -5,14 +5,13 @@
 <p align="center"><a href="README.md">English</a> · <b>Deutsch</b></p>
 
 <p align="center">
-  Ein Full-Stack-GitHub-Template für selbst gehostete Python-Apps, die rund um die Uhr in einem Docker-Container
-laufen.<br>
+  Ein Full-Stack-GitHub-Template für selbst gehostete Python-Apps, die rund um die Uhr in Docker laufen.<br>
   Dein KI-Agent baut das Programm. Aquarium bringt einen getesteten Kern und die Regeln, um darauf zu bauen.
 </p>
 
 <p align="center">
   <a href="https://github.com/unclefish870/aquarium-template-docker-python/actions/workflows/ci.yml?query=event%3Apull_request"><img src="https://github.com/unclefish870/aquarium-template-docker-python/actions/workflows/ci.yml/badge.svg?event=pull_request" alt="CI"></a>
-  <a href="https://github.com/unclefish870/aquarium-template-docker-python/releases"><img src="https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Funclefish870%2Faquarium-template-docker-python%2Fmain%2Fpyproject.toml&amp;query=%24.project.version&amp;label=release&amp;color=8957e5" alt="Release"></a>
+  <a href="https://github.com/unclefish870/aquarium-template-docker-python/releases/latest"><img src="https://img.shields.io/github/v/release/unclefish870/aquarium-template-docker-python?label=release&amp;color=8957e5" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-bf3989" alt="License: MIT"></a>
   <img src="https://img.shields.io/static/v1?label=docker&amp;message=linux/amd64%20%C2%B7%20linux/arm64&amp;color=2496ed" alt="Docker (linux/amd64, linux/arm64)">
   <br>
@@ -24,6 +23,7 @@ laufen.<br>
 </p>
 
 <p align="center">
+  <a href="#welche-passt-zu-dir">Welche passt zu dir?</a> ·
   <a href="#schnellstart">Schnellstart</a> ·
   <a href="#was-du-bekommst">Was du bekommst</a> ·
   <a href="#aquarium-core">Aquarium Core</a> ·
@@ -38,23 +38,30 @@ laufen.<br>
 > beginnst](BEFORE_YOU_START.de.md) zeigt, was dir das bringt und was dich erwartet.
 
 Aquarium ist ein Ausgangspunkt für Programme, die bleiben sollen: eine vollständige Web-App mit Kommandozeile und API,
-die in einem Container auf deinem Heimserver oder NAS läuft. Es liefert den Teil darunter: Prozesse, die überwacht
-werden, Daten, die gesichert werden, Caches und Logs, die in ihren Grenzen bleiben, und einen Build, den du
-wiederholen kannst.
+die auf deinem Heimserver oder NAS läuft. Es liefert den Teil darunter: Prozesse, die überwacht werden, Daten, die
+gesichert werden, Caches und Logs, die in ihren Grenzen bleiben, und einen Build, den du wiederholen kannst.
 
-Es ist für mittelgroße Programme gemacht. Dein Programm ist ein Container, und daneben können weitere Container laufen,
-auf Wunsch etwa eine Datenbank: PostgreSQL, MariaDB oder MySQL aus `compose.database.yaml`, für Arbeitsdaten in einer
-externen Datenbank. Du kannst sie [später wechseln](#datenbank-wechseln-daten-behalten) und behältst deine Daten. Ebenso
-können Dienste anderer Hersteller mitlaufen, etwa Gotenberg für PDF-Dateien oder Ollama für ein Sprachmodell; das
-Programm ruft sie über ihre API auf ([Begleitdienste](docs/architecture.md#companion-services)). Ein Archiv für
-Rechnungen und Belege, ein Werkzeug für eine Foto- oder Mediensammlung, ein Inventar für dein Zuhause oder dein
-Netzwerk, ein Sammler, der Messwerte nach Zeitplan holt und als Diagramme zeigt: Das sind nur Beispiele, und es ist Raum
-für viele weitere Ideen.
+## Welche passt zu dir?
 
-Für eine kleine App, etwa ein einfaches Notizbuch oder einen Kalender, kann dieser Stack mehr sein, als sie braucht.
-Dafür ist eine kleine Version namens Cove geplant. Und wo dieser Stack zu klein sein könnte, weil die Arbeit eine GPU,
-einen eigenen Cache-Server, mehrere Datenbankserver oder andere Spezialisten braucht, ist eine größere, asynchrone
-Variante namens Atoll geplant.
+Aquarium ist eine Familie aus drei Varianten, eine für jede Größe von Programm. Alle stehen auf Aquarium Core, folgen
+denselben Regeln und haben dieselbe Sicherheit und Qualität. Dein Programm entsteht aus genau einer.
+
+| Variante | Gemacht für | So läuft sie | Stand |
+| --- | --- | --- | --- |
+| **[Aquarium Cove](#wie-es-weitergeht)**, die leichte | kleine Programme, etwa ein Notizbuch, ein Kalender oder ein Werkzeug für eine Aufgabe | ein Container, mit weniger Funktionen | in Entwicklung |
+| **[Aquarium Reef](variants/reef/README.de.md)**, die mittlere | mittelgroße Programme mit eigener Logik, Arbeit im Hintergrund und auf Wunsch einem Datenbankserver daneben | ein Container mit vielen Prozessen, die mit der Last mehr und weniger werden | **fertig zum Benutzen** |
+| **[Aquarium Atoll](#wie-es-weitergeht)**, die große | Programme, die eine GPU, einen eigenen Cache-Server, mehrere Datenbankserver oder andere Spezialisten brauchen | mehrere Container, asynchron | geplant |
+
+**Das Template, das du hier heute bekommst, ist Aquarium Reef.** Cove und Atoll kann man noch nicht benutzen. Wo sich
+die drei unterscheiden werden, beschreibt diese Seite Reef.
+
+Mit Reef ist dein Programm ein Container, und daneben können weitere Container laufen, auf Wunsch etwa eine Datenbank:
+PostgreSQL, MariaDB oder MySQL aus `compose.database.yaml`, für Arbeitsdaten in einer externen Datenbank. Du kannst sie
+[später wechseln](#datenbank-wechseln-daten-behalten) und behältst deine Daten. Ebenso können Dienste anderer Hersteller
+mitlaufen, etwa Gotenberg für PDF-Dateien oder Ollama für ein Sprachmodell; das Programm ruft sie über ihre API auf
+([Begleitdienste](docs/architecture.md#companion-services)). Ein Archiv für Rechnungen und Belege, ein Werkzeug für eine
+Foto- oder Mediensammlung, ein Inventar für dein Zuhause oder dein Netzwerk, ein Sammler, der Messwerte nach Zeitplan
+holt und als Diagramme zeigt: Das sind nur Beispiele, und es ist Raum für viele weitere Ideen.
 
 <p align="center">
   <picture>
@@ -80,7 +87,7 @@ Programm, nicht in seinen Unterbau.
 
 > Du könntest dieses Fundament mit deinem Agenten selbst bauen. Der Punkt ist: Du musst es nicht.
 
-Was ein Container braucht, der über Jahre läuft, und wo Aquarium es hat:
+Was ein Container braucht, der über Jahre läuft, und wie Aquarium das löst:
 
 | Ein Container im Dauerbetrieb braucht | Aquarium bringt | Mehr dazu |
 | --- | --- | --- |
@@ -199,10 +206,10 @@ sind der Rahmen um dein Programm. Was das Programm tut und wie es aussieht, lieg
   Bewegung und das Icon kommen alle aus einer Datei mit Design-Tokens. Die Bauteile darunter bleiben dieselben, die von
   Tabler auf Bootstrap, und sie lassen sich an vielen Stellen gestalten. Eine Werkbank im Entwicklungs-Build zeigt
   jedes Design-Token und jedes Bauteil mit einem Live-Beispiel und seiner Einsatzregel.
-- **Dein Name.** Nach dem Setup trägt dein Programm überall seinen eigenen Namen: in der Web-App, auf der
-  Kommandozeile, in der API und am Image. Das Banner der Kommandozeile zeigt den Namen deines Programms in den Farben
-  deines Designs, nicht den von Aquarium. Aquarium selbst erscheint nur klein, wie die anderen Pakete, aus denen dein
-  Programm gebaut ist: mit seiner Version in `--version` und auf der Seite „Über“ und mit seiner Lizenz in
+- **Dein Name.** Nach dem Setup trägt dein Programm überall seinen eigenen Namen: in der Web-App, auf der Kommandozeile,
+  in der API und am Image. Das Banner der Kommandozeile zeigt den Namen deines Programms in den Farben deines Designs,
+  nicht den von Aquarium. Aquarium selbst erscheint nur klein, wie die anderen Pakete, aus denen dein Programm gebaut
+  ist: mit seiner Variante und Version in `--version` und auf der Seite „Über“ und mit seiner Lizenz in
   `THIRD_PARTY_NOTICES.md`. Die Zeile `built with Aquarium` unter dem Banner kannst du behalten oder entfernen.
 - **Wo die Arbeitsdaten liegen.** In Dateien auf einem Volume, einer NAS-Freigabe oder einem WebDAV- oder SFTP-Server,
   in einer externen Datenbank oder in beidem. Welche der vier Datenbanken es ist, kannst du später ändern.
@@ -225,9 +232,8 @@ wartbar.
 | ein bestehendes Programm in etwas umwandeln, das sich pflegen lässt | ein Programm ohne Weboberfläche: Jedes Aquarium-Programm hat eine |
 | du willst das Fundament entschieden haben, damit deine Aufmerksamkeit ins Programm geht | du willst jeden Teil des Stacks selbst wählen |
 
-Ein Teil der rechten Spalte ist unterwegs. Aquarium ist als Familie in drei Größen geplant, und dieses Template ist
-die mittlere. Eine leichtere Variante namens Cove ist für kleine Programme geplant und eine größere, asynchrone namens
-Atoll mit mehreren Containern und Raum für Dinge wie eine GPU. Sobald es sie gibt, trägt dieses Template den Namen Reef.
+Ein Teil der rechten Spalte ist mit [den beiden anderen Varianten](#welche-passt-zu-dir) unterwegs: Aquarium Cove für
+kleine Programme, Aquarium Atoll für mehrere Container und Arbeit auf einer GPU.
 
 Wenn du deinen Stack lieber selbst wählst, bist du mit einem anderen Template besser bedient, und das ist völlig in
 Ordnung.
@@ -319,9 +325,10 @@ sag mir bitte Bescheid.
 
 ## Aquarium Core
 
-Aquarium Core ist die Basis, auf der jedes Aquarium-Programm läuft. Es kommt mit dem Template als ein Paket unter einem
-Namen, gebaut und getestet für eine Art von Programm: einen Container, der rund um die Uhr läuft. Es erledigt die
-Arbeit, die ein anderer Stack an einen Prozessverwalter, einen Proxy vor den Workern und einen Cache-Server abgibt.
+Aquarium Core ist die Basis, auf der jedes Aquarium-Programm läuft, in jeder Variante. Es kommt mit dem Template als ein
+Paket unter einem Namen, gebaut und getestet für eine Art von Programm: einen Container, der rund um die Uhr läuft. Es
+erledigt die Arbeit, die ein anderer Stack an einen Prozessverwalter, einen Proxy vor den Workern und einen Cache-Server
+abgibt.
 
 Was es für dein Programm tut:
 
@@ -804,8 +811,8 @@ begegnest. Die vollständige Tabelle steht in [docs/troubleshooting.md](docs/tro
 </details>
 
 Wo dein Programm laufen wird, ist eine der ersten Fragen deines Agenten: Unraid, TrueNAS SCALE, Synology, Portainer,
-CasaOS, einfaches Docker Compose oder ein Server in der Cloud. Das Template bringt keine fertigen Dateien für diese Systeme mit. Dein Agent
-schreibt sie im Einrichtungsschritt für dein Programm, nach festen Regeln, und
+CasaOS, einfaches Docker Compose oder ein Server in der Cloud. Das Template bringt keine fertigen Dateien für diese
+Systeme mit. Dein Agent schreibt sie im Einrichtungsschritt für dein Programm, nach festen Regeln, und
 [docs/installation.md](docs/installation.md#running-on-another-system) nennt die Werte, die jedes System braucht.
 
 ## Berechtigte Zweifel, ehrliche Antworten
@@ -839,9 +846,9 @@ Seite und die Dokumente in [`docs/`](docs).
 mit den Daten einer einzigen Installation, es gibt also keine Skalierung über mehrere Maschinen. Es läuft auf einem
 Server in der Cloud genauso wie zu Hause, aber immer als dieser eine Container: Eine Sperre weist einen zweiten auf
 denselben Daten ab, mehrere Kopien hinter einem Load Balancer gehen also nicht
-([docs/installation.md](docs/installation.md#a-server-in-the-cloud)). Dafür ist Atoll geplant. Die internen Daten
-brauchen eine lokale Platte. Die externen Datenbanken, die es unterstützt, sind PostgreSQL, MariaDB, MySQL und eine
-SQLite-Datei; eine andere braucht zuerst einen Adapter.
+([docs/installation.md](docs/installation.md#a-server-in-the-cloud)). Dafür ist Aquarium Atoll geplant. Die internen
+Daten brauchen eine lokale Platte. Die externen Datenbanken, die es unterstützt, sind PostgreSQL, MariaDB, MySQL und
+eine SQLite-Datei; eine andere braucht zuerst einen Adapter.
 
 ## FAQ
 
@@ -861,13 +868,14 @@ Aquarium kommt von einem Entwickler aus der Praxis, der es selbst seit Langem ru
 
 ## Wie es weitergeht
 
-Aquarium ist als Familie in drei Größen geplant.
+Die beiden anderen Varianten [der Familie](#welche-passt-zu-dir):
 
-- **Cove** wird die leichte, für kleine Programme.
-- **Reef** ist die mittlere. Das ist dieses Template, und es trägt den Namen, sobald es die anderen gibt.
-- **Atoll** wird die große, asynchrone Variante, mit mehreren Containern und Raum für mehr Last und für Dinge wie eine GPU.
+- **Aquarium Cove** ist in Entwicklung. Es wird die leichte Variante, für kleine Programme: weniger Funktionen, dieselbe
+  Sicherheit und Qualität.
+- **Aquarium Atoll** ist geplant. Es wird die große, asynchrone Variante, mit mehreren Containern und Raum für mehr Last
+  und für Dinge wie eine GPU.
 
-Cove und Atoll sind geplant und existieren noch nicht, deshalb hängt nichts auf dieser Seite von ihnen ab.
+Noch kann man keine von beiden benutzen, deshalb hängt nichts auf dieser Seite von ihnen ab.
 
 ## Dokumentation
 

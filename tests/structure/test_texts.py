@@ -371,6 +371,7 @@ def _unused(keys: list[str], code: str) -> list[str]:
     return unused
 
 
+@pytest.mark.texts
 def test_every_text_is_used() -> None:
     """UI-15: a text no code names any more is removed with that code, in every language."""
     assert _unused(sorted(TEXTS["en"]), _code_naming_keys()) == []

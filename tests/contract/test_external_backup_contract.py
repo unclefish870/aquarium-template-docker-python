@@ -1,26 +1,32 @@
-"""A backup of the external database moves between all four databases (BAK-02, BAK-09, DAT-13).
+"""A backup of the external database moves between every two databases (BAK-02, BAK-09, DAT-13).
 
-The same rows in PostgreSQL, MariaDB, MySQL and a SQLite file give the same export, and the export
-of each restores into each, with every value, key and counter; what a restore does when it fails
-or ends halfway is here too. It runs on a SQLite file, quickly, and on each server whose variable
-is set (tests/support/external_databases.py).
+The same rows give the same export in each of them, and the export of each restores into each,
+with every value, key and counter; what a restore does when it fails or ends halfway is here too.
+It runs on a SQLite file, quickly, and on every other database tests/support/external_databases.py
+finds.
 """
 
 import json
-import logging
+import logging  # aquarium:part database-servers
 from collections.abc import Callable, Iterator
-from contextlib import ExitStack, contextmanager
+from contextlib import (
+    ExitStack,
+    contextmanager,  # aquarium:part database-servers
+)
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
+# aquarium:begin part database-servers
 # Any (QUA-02): a driver's cursor and the values it was given.
 from typing import TYPE_CHECKING, Any
+
+# aquarium:end part database-servers
 from uuid import UUID
 
 import pytest
-from pymysql.err import OperationalError as PyMySQLError
+from pymysql.err import OperationalError as PyMySQLError  # aquarium:part database-servers
 from sqlalchemy import (
     Boolean,
     Column,
@@ -30,22 +36,28 @@ from sqlalchemy import (
     MetaData,
     Table,
     Uuid,
-    create_engine,
-    event,
+    create_engine,  # aquarium:part database-servers
+    event,  # aquarium:part database-servers
     insert,
     inspect,
     select,
 )
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import OperationalError  # aquarium:part database-servers
 
 from app.kernel.errors import AdapterError, RefusedError, UnsupportedVersionError
-from app.kernel.events import Event
+from app.kernel.events import Event  # aquarium:part database-servers
 from app.platform.gateways.relational_gateway import backup as backup_module
-from app.platform.gateways.relational_gateway import dialects, replacing
+from app.platform.gateways.relational_gateway import (
+    dialects,  # aquarium:part database-servers
+    replacing,
+)
 from app.platform.gateways.relational_gateway.backup import DATABASE, FORMAT, ExternalBackup
 from app.platform.gateways.relational_gateway.connection import ExternalDatabase
 from app.platform.gateways.relational_gateway.dialects import migration_lock
-from app.platform.gateways.relational_gateway.migration import require_whole, upgrade_on
+from app.platform.gateways.relational_gateway.migration import (
+    require_whole,  # aquarium:part database-servers
+    upgrade_on,
+)
 from app.platform.gateways.relational_gateway.types import (
     BigNumber,
     Bytes,
@@ -58,8 +70,11 @@ from app.platform.gateways.relational_gateway.types import (
 )
 from external_databases import KINDS, empty_database
 
+# aquarium:begin part database-servers
 if TYPE_CHECKING:
     from sqlalchemy import Connection
+
+# aquarium:end part database-servers
 
 FIRST = '''"""A column of every type, keys on the same table and in a circle, a generated column."""
 
@@ -234,8 +249,10 @@ class Place:
     def migrate(self) -> None:
         with self.database.connection() as connection, migration_lock(connection):
             upgrade_on(connection, "heads", self.versions)
+            # aquarium:begin part database-servers
             if self.kind != "sqlite":  # there the lock is the transaction
                 connection.commit()
+            # aquarium:end part database-servers
 
     def fill(self) -> None:
         """Every row of the contract; a last sample goes again, so that its number is spent."""
@@ -250,9 +267,11 @@ class Place:
             for row in OWNERS:
                 connection.execute(OWNER.update().where(OWNER.c.id == row["id"]), row)
             connection.execute(insert(LABEL), LABELS)
+            # aquarium:begin part database-servers
             if self.kind == "postgresql":  # a row with its number given leaves its counter alone
                 for table, last in (("owner", 2**53 + 1), ("sample", 14)):
                     connection.exec_driver_sql(f"SELECT setval('{table}_id_seq', {last})")
+            # aquarium:end part database-servers
             connection.commit()
 
     def rows(self) -> dict[str, list[dict[str, object]]]:
@@ -415,6 +434,7 @@ def test_a_backup_of_each_database_restores_into_each(
         session.execute(insert(SAMPLE).values(owner_id=99))  # the foreign keys hold again
 
 
+# aquarium:begin part database-servers
 def test_a_backup_goes_round_every_database_and_comes_back_the_same(
     exported: Callable[[str], Path], place: Callable[..., Place], tmp_path: Path
 ) -> None:
@@ -428,11 +448,12 @@ def test_a_backup_goes_round_every_database_and_comes_back_the_same(
     assert _content(folder) == _content(first)
 
 
+# aquarium:end part database-servers
 @pytest.mark.parametrize("target", KINDS)
 def test_a_row_with_the_number_0_keeps_it(
     place: Callable[..., Place], target: str, tmp_path: Path
 ) -> None:
-    """MariaDB and MySQL would give such a row the next number, and no row may refer to it."""
+    """Some databases would give such a row the next number, and no row may refer to it."""
     source = place("sqlite")
     source.migrate()
     with source.database.transaction() as session:
@@ -496,15 +517,17 @@ def _whole(place: Place) -> tuple[object, ...]:
     return place.rows(), keys, counters, place.names()
 
 
-# Not on MySQL, where a trigger needs the rights of an administrator; it goes MariaDB's way.
 TRIGGERS = {
     "sqlite": "CREATE TRIGGER log_owner AFTER INSERT ON owner BEGIN "
     "INSERT INTO label (lang, word, text) VALUES ('xx', NEW.name, 'logged'); END",
+    # aquarium:begin part database-servers
+    # Not on MySQL, where a trigger needs an administrator's rights; it goes MariaDB's way.
     "mariadb": "CREATE TRIGGER log_owner AFTER INSERT ON owner FOR EACH ROW "
     "INSERT INTO label (lang, word, text) VALUES ('xx', NEW.name, 'logged')",
     "postgresql": "CREATE FUNCTION log_owner() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "
     "INSERT INTO label (lang, word, text) VALUES ('xx', NEW.name, 'logged'); RETURN NEW; END $$; "
     "CREATE TRIGGER log_owner AFTER INSERT ON owner FOR EACH ROW EXECUTE FUNCTION log_owner()",
+    # aquarium:end part database-servers
 }
 
 
@@ -563,7 +586,7 @@ def test_an_export_that_does_not_fit_its_revisions_changes_nothing(
     ("old", "new", "keys"),
     [
         ('"anna"', "null", ("external_restore_failed",) * 2),  # NOT NULL
-        # A foreign key to nothing: PostgreSQL finds it itself, on the others the gateway looks.
+        # A foreign key to nothing: where the database does not find it itself, the gateway looks.
         ('[11,2,"",', '[11,77,"",', ("external_backup_mismatch", "external_restore_failed")),
     ],
 )
@@ -581,7 +604,10 @@ def test_rows_the_constraints_refuse_change_nothing(  # noqa: PLR0913, PLR0917 -
         (tmp_path / path.name).write_text(text.replace(old, new), encoding="utf-8")
     with pytest.raises(AdapterError) as raised:
         filled.restore(tmp_path)
+    # aquarium:begin part database-servers
     assert raised.value.message_key == keys[filled.kind == "postgresql"]
+    # aquarium:end part database-servers
+    # aquarium:without database-servers assert raised.value.message_key == keys[0]
     assert "anna" not in repr(raised.value.params)  # LOG-11: only the kind, never the value
     assert _whole(filled) == before
 
@@ -653,9 +679,11 @@ def test_rows_go_in_batches(
 
 ONLY_HERE = {
     "sqlite": ("CREATE TABLE odd (id INTEGER PRIMARY KEY, clock TIME)", "odd.clock"),
+    # aquarium:begin part database-servers
     "postgresql": ("CREATE TABLE odd (id INTEGER PRIMARY KEY, tags text[])", "odd.tags"),
     "mariadb": ("CREATE TABLE odd (id INTEGER PRIMARY KEY, pick SET('a', 'b'))", "odd.pick"),
     "mysql": ("CREATE TABLE odd (id INTEGER PRIMARY KEY, pick SET('a', 'b'))", "odd.pick"),
+    # aquarium:end part database-servers
 }
 
 
@@ -673,7 +701,7 @@ def test_a_column_only_one_database_has_is_refused_by_its_name(
 def test_an_infinite_number_is_refused_and_not_left_out(
     place: Callable[..., Place], tmp_path: Path
 ) -> None:
-    """SQLite and PostgreSQL hold one when it was not written through the gateway's types."""
+    """SQLite holds one when it was not written through the gateway's types."""
     source = place("sqlite")
     source.migrate()
     source.fill()
@@ -688,6 +716,7 @@ def test_an_infinite_number_is_refused_and_not_left_out(
     )
 
 
+# aquarium:begin part database-servers
 LEGACY = '''"""Money of an older version: NUMERIC without precision, as each database makes it."""
 
 import sqlalchemy as sa
@@ -801,6 +830,7 @@ def test_an_old_numeric_goes_nowhere_it_would_lose_a_digit(
     assert target.rows() == before
 
 
+# aquarium:end part database-servers
 def test_another_form_or_a_newer_revision_is_refused_before_connecting(
     place: Callable[..., Place],
 ) -> None:
@@ -816,6 +846,7 @@ def test_another_form_or_a_newer_revision_is_refused_before_connecting(
         assert raised.value.message_key == key
 
 
+# aquarium:begin part database-servers
 # MariaDB and MySQL: no transaction holds a change of a table
 
 
@@ -1076,3 +1107,6 @@ def test_the_lock_is_held_again_while_the_old_state_comes_back(
     with pytest.raises(AdapterError), _answer_lost(halting, "INSERT INTO owner"):
         halting.restore(exported("sqlite"))
     assert held == [(True, 0)]  # ... and no key is checked while tables change their names
+
+
+# aquarium:end part database-servers

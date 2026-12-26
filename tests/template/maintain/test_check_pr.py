@@ -8,6 +8,9 @@ import pytest
 
 from maintain import check_pr
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
+
 BODY = """\
 Intro lines before the sections are fine.
 

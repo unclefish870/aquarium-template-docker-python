@@ -30,10 +30,11 @@ set. This skill is the entry to the Aquarium skill pack: it states the authority
 workflow and which skill holds every area. Every rule has an ID (for example `PLN-06`); the full rules with their
 reasons are in the area skills (map: §7, index: [references/index.md](references/index.md)).
 
-Aquarium is a family of variants of equal rank for programs of different size: Cove (light), Reef (one container with
-many processes) and Atoll (several containers). A program is made from exactly one and holds no code of another;
-`variant` in `[standards]` of `config/build/targets.toml` names it, and a project without that line is Reef. Today the
-template offers Reef; Cove and Atoll follow. The rules hold for every variant unless one says otherwise.
+Aquarium is a family of variants of equal rank for programs of different size: Aquarium Cove (light), Aquarium Reef (one
+container with many processes) and Aquarium Atoll (several containers). A program is made from exactly one and holds no
+code of another; `variant` in `[standards]` of `config/build/targets.toml` names it, and a project without that line is
+Reef. Today the template offers Reef; Cove is in development, Atoll planned, and neither can be chosen yet. The rules
+hold for every variant unless one says otherwise.
 
 ## 1. Authority
 
@@ -1324,9 +1325,9 @@ equals, the pre-release only when the project publishes; for a pre-release the s
   | Block | Decided by |
   | --- | --- |
   | `two-factor`, `installable-app`, `feedback` | `two_factor`, `installable_app`, `feedback` (preferences) |
-  | `external-access` | `external_access`: asked in every planning, never recommended; with "yes" also `mcp_schedule_changes` |
+  | `external-access` | `external_access`: asked in every planning, in a variant that has the block, never recommended; with "yes" also `mcp_schedule_changes` |
   | `backup-encryption` | the encryption answer of `backup` |
-  | `external-db` | `working_data` (an external database of the program's own); then also `db_password_way` |
+  | `external-db` | `working_data` (an external database of the program's own); then also `db_password_way`, in a variant with database servers |
   | `sortable`, `dashboard`, `panes`, `user-secrets` | by need, listed under `building_blocks` and confirmed with the plan |
 
 - **Where the program keeps its own data is no question** and no point of the plan the user decides (DAT-15): it lives
@@ -1634,7 +1635,7 @@ and each part follows its own kind.
 | `license` | the program's license (LIC-01); the agent recommends MIT and explains the consequences of the alternatives; Aquarium stays visible as a third-party component | expert question |
 | `installable_app` | whether the program can be installed as an app of its own (UI-05); the agent says plainly what the browsers allow: over plain HTTP at most a shortcut in a window of its own; over HTTPS (or on `localhost`) the installed app with its service worker, which opens the app without a connection and says that the program cannot be reached; never push messages; the asked block `installable-app` follows the answer | preference |
 | `feedback` | whether accounts can let the program play a tone, speak or show a notification of the system when one of their jobs ended (STK-02), each off until the account turns it on; the agent says plainly that Chrome on Android shows such a notification only through the service worker of `installable-app`, so over HTTPS; the asked block `feedback` follows the answer | preference; not asked when the confirmed requirements already call for it |
-| `external_access` | whether other programs are to reach the program from outside, the external API and MCP (scripts, automations, other services, AI agents); the asked block `external-access` follows the answer: "yes" keeps the external API with personal access tokens and OAuth clients, each with a role and never `admin` (UI-18), the MCP server locally and over the network (MCP) and the API reference; "no" removes all three, and the API answers only the session of the Vue app; the agent names the consequence of each answer, for "yes" that it is a door that wants HTTPS (SEC-07) | preference, asked in every planning, also when the requirements seem to answer it; the agent gives no recommendation |
+| `external_access` | whether other programs are to reach the program from outside, the external API and MCP (scripts, automations, other services, AI agents); the asked block `external-access` follows the answer: "yes" keeps the external API with personal access tokens and OAuth clients, each with a role and never `admin` (UI-18), the MCP server locally and over the network (MCP) and the API reference; "no" removes all three, and the API answers only the session of the Vue app; the agent names the consequence of each answer, for "yes" that it is a door that wants HTTPS (SEC-07) | preference, asked in every planning of a variant that has the block, also when the requirements seem to answer it; the agent gives no recommendation |
 | `doc_languages` | languages of the program's documents (DOC-06): English only, English with further languages (German ready, any other the project adds), or one language other than English; the agent recommends English and the user's language to a user who speaks another, and advises against one language without English | expert question (the recommendation follows from the user's language) |
 | `ui_languages` | languages of the program's interface (UI-15): English always, German ready as a further language, any other language Django knows added by the project; a language besides English and German gets the step that translates its texts in M1, naming `config/frontend/i18n/<code>.json` ([guide-languages.md](../../aquarium-frontend/references/guide-languages.md)) | preference |
 | `building_blocks` | the blocks by need (`sortable`, `dashboard`, `panes`, `user-secrets`; BLK-02) the program's functions call for, each with the function that needs it; never asked block by block: the agent lists them from the confirmed requirements and the interface concept (BLK-04); the base is always there (STK-03), the asked blocks have their own items, and blocks that turn out unused go in the closing milestone | expert question (the agent's list, confirmed with the plan) |
@@ -1658,8 +1659,8 @@ and each part follows its own kind.
 | --- | --- | --- | --- |
 | `variant` | `config/build/blocks.toml` names more than one `[variant.<name>]` | which program of the family this becomes; asked first, before the building blocks, since each variant keeps its data in its own way. The agent explains each in one or two sentences from its entry in `blocks.toml` and says that the choice cannot be changed later: another variant is a new program | expert question (by the requirements) |
 | `data_protection` | data is changed, overwritten or deleted | list of operations, safeguard per operation | expert question (by kind of data) |
-| `further_targets` | `working_data` names a database or a kind of storage the template does not support (DAT-01: local disks, mounted SMB or NFS shares, folders on WebDAV and SFTP servers; DAT-13: PostgreSQL, MariaDB, MySQL, a SQLite file) | for each such target, whether the agent adds an adapter behind its gateway (ARC-14, "Adding a target"); the agent says what the adapter takes and, when the target cannot be mapped correctly behind the gateway, that it is not built and why | fact (the user's systems), expert question (the adapter) |
-| `db_password_way` | the program keeps working data in an external database of its own (`working_data`, block `external-db`) | how the password reaches the program: as the file `db_password` or as the variable `DB_PASSWORD` (with plain Compose in `.env`); the agent names both sides (SEC-05) | preference, no recommendation; both are equal |
+| `further_targets` | `working_data` names a database or a kind of storage the template does not support (DAT-01: local disks, mounted SMB or NFS shares, folders on WebDAV and SFTP servers; DAT-13: the external databases) | for each such target, whether the agent adds an adapter behind its gateway (ARC-14, "Adding a target"); the agent says what the adapter takes and, when the target cannot be mapped correctly behind the gateway, that it is not built and why | fact (the user's systems), expert question (the adapter) |
+| `db_password_way` | the program keeps working data in an external database of its own (`working_data`, block `external-db`), in a variant with the part `database-servers` of `config/build/blocks.toml` | how the password reaches the program: as the file `db_password` or as the variable `DB_PASSWORD` (with plain Compose in `.env`); the agent names both sides (SEC-05) | preference, no recommendation; both are equal |
 | `ci` | `permissions` is "local first" or "full GitHub" | whether the project uses the GitHub CI (REL-06): on every push and pull request the check gates, on `main` the verify gates and on every version tag the full gates, all on GitHub's runners for each chosen architecture; the agent names what it costs: a public repository runs free, a private one draws on the account's free minutes (on GitHub Free about 2,000 a month on x86-64, REL-10); "no" removes `.github/workflows/ci.yml` in the setup step, and the gates run only on the user's machine | preference, explicit only, no recommendation |
 | `mcp_schedule_changes` | `external_access` is "yes" | whether AI agents may create, change and delete schedules through MCP (MCP-02, DAT-16); the setting is off unless the user chooses otherwise | preference |
 | `reverse_proxy` | reachable beyond this machine | yes/no, which one, and where it runs: its address or Docker network goes into `web.trusted_proxies`, never the whole home network; a host name of its own or a path of a shared one, which goes into `web.base_path` (SEC-07) | expert question (yes); an existing proxy is a fact |
@@ -3199,8 +3200,8 @@ def test_the_total_is_the_old_programs(path: Path, cli: Callable[..., Run]) -> N
 - Before the module exists the test is red: it is the first test of the module's milestone.
 - A behavior the user decided to change: the case file and its test change in the same step, the commit and the test
   name the acceptance criterion ID. A case is never deleted to make a test pass.
-- The characterization tests run in every gate like all tests; they stay after the conversion as the guard of the
-  approved behavior.
+- The characterization tests run in the gates like all tests, in `check` when a change can reach them; they stay after
+  the conversion as the guard of the approved behavior.
 
 ## 5. The look
 
@@ -6064,9 +6065,9 @@ The loop is in `aquarium-testing` §3; in short:
 - **The vertical slice:** a step that adds a function goes through every layer it needs in the same slice (domain,
   use case, catalog command, the API and the view when the plan asks for them), so that the first green test already
   runs end to end at its seam.
-- **Run what you touch while you work:** `scripts/dev pytest tests/unit/modules/<module>` or one file,
-  `scripts/dev scripts/vue.py related <file>`; the type check with `scripts/gates fast` now and then. These are for
-  the loop; `scripts/gates check` decides at the end.
+- **Run what you touch while you work, and only that:** `scripts/dev pytest tests/unit/modules/<module>` or one file,
+  `scripts/dev scripts/vue.py related <file>`; the types with `scripts/dev mypy`. These are for the loop, never
+  a whole level; `scripts/gates check` decides once, at the end (QUA-14).
 - **Tidy while green,** inside the step: a name, a duplicate, a long function you just wrote (`aquarium-code-quality`).
   A restructuring of code the step did not write is a separate `refactor:` commit before the step or after it, never
   in it (QUA-15).
@@ -6100,8 +6101,8 @@ proves that no copy was missed.
 
 ## 5. The proof and the stop
 
-1. **The focused tests** of the step, then `scripts/gates check` (QUA-14). On the host when it exits with 3 in the dev
-   container.
+1. **The focused tests** of the step, then `scripts/gates check` (QUA-14), once everything of the step is in place: its
+   code, its tests, its documents. On the host when it exits with 3 in the dev container.
 2. **Every criterion has its test,** found by its ID: `git grep -n "M2-S3-AC1" tests frontend/tests`.
 3. **Stop when it is proven.** No polish, no extra tests for cases the step does not have, no "while I am here". What
    still seems worth doing goes into the report.
@@ -6311,7 +6312,8 @@ without a loop; a fix that cannot be shown red first cannot be shown to work.
 
 ## 9. A bug in the template's own parts
 
-The Stewards, the Watcher, the Regulator, the Scribe, the multiwriter, the gates and the scripts are the template's.
+The Stewards, the Watcher, the Regulator, the database engine, the document writer, the gates and the scripts are the
+template's.
 When the evidence points there, the agent keeps the loop and the evidence, works around it in the program's code if
 it can, tells the user, and writes it into `records/standards-feedback.md` (sent to Aquarium only with the user's
 consent). Changing those parts in the project is a deviation by PRI-03 and PRI-06, never a quick fix.
@@ -7198,7 +7200,7 @@ Which changes must hold together, and what holds them together?
   inside it happens once per try. It belongs after the loop or in `transaction.on_commit()` (`platform/orm.py`).
 - **A cache entry or an event before the commit** describes a change that may roll back: after the commit only.
 - **The database and a file, a document, a service:** no transaction spans them. Name the order and what a failure
-  between them leaves (pass 4); a document written through the Scribe and a table of the same change are two writes.
+  between them leaves (pass 4); a written document and a table of the same change are two writes.
 - **A call outside inside a transaction** holds the write lock of the database for every other writer while it waits
   (DAT-11): the call before the transaction, the transaction only the writes.
 - **Read, then write later** (a version read in one request and compared in another, a count checked before an

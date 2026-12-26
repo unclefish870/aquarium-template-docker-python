@@ -102,13 +102,14 @@ Examples, the fixtures and the traps per level: [guide-writing-tests.md](referen
 
 ## 5. The gates
 
-Five levels with the budgets of QUA-14: `scripts/gates fast` at every commit (≤ 3 min), `check` after every step
-(≤ 4 min, what the diff reaches), `verify` at a milestone end (≤ 10 min), `full` for a release and the closing milestone
-(≤ 15 min; tell the user first that it takes long), `mutation` at a milestone end on the changed files when the test
-package has it. All test with the package of `config/build/gates.toml` (§6); with every package they leave out
-Aquarium Core's pytest tests while Aquarium Core has not changed since `.git/aquarium/core-green`, while `fast`, the
-project's own tests, Vitest and the audits always run. A new module, a new package or another change to Aquarium Core
-beyond its Markdown and registers runs them again, and `verify` and `full` then take noticeably longer (QUA-14).
+Five levels with the budgets of QUA-14: `scripts/gates fast` at every commit (≤ 3 min), `check` after every step (≤ 4
+min, what the diff reaches), `verify` at a milestone end (≤ 10 min), `full` for a release and the closing milestone (≤
+15 min; tell the user first that it takes long), `mutation` at a milestone end on the changed files when the test
+package has it. All test with the package of `config/build/gates.toml` (§6); with every package they leave out Aquarium
+Core's pytest tests while Aquarium Core has not changed since `.git/aquarium/core-green`, while `fast`, the project's
+own tests and Vitest go on running at their levels, and the audits in `verify` and `full`. A new module, a new package
+or another change to Aquarium Core beyond its Markdown and registers runs them again, and `verify` and `full` then take
+noticeably longer (QUA-14).
 
 - Run them from the host; in the dev container `check`, `verify` and `full` run the code part and exit with 3 when the
   image gates are due: then run the same command on the host.
@@ -122,8 +123,9 @@ beyond its Markdown and registers runs them again, and `verify` and `full` then 
   remove only with their yes.
 - A run that turns red while no branch of the work is open is fixed at once (GIT-13): without GitHub on `main`, with
   GitHub on a branch `fix/<slug>`, the red run again until green, then commit, pull request and merge.
-- Single tests while working: `scripts/dev pytest tests/unit/modules/invoices`, `scripts/dev scripts/vue.py related
-  src/invoices/InvoicesView.vue`. They are for the loop; `check` decides whether the step is done.
+- While working, only the tests of what changed: `scripts/dev pytest tests/unit/modules/invoices`, `scripts/dev
+  scripts/vue.py related src/invoices/InvoicesView.vue`; never a whole level in between. They are for the loop; `check`,
+  once at the end, decides whether the step is done. What was green on the same files is not run again (QUA-14).
 
 Reading a red gate, coverage and surviving mutants, a flaky test, a gate over its budget:
 [guide-gates.md](references/guide-gates.md).

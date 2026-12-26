@@ -52,7 +52,7 @@ package or tool to take, and its license, in `aquarium-stack`.
 | `compose.dev.yaml`, `.devcontainer/` | the dev container: the stage `dev`, the source at `/app`, the host user's ID | rarely |
 | `compose.database.yaml` | with the block `external-db`: the password as a Docker secret, PostgreSQL, MariaDB and MySQL in the profiles `postgres`, `mariadb` and `mysql` | the agent, with the block |
 | `config/build/environment.toml`, `.env.example` | every value a user may put into `.env`, with its help, type and default | the agent, with every new variable (a test compares them with `compose.yaml`) |
-| `toolchain/` | the local cache of archived files (browser, source archive of sqlite-multiwriter, kept images); ignored by Git but its `README.md` and `.dockerignore` | `scripts/update_toolchain fetch`, which `scripts/dev` runs |
+| `toolchain/` | the local cache of archived files (browser, source archives, kept images); ignored by Git but its `README.md` and `.dockerignore` | `scripts/update_toolchain fetch`, which `scripts/dev` runs |
 | `deploy/<target>/` | one file per deployment target the user chose (SET-06) | the agent, in the setup step and with every run setting (§7) |
 
 ## 3. The stages
@@ -60,7 +60,7 @@ package or tool to take, and its license, in `aquarium-stack`.
 `fetch` loads and checks everything: Python by `sha256sum`, the tools by `scripts/fetch_toolchain.py` against
 `targets.toml`, the Debian groups with apt from the fixed snapshot (its only source), `uv.lock` into two copies of the
 runtime (without and with the dev group), `package-lock.json` with `npm ci`. `system` installs the group `runtime` with
-`dpkg`; `native` builds sqlite-multiwriter with the compiler, which goes nowhere else; `deps` adds the runtime;
+`dpkg`; `native` builds the SQLite extensions with the compiler, which goes nowhere else; `deps` adds the runtime;
 `frontend` builds the Vue app; `build` adds the program, the reference database, the licenses, the bytecode and removes
 pip; `dev` is `system` with the dev runtime, the tools and the browser; `runtime` only copies, sets user `10001:0`, the
 labels, `EXPOSE 8080`, the `HEALTHCHECK` and `ENTRYPOINT ["python3", "-m", "app"]` with `CMD ["serve"]`.
@@ -163,7 +163,7 @@ Skeletons per system, the translation of the Unraid XML, the test as commands, `
 
 The image gates run only on the host. Before a run of more than a few minutes, the agent names its duration (QUA-14).
 A failing build is read from the stage it names: `fetch` (a source, a checksum, the snapshot), `native` (the
-extension's libraries), `build` (the multiwriter pair, the settings schema, the reference database), `dev` (the
+extension's libraries), `build` (the SQLite extensions, the settings schema, the reference database), `dev` (the
 browser). Common failures and their fixes: [guide-image.md](references/guide-image.md) §6.
 
 ## 9. Architectures and delivery

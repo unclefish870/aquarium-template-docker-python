@@ -1,20 +1,20 @@
 """The migrations of the external database (DAT-13, DAT-04): one transaction, the stamp, the start.
 
 The revisions run on SQLite in memory with real transactions (`autocommit=False`), so that a
-failed revision rolls back its DDL as PostgreSQL does.
+failed revision rolls back its DDL.
 """
 
 import logging
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
-import pymysql
+import pymysql  # aquarium:part database-servers
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy import (
     Column,
-    Connection,
+    Connection,  # aquarium:part database-servers
     Engine,
     Integer,
     MetaData,
@@ -26,18 +26,21 @@ from sqlalchemy import (
     inspect,
     text,
 )
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import OperationalError  # aquarium:part database-servers
 
 import external_migration
 from app.bootstrap import EXTERNAL_MODELS
-from app.kernel.errors import RefusedError, UnsupportedVersionError
+from app.kernel.errors import (
+    RefusedError,  # aquarium:part database-servers
+    UnsupportedVersionError,
+)
 from app.kernel.events import Event
 from app.kernel.settings import ExternalDbSettings
 from app.modules.system import MigrateExternal
 from app.modules.system.adapters.external_db_migrations import ExternalDatabaseSchema
 from app.modules.system.adapters.external_db_status import ExternalDatabaseConnection
 from app.platform.config_files import ConfigFiles
-from app.platform.gateways.relational_gateway import migration
+from app.platform.gateways.relational_gateway import migration  # aquarium:part database-servers
 from app.platform.gateways.relational_gateway.connection import (
     ExternalDatabase,
     ExternalDatabaseOutdatedError,
@@ -54,15 +57,18 @@ from app.platform.gateways.relational_gateway.migration import (
 )
 
 SETTINGS = ExternalDbSettings(
-    host="db",
-    port=5432,
+    host="db",  # aquarium:part database-servers
+    port=5432,  # aquarium:part database-servers
     name="aquarium",
-    user="app",
-    dialect="postgresql+psycopg",
+    user="app",  # aquarium:part database-servers
+    dialect="postgresql+psycopg",  # aquarium:part database-servers
     migrate="start",
     pool_size=2,
     max_overflow=1,
 )
+
+SHOWN = "aquarium on db:5432"  # aquarium:part database-servers
+# aquarium:without database-servers SHOWN = "aquarium"
 
 FIRST = '''"""Runs of the checksum."""
 
@@ -171,7 +177,12 @@ class Gateway:
             self.ready_calls += 1
             self.migrations.require_current(connection)  # type: ignore[arg-type]  # a SQLAlchemy connection, as the gateway hands it
 
-        self.database = ExternalDatabase(settings, lambda: None, engine=make, ready=ready)
+        self.database = ExternalDatabase(
+            settings,
+            lambda: None,  # aquarium:part database-servers
+            engine=make,
+            ready=ready,
+        )
         self.files = ConfigFiles(self.config, reserve=0)
         self.migrations = ExternalMigrations(
             self.database, stamp=self.config / STAMP, files=self.files, versions=self.versions
@@ -244,11 +255,11 @@ def test_a_new_database_gets_every_revision_without_a_backup(
     assert gateway.migrations.schema().state == "current"
     events = [r for r in caplog.records if r.msg == Event.MIGRATION_APPLIED]
     assert [(r.database, r.migration) for r in events] == [  # type: ignore[attr-defined]  # a field the log event adds
-        ("aquarium on db:5432", "0001"),
-        ("aquarium on db:5432", "0002"),
+        (SHOWN, "0001"),
+        (SHOWN, "0002"),
     ]
     assert gateway.stamp.read_text(encoding="utf-8") == (
-        f"aquarium on db:5432\n{fingerprint(gateway.versions)}\n"
+        f"{SHOWN}\n{fingerprint(gateway.versions)}\n"
     )
 
 
@@ -265,7 +276,7 @@ def test_a_database_with_tables_is_backed_up_first_and_a_dry_run_changes_nothing
     assert backups == []
     report = MigrateExternal(ExternalDatabaseSchema(gateway.migrations, before))()
     assert (report.applied, [s.revision for s in report.revisions]) == (True, ["0002"])
-    assert report.database == "aquarium on db:5432"
+    assert report.database == SHOWN
     assert backups == ["backup"]
     assert MigrateExternal(ExternalDatabaseSchema(gateway.migrations, before))().revisions == ()
 
@@ -290,7 +301,7 @@ def test_a_database_from_a_newer_version_is_refused(gateway: Gateway) -> None:
             call()
         assert raised.value.message_key == "database_too_new"
         assert raised.value.exit_code == 6
-        assert raised.value.params == {"file": "aquarium on db:5432", "migrations": "f00d"}
+        assert raised.value.params == {"file": SHOWN, "migrations": "f00d"}
     with pytest.raises(UnsupportedVersionError), gateway.database.transaction():
         pass
 
@@ -301,7 +312,7 @@ def test_a_process_refuses_tables_that_lack_migrations_and_checks_once(gateway: 
     with pytest.raises(ExternalDatabaseOutdatedError) as raised, gateway.database.transaction():
         pass
     assert (raised.value.message_key, raised.value.exit_code) == ("external_db_outdated", 6)
-    assert raised.value.params == {"database": "aquarium on db:5432", "pending": 1}
+    assert raised.value.params == {"database": SHOWN, "pending": 1}
     assert not gateway.stamp.exists()  # so that the next start migrates
     gateway.migrations.upgrade()
     calls = gateway.ready_calls
@@ -356,6 +367,7 @@ def test_a_failed_revision_at_the_start_fails_the_start(gateway: Gateway) -> Non
         gateway.migrations.at_start(None)
 
 
+# aquarium:begin part database-servers
 @pytest.mark.parametrize(("number", "passes"), [(1684, True), (1412, True), (1146, False)])
 def test_a_table_another_process_just_creates_is_read_again(
     gateway: Gateway, monkeypatch: pytest.MonkeyPatch, number: int, *, passes: bool
@@ -381,6 +393,9 @@ def test_a_table_another_process_just_creates_is_read_again(
     assert len(reads) == (2 if passes else 1)
 
 
+# aquarium:end part database-servers
+
+
 def test_the_start_leaves_the_database_to_the_command_and_needs_one(tmp_path: Path) -> None:
     by_command = Gateway(tmp_path / "command", settings=_with(migrate="command"))
     by_command.add("0001_runs.py", FIRST)
@@ -389,7 +404,11 @@ def test_the_start_leaves_the_database_to_the_command_and_needs_one(tmp_path: Pa
     assert by_command.connects == 0
     assert by_command.migrations.schema().state == "outdated"  # until `migrate external`
     by_command.database.close()
-    none = ExternalDatabase(_with(host=""), lambda: pytest.fail("the secret is read"))
+    none = ExternalDatabase(
+        _with(host=""),  # aquarium:part database-servers
+        # aquarium:without database-servers _with(name=""),
+        lambda: pytest.fail("the secret is read"),  # aquarium:part database-servers
+    )
     files = ConfigFiles(tmp_path, reserve=0)
     ExternalMigrations(none, stamp=tmp_path / STAMP, files=files).at_start(None)
     assert not (tmp_path / STAMP).exists()
@@ -397,11 +416,11 @@ def test_the_start_leaves_the_database_to_the_command_and_needs_one(tmp_path: Pa
 
 def _with(**changes: str) -> ExternalDbSettings:
     values = {
-        "host": SETTINGS.host,
-        "port": SETTINGS.port,
+        "host": SETTINGS.host,  # aquarium:part database-servers
+        "port": SETTINGS.port,  # aquarium:part database-servers
         "name": SETTINGS.name,
-        "user": SETTINGS.user,
-        "dialect": SETTINGS.dialect,
+        "user": SETTINGS.user,  # aquarium:part database-servers
+        "dialect": SETTINGS.dialect,  # aquarium:part database-servers
         "migrate": SETTINGS.migrate,
         "pool_size": SETTINGS.pool_size,
         "max_overflow": SETTINGS.max_overflow,
@@ -424,6 +443,7 @@ def test_the_fingerprint_follows_the_revision_files(tmp_path: Path) -> None:
     assert fingerprint(tmp_path) != empty
 
 
+@pytest.mark.texts
 def test_a_new_revision_holds_what_the_models_add(tmp_path: Path) -> None:
     versions = tmp_path / "versions"
     versions.mkdir()

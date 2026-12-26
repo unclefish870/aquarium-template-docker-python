@@ -165,6 +165,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 # The files the part of the gates that runs leaves out of its state, and those it keeps of them
 # (`leaves_out` and `keeps` in scripts/gates). A change of such a file does not run the part again.
+_PART = os.environ.get("AQUARIUM_PART", "")
 _LEFT_OUT = tuple(os.environ.get("AQUARIUM_PART_LEAVES_OUT", "").split())
 _KEPT = tuple(os.environ.get("AQUARIUM_PART_KEEPS", "").split())
 _read_although_left_out: list[str] = []  # by the running test and the fixtures made for it
@@ -188,13 +189,40 @@ def _imported_by_a_helper() -> bool:
     return False
 
 
+_COMPILED = re.compile(r"__pycache__/([^/]+)\.cpython-\d+(?:-pytest-[\d.]+)?\.pyc$")
+
+
+def _starts_here(arguments: tuple[object, ...]) -> bool:
+    """Whether a program starts that works in the repository or is one of its scripts.
+
+    The linker's cache, which `ctypes` asks for the path of a library, is none.
+    """
+    _, command, folder, _ = arguments
+    words = command if isinstance(command, (list, tuple)) else [command]
+    if str(words[0]).endswith("/ldconfig"):
+        return False
+    if any(str(word).startswith(f"{ROOT}/scripts/") for word in words):
+        return True
+    return os.path.realpath(str(folder or ".")) == str(ROOT)
+
+
 def _watch_reads(event: str, arguments: tuple[object, ...]) -> None:
+    if not (_collected or _all_collected):
+        return
+    if event == "subprocess.Popen" and _PART == "quick" and _starts_here(arguments):
+        # What it reads there is not seen from here: it may be every text.
+        name = "whatever the program it starts in the repository reads"
+        if not (_collected and _imported_by_a_helper()):
+            _note(name)
+        return
     if event != "open" or not isinstance(arguments[0], (str, os.PathLike)):
         return
     path = os.fspath(arguments[0])
-    if not isinstance(path, str) or not (_collected or _all_collected):
+    if not isinstance(path, str):
         return
     name = os.path.abspath(path).removeprefix(f"{ROOT}/")  # noqa: PTH100 - fast, without touching the file
+    # a compiled module stands for its source, which Python does not open then
+    name = _COMPILED.sub(r"\1.py", name)
     # a file of a variant counts as at its place in the program, as in scripts/gates
     placed = re.sub(r"^variants/[^/]+/", "", name)
     if name.startswith("/") or not any(fnmatch.fnmatchcase(placed, one) for one in _LEFT_OUT):
@@ -203,12 +231,13 @@ def _watch_reads(event: str, arguments: tuple[object, ...]) -> None:
         if _collected and _imported_by_a_helper():
             _read_by_helpers.append(name)
             return
-        by = (
-            _read_by_import.setdefault(_collected[-1], [])
-            if _collected
-            else _read_although_left_out
-        )
-        by.append(name)
+        _note(name)
+
+
+def _note(name: str) -> None:
+    """Remembers for the test, or the module that is collected, what it read although left out."""
+    by = _read_by_import.setdefault(_collected[-1], []) if _collected else _read_although_left_out
+    by.append(name)
 
 
 if _LEFT_OUT:
@@ -236,7 +265,8 @@ def pytest_collection_finish() -> None:
 def _the_part_reads_only_what_its_state_holds(request: pytest.FixtureRequest) -> Iterator[None]:
     """QUA-14: fails the test that reads a file whose change would not run it again.
 
-    What its module read on import and what a fixture for several tests read counts as well.
+    What its module read on import and what a fixture for several tests read counts as well. In the
+    part `quick` that are the texts of the repository, which tests with the marker `texts` read.
     """
     yield
     read = {
@@ -247,7 +277,10 @@ def _the_part_reads_only_what_its_state_holds(request: pytest.FixtureRequest) ->
     _read_although_left_out.clear()
     if read:
         names = ", ".join(sorted(read))
-        pytest.fail(f"the test reads {names}, which its part of scripts/gates leaves out (QUA-14)")
+        marked = "; one that needs it carries the marker `texts`" if _PART == "quick" else ""
+        pytest.fail(
+            f"the test reads {names}, which its part of scripts/gates leaves out (QUA-14){marked}"
+        )
 
 
 @pytest.fixture(autouse=True)
@@ -332,9 +365,9 @@ class Answer(io.StringIO):
 
 @pytest.fixture(autouse=True, scope="session")
 def _temporary_files(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
-    """Temporary files, such as the rack caches (DAT-18), in pytest's folder, which it removes.
+    """Temporary files, such as the caches of the processes, in pytest's folder, which it removes.
 
-    Child processes inherit `TMPDIR`, so that they find the cache of their parent. Python's
+    Child processes inherit `TMPDIR`, so that they find the files of their parent. Python's
     `multiprocessing` temp dir (used by forkserver sockets) is initialized first in the stable
     system temp dir so pytest's session rotation never deletes it between mutmut's runs.
     """
@@ -398,6 +431,7 @@ def _databases_allowed() -> Iterator[None]:
     database_engine.allow_again()
 
 
+# aquarium:begin part rack-cache
 @pytest.fixture(autouse=True)
 def _cache_shards_closed() -> Iterator[None]:
     """Closes the connections to the rack cache's shards a test opened (DAT-18).
@@ -409,6 +443,9 @@ def _cache_shards_closed() -> Iterator[None]:
     from app.platform import cache_shards  # noqa: PLC0415 - diskcache loads Django
 
     cache_shards.close_all()
+
+
+# aquarium:end part rack-cache
 
 
 @pytest.fixture(autouse=True)

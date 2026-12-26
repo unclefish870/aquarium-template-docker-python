@@ -176,12 +176,12 @@ descriptions in `--help --json` are always in English plus the UI languages (CLI
 stay gettext (FMT-13). A new `ui.language` applies at once in every process, wherever it was set: each one reads the
 stored settings again when their version changed (FMT-07, ARC-01).
 
-The names of Aquarium's parts are never translated: in every language a text says Steward, Watcher, Scribe, Regulator
-(the capacity regulator, the memory regulator), Halo with the blade cache and the rack cache, the gateways, Sanctum,
-The Glass Wall, The Aquarium Principles, Aquarium Core, Aquarium CLI and Deputy. A German sentence writes them by its
-own rules (capitalized, declined: „des Watchers“), compounds with a hyphen („Web-Steward“); everyday words stay
-German. So the interface, the CLI, the logs and the docs name each part the same, and a name from the screen is found
-in the docs.
+The names of Aquarium's parts are never translated: in every language a text says Steward, Watcher, Regulator (the
+capacity regulator, the memory regulator), Halo with the blade cache and the rack cache, the gateways, Sanctum, The
+Glass Wall, The Aquarium Principles, Aquarium Core, Aquarium CLI, Deputy and the names of the variant's own processes. A
+German sentence writes them by its own rules (capitalized, declined: „des Watchers“), compounds with a hyphen
+(„Web-Steward“); everyday words stay German. So the interface, the CLI, the logs and the docs name each part the same,
+and a name from the screen is found in the docs.
 
 
 **Why.** Texts in code cannot be translated or corrected without a code change, and they drift between interfaces. One

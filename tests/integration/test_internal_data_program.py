@@ -231,7 +231,7 @@ def test_the_clean_up_removes_old_jobs_exports_and_leftovers(
     assert logged(events, Event.DATA_PRUNED)["part_files"] == 1
     # The log masks a field whose name holds a word like "token" (LOG-11): a count must not hide.
     counts = logged(events, Event.DATA_PRUNED)
-    assert "oauth_rows" in counts
+    assert "oauth_rows" in counts  # aquarium:block external-access
     assert not [key for key in counts if any(word in key for word in log_module._SENSITIVE)]
 
 

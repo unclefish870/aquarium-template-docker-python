@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import tomllib
@@ -34,7 +35,9 @@ from blocks import (
     ROOT,
     TEMPLATE,
     files,
+    goes_with,
     in_app,
+    owner,
     owners,
     placed,
     sources,
@@ -42,6 +45,9 @@ from blocks import (
     with_dependents,
 )
 from documents import GENERATED, LANGUAGES, PART_HEADINGS, WORKING_LANGUAGE
+
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
 
 SKILLS = ROOT / ".agents" / "skills"
 MAIN_SKILL = SKILLS / "aquarium-main"
@@ -55,7 +61,7 @@ TOOL_NAMES = frozenset(
         "colada",
         "compose",
         "croniter",
-        "diskcache",
+        "diskcache",  # aquarium:part rack-cache
         "django",
         "docker",
         "echarts",
@@ -92,6 +98,8 @@ SHIPPED_LICENSE_TEXTS = (
     "config/build/bundled_runtime.toml",
     "reference/seed/reference.tinydb",  # aquarium:variant reef
 )
+# The variants of the family in the order they are named in; the template has the first ones.
+FAMILY = ("cove", "reef", "atoll")
 POINTER = (
     "# Project instructions\n\n"
     "This project follows AGENTS.md in the repository root. "
@@ -103,18 +111,18 @@ POINTER = (
 def test_every_file_has_exactly_one_owner() -> None:
     by_owner = owners()
     for name in files():
-        matches = [owner for owner, globs in by_owner.items() if prune.matches_any(name, globs)]
-        if any(owner.startswith("variant.") for owner in matches):
-            # In a project a variant's file lies at its place, where a glob of the core may reach.
-            matches = [owner for owner in matches if owner != "core"]
+        matches = [one for one, globs in by_owner.items() if prune.matches_any(name, globs)]
+        if any(one.startswith(("variant.", "part.")) for one in matches):
+            # Where a file of a variant or a part lies in a project, a glob of the core may reach.
+            matches = [one for one in matches if one != "core"]
         assert len(matches) == 1, f"{name}: {matches or 'no owner'} (BLK-03)"
 
 
 def test_every_glob_matches_a_file() -> None:
     paths = [PurePosixPath(name) for name in files()]
-    for owner, globs in owners().items():
+    for one, globs in owners().items():
         for glob in globs:
-            assert any(path.full_match(glob) for path in paths), f"{owner}: {glob} matches nothing"
+            assert any(path.full_match(glob) for path in paths), f"{one}: {glob} matches nothing"
 
 
 def test_block_markers_are_balanced_and_name_real_blocks() -> None:
@@ -149,7 +157,8 @@ def test_no_shell_script_calls_a_function_its_pruned_copy_lost() -> None:
     """QUA-13: a shell function inside a block is called only inside that block (BLK-03).
 
     The setup step removes the block's lines; a call left outside would fail in the project with
-    "command not found", where no test of the template runs the script.
+    "command not found", where no test of the template runs the script. What stays is whole: bash
+    reads it without an error.
     """
     lost: list[str] = []
     for name in files():
@@ -162,6 +171,15 @@ def test_no_shell_script_calls_a_function_its_pruned_copy_lost() -> None:
                 continue
             tag = (found.group(2), found.group(3))
             pruned = prune.without_markers(content, {tag})
+            read = subprocess.run(
+                ["bash", "-n"],  # noqa: S607 - bash from PATH reads the script and runs nothing
+                input=pruned,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if read.returncode != 0:
+                lost.append(f"{name}: broken without {tag[0]} {tag[1]}: {read.stderr[:200]}")
             kept = set(_SHELL_FUNCTION.findall(pruned))
             code = "\n".join(line.split("#", 1)[0] for line in pruned.splitlines())
             lost.extend(
@@ -173,63 +191,119 @@ def test_no_shell_script_calls_a_function_its_pruned_copy_lost() -> None:
 
 
 def test_core_files_name_blocks_only_on_marked_lines() -> None:
-    """QUA-13: removing a block leaves no orphan in the core (BLK-03).
+    """QUA-13: removing a block or a part leaves no orphan in the files that stay (BLK-03).
 
-    A block's identifier may stand only on a line marked for that block, or for a block that
-    requires it and so goes with it.
+    An identifier may stand only on a line that goes with its owner: marked for it, for a block that
+    requires it, or in a file of either, or on one no project keeps. The files of the blocks count
+    too for a part. In a project the parts of its variant belong to it for good, without a mark.
     """
-    core = owners()["core"]
-    # Generated, the manifest itself, texts, which prune removes by their prefixes, and the rule
-    # files, which describe every block and stay unchanged in every project (PRI-06).
-    skipped = {
-        "docs/cli.md",
-        "docs/openapi.json",
-        "frontend/src/api/generated.ts",
-        "config/build/blocks.toml",
+    kinds = {"core": {"block"}}
+    if not prune.is_settled(ROOT):
+        owners_with_parts = ("block", "variant", "project")
+        kinds = {"core": {"block", "part"}, **{kind: {"part"} for kind in owners_with_parts}}
+    # Texts, which prune removes by their prefixes, and the rule files, which describe every block
+    # and stay unchanged in every project (PRI-06).
+    elsewhere = ("config/frontend/i18n/", ".agents/skills/aquarium-", "chat/")
+    # Generated, or the register itself. What else prune keeps by lists of its own may name a part,
+    # never a block.
+    registers = {"docs/cli.md", "docs/openapi.json", "frontend/src/api/generated.ts"}
+    registers |= {"config/build/blocks.toml"}
+    identifiers = {
+        (kind, name): (goes_with(kind, name), entry.get("identifiers", []))
+        for kind in ("block", "part")
+        for name, entry in BLOCKS.get(kind, {}).items()
     }
-    block_identifiers = [
-        (identifier, name)
-        for name, block in BLOCKS.get("block", {}).items()
-        for identifier in block.get("identifiers", [])
-    ]
+    wrong: list[str] = []
     for name in files():
-        path = PurePosixPath(name)
         content = text(name)
-        if (
-            content is None
-            or name in skipped
-            or name.startswith(("config/frontend/i18n/", ".agents/skills/aquarium-", "chat/"))
-        ):
+        kind, _, owned_by = (owner(name) or "").partition(".")
+        if content is None or name in registers or name.startswith(elsewhere):
             continue
-        if not any(path.full_match(glob) for glob in core):
-            continue
-        for number, line, marker in _lines_with_markers(content):
-            wrong = [
-                f"{identifier} ({owner})"
-                for identifier, owner in block_identifiers
-                if identifier in line and (marker is None or marker not in with_dependents({owner}))
+        if name == "pyproject.toml":  # the packages of a part go by its list `requirements`
+            content = re.sub(r'(?m)^ +"[\w-]+==[^"]+",$', "", content)
+        due = [
+            (which, tags, names)
+            for which, (tags, names) in identifiers.items()
+            if which[0] in kinds.get(kind, ()) and (kind, owned_by) not in tags
+            if which[0] == "block" or name not in prune.SKIP_ORPHAN_FILES
+        ]
+        for number, line, marked in _lines_with_markers(content):
+            wrong += [
+                f"{name}:{number}: {identifier} ({which[1]}), marked {sorted(marked)}"
+                for which, tags, names in due
+                if not marked & {*tags, prune.TEMPLATE_MARKER}
+                for identifier in names
+                if identifier in line
             ]
-            assert not wrong, f"{name}:{number}: {wrong}, marked {marker}"
+    assert wrong == []
 
 
-def _lines_with_markers(text: str) -> list[tuple[int, str, str | None]]:
-    """Every line with the block it is marked for, `None` for an unmarked one."""
-    lines: list[tuple[int, str, str | None]] = []
-    region: str | None = None
+def _lines_with_markers(text: str) -> list[tuple[int, str, set[tuple[str, str]]]]:
+    """Every line with the blocks and parts it is marked for."""
+    lines: list[tuple[int, str, set[tuple[str, str]]]] = []
+    regions: list[tuple[str, str]] = []
     for number, line in enumerate(text.splitlines(), 1):
-        found = MARKER.search(line)
-        if found is None:
-            lines.append((number, line, region))
-            continue
-        if found.group(1) == "begin" and found.group(2) == "block":
-            region = found.group(3)
-        elif found.group(1) == "end" and found.group(2) == "block":
-            region = None
-        elif found.group(4) == "block":
-            lines.append((number, line, found.group(5)))
-        else:
-            lines.append((number, line, region))
+        markers = prune.markers_in(line)
+        for action, tag in markers:
+            if action == "begin":
+                regions.append(tag)
+            elif action == "end":
+                regions.remove(tag)
+        if all(action == "line" for action, _ in markers):
+            lines.append((number, line, {*regions, *prune.line_tags(line)}))
     return lines
+
+
+def _blocks_of(part: dict[str, Any]) -> set[str]:
+    """The block of a part, and those that go with it."""
+    blocks = with_dependents(set(part.get("requires", [])))
+    return {f"block.{block}" for block in blocks}
+
+
+def test_the_lines_of_a_part_stand_in_the_lines_of_its_block() -> None:
+    """A project that leaves the block out would keep them otherwise: its parts are not marked.
+
+    The same holds for a line of a program without the part, `aquarium:without <part> <line>`,
+    which counts only as a whole comment.
+    """
+    parts = BLOCKS.get("part", {})
+    without = re.compile(r"aquarium:without [\w-]")
+    wrong = []
+    for name in files():
+        content = text(name)
+        if content is None or "aquarium:" not in content:
+            continue
+        for number, line, marked in _lines_with_markers(content):
+            named = {which for kind, which in marked if kind == "part"}
+            if without.search(line):
+                named.add(prune.instead_of(line) or "?")
+            around = {".".join(tag) for tag in marked} | {owner(name)}
+            wrong += [
+                f"{name}:{number}: {one}: {line.strip()}"
+                for one in named
+                if one not in parts or ((blocks := _blocks_of(parts[one])) and not blocks & around)
+            ]
+    assert wrong == []
+
+
+def test_what_only_some_variants_have_names_variants_of_the_family() -> None:
+    """`variants` in blocks.toml: a misspelled name would take the part from every program."""
+    blocks, parts = BLOCKS.get("block", {}), BLOCKS.get("part", {})
+    for name, entry in [*blocks.items(), *parts.items()]:
+        # All of them would say what holds without the key.
+        if "variants" in entry or name in parts:
+            assert 0 < len(entry["variants"]) < len(FAMILY), name
+            assert entry["variants"] == [one for one in FAMILY if one in entry["variants"]], name
+    assert set(BLOCKS.get("variant", {})) <= set(FAMILY)
+    for name, part in parts.items():
+        about = part["about"]
+        assert len(about) > 30 and about[0].isupper() and about.endswith("."), name
+        assert part["identifiers"], name
+        assert set(part.get("requires", [])) <= set(blocks), name
+
+
+# What may stand in a region: what a block's lines lack in some variants, and a block in a part.
+_NESTED = {("block", "part"), ("block", "variant"), ("part", "block")}
 
 
 def _check_markers(name: str, text: str) -> None:
@@ -238,6 +312,7 @@ def _check_markers(name: str, text: str) -> None:
         "block": set(BLOCKS.get("block", {})),
         "language": set(BLOCKS.get("language", {})),
         "pointer": set(BLOCKS.get("pointer", {})),
+        "part": set(BLOCKS.get("part", {})),
         # The parts that speak only about the template have no name (SET-04).
         "template": {""},
         # The lines that only the folder of the variants needs are marked `layout`.
@@ -249,7 +324,7 @@ def _check_markers(name: str, text: str) -> None:
             place = f"{name}:{number}"
             assert target in known[kind], f"{place}: unknown {kind} {target}"
             if action == "begin":
-                nested = open_tag is not None and open_tag[0] == "block" and kind == "variant"
+                nested = open_tag is not None and (open_tag[0], kind) in _NESTED
                 assert open_tag is None or nested, f"{place}: nested {kind} {target}"
                 outer, open_tag = open_tag, (kind, target)
             elif action == "end":
@@ -307,6 +382,7 @@ def test_the_python_packages_of_the_blocks_are_those_of_uv_lock() -> None:
         BLOCKS["core"],
         *([BLOCKS["project"]] if "project" in BLOCKS else []),
         *BLOCKS.get("block", {}).values(),
+        *BLOCKS.get("part", {}).values(),
         *BLOCKS.get("variant", {}).values(),
     ]
     listed_rt = {pkg for owner in entries for pkg in owner.get("requirements", [])}
@@ -324,6 +400,7 @@ def test_the_toolchain_entries_of_the_blocks_are_those_of_targets_toml() -> None
         BLOCKS["core"],
         *([BLOCKS["project"]] if "project" in BLOCKS else []),
         *BLOCKS.get("block", {}).values(),
+        *BLOCKS.get("part", {}).values(),
         *BLOCKS.get("variant", {}).values(),
     ]
     listed = {item for owner in entries for item in owner.get("toolchain", [])}
@@ -340,10 +417,8 @@ def test_the_toolchain_entries_of_the_blocks_are_those_of_targets_toml() -> None
 def test_no_file_becomes_empty_after_pruning_any_block() -> None:
     """BLK-03: a shared file never turns empty when a block's markers leave; prune deletes it."""
 
-    all_blocks = set(BLOCKS.get("block", {}))
-    all_languages = set(BLOCKS.get("language", {}))
-    removed = {("block", name) for name in all_blocks} | {
-        ("language", name) for name in all_languages
+    removed = {
+        (kind, name) for kind in ("block", "language", "part") for name in BLOCKS.get(kind, {})
     }
     core_globs = BLOCKS["core"].get("files", [])
     emptied = []
@@ -474,7 +549,9 @@ def test_every_build_context_source_of_the_dockerfile_passes_dockerignore() -> N
 
 def test_block_text_prefixes_exist() -> None:
     keys = set(load_texts(ROOT / "config" / "frontend" / "i18n")["en"])
-    named = [*BLOCKS.get("block", {}).items(), *BLOCKS.get("language", {}).items()]
+    named = [
+        entry for kind in ("block", "language", "part") for entry in BLOCKS.get(kind, {}).items()
+    ]
     for name, block in named:
         for prefix in block.get("texts", []):
             assert any(key == prefix or key.startswith(f"{prefix}.") for key in keys), name
@@ -1059,10 +1136,9 @@ def test_the_check_for_a_second_word_finds_each_kind() -> None:
     assert _second_word(lines) == [1, 2, 3, 4, 5, 6, 7]
 
 
-# DAT-18: the levels of the cache are Halo 1, the blade cache, Halo 2, the rack cache, and Halo 3,
-# the fleet cache; "Halo" always written out. Numbered levels would read as the CPU's caches, a
-# short form as HTML's headings or HTTP/2, and the earlier names of the levels as other caches.
-# The words are put together, so that this file is checked too.
+# DAT-18: the levels of the cache are called by Halo, and "Halo" is always written out. Numbered
+# levels would read as the CPU's caches, a short form as HTML's headings or HTTP/2, and the earlier
+# names of the levels as other caches. The words are put together, so that this file is checked too.
 _LEVEL_NAMES = [
     "sha" + "red",
     "pro" + "cess",
@@ -1079,7 +1155,7 @@ def _old_level(lines: list[str]) -> list[int]:
 
 
 def test_no_file_names_a_level_of_the_cache_but_by_halo() -> None:
-    """DAT-18: Halo 1, the blade cache; Halo 2, the rack cache; Halo 3, the fleet cache."""
+    """DAT-18: the levels are Halo with their number, the first the blade cache."""
     found = []
     for name in files():
         if name.startswith(
@@ -1103,7 +1179,7 @@ def test_the_check_for_an_old_level_name_finds_each_kind() -> None:
         "kept in " + "L" + "2",
         "Halo " + "H" + "1",
         f"each {process}'s own cache",  # not a name, allowed
-        "Halo 1, the blade cache; Halo 2, the rack cache",  # allowed
+        "Halo 1, the blade cache; Halo 3, the fleet cache",  # allowed
         "<h1>, h2 and HTTP/2",  # allowed
     ]
     assert _old_level(lines) == [1, 2, 3, 4, 5, 6, 7]
@@ -2351,8 +2427,8 @@ def test_every_status_number_and_yes_no_column_has_its_limits() -> None:
     assert missing == []
 
 
-# Files that may make a table outside the migrations: only the marker of a restore that MariaDB and
-# MySQL cannot hold in one transaction, gone again once the restore ends (BAK-04).
+# Files that may make a table outside the migrations: only the marker of a restore that the database
+# cannot hold in one transaction, gone again once the restore ends (BAK-04).
 _MAKES_TABLES = tuple(f"src/app/{folder}replacing.py" for folder in _GATEWAY_FOLDER)
 
 
@@ -2409,6 +2485,8 @@ def test_the_browser_sends_pieces_as_large_as_the_server_takes() -> None:
 
 
 _SELF_PROVIDED_FIELDS = 7
+# The markers after a row, for what not every program has.
+_MARKERS = re.compile(r"\s*<!-- aquarium:.*-->\s*$")
 
 
 def _self_provided_rows(doc_text: str) -> dict[str, list[str]]:
@@ -2420,7 +2498,7 @@ def _self_provided_rows(doc_text: str) -> dict[str, list[str]]:
     for line in part.splitlines():
         if not line.startswith("| `"):
             continue
-        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        cells = [cell.strip() for cell in _MARKERS.sub("", line).strip("|").split("|")]
         match = re.match(r"`([a-z0-9][a-z0-9._-]*)`\s+\S+", cells[0])
         if match:
             rows[match.group(1)] = cells
@@ -2705,7 +2783,7 @@ def test_dependabot_covers_every_ecosystem_with_cooldown_and_groups() -> None:
     """REL-02, CTR-05: Dependabot covers the packages and actions with >= 5-day cooldown and groups.
 
     The template keeps the file among the setup's templates; `scripts/setup apply` writes it to
-    `.github/` of a project on GitHub. Images and PostgreSQL follow `targets.toml`, not Dependabot.
+    `.github/` of a project on GitHub. Images follow `targets.toml`, not Dependabot.
     """
     dep_path = ROOT / ".github/dependabot.yml"
     if not dep_path.is_file():

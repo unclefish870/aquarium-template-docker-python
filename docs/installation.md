@@ -332,8 +332,9 @@ folder `.secrets/` closed to other users of the host (`chmod 700`). After changi
 <!-- aquarium:begin block external-db -->
 ## External database
 
-The program's own external database ([data.md](data.md)) is switched on in `.env` (copy `.env.example`):
+The program's own external database ([data.md](data.md)) is switched on in `.env` (copy `.env.example`).
 
+<!-- aquarium:begin part database-servers -->
 - **With a server of `compose.database.yaml`:** `COMPOSE_FILE=compose.yaml:compose.database.yaml`, `DB_HOST=db` and
   one of the three below; `DB_NAME` and `DB_USER` name the database and its user, which the server creates at its
   first start. The server runs with the program, without a published port, in a network of its own, and keeps its data
@@ -349,17 +350,22 @@ The program's own external database ([data.md](data.md)) is switched on in `.env
   `DB_USER` of that server, `DB_DIALECT` unless it is PostgreSQL, and `DB_PORT` when it listens on another port than
   usual. MariaDB needs version 10.11 or newer, MySQL 8.4 or newer. Give the program a user of its own with every right
   on its own database, never a superuser.
-- **With a SQLite file:** `DB_DIALECT=sqlite` and `DB_NAME` as the absolute path of the file, for example
-  `/external-db/photos.sqlite`; no host, no user, no password and no `compose.database.yaml`. Give its folder a mount
-  of its own in the service `app` of `compose.yaml`, such as `- ./external-db:/external-db`; the folder must belong to
-  the user the container runs as, because SQLite keeps two more files beside the database. It must lie on a local disk:
-  the program refuses a network share and a FUSE file system (`external_db_file_network`), so on Unraid name the disk
-  or the pool (`/mnt/cache/…`), never `/mnt/user/…`.
 
-On PostgreSQL and SQLite the program migrates its tables at every start. With `DB_MIGRATE=command` it leaves that to an
-administrator's `migrate external` and refuses to work on tables of an older version until then. On MariaDB and MySQL
-it always waits for `migrate external`, after the first start and after every update that changes a table: they cannot
-take back a migration that fails halfway.
+<!-- aquarium:end part database-servers -->
+- **With a SQLite file:** `DB_NAME` as the absolute path of the file, for example `/external-db/photos.sqlite`; it
+  needs no password.
+  Set `DB_DIALECT=sqlite` as well, and leave out the host, the user and `compose.database.yaml`. <!-- aquarium:part database-servers -->
+  Give its folder a mount of its own in the service `app` of `compose.yaml`, such as `- ./external-db:/external-db`;
+  the folder must belong to the user the container runs as, because SQLite keeps two more files beside the database. It
+  must lie on a local disk: the program refuses a network share and a FUSE file system (`external_db_file_network`), so
+  on Unraid name the disk or the pool (`/mnt/cache/…`), never `/mnt/user/…`.
+
+The program migrates its tables at every start. With `DB_MIGRATE=command` it leaves that to an administrator's
+`migrate external` and refuses to work on tables of an older version until then.
+<!-- aquarium:begin part database-servers -->
+
+On MariaDB and MySQL it always waits for `migrate external`, after the first start and after every update that changes a
+table: they cannot take back a migration that fails halfway.
 
 The password reaches the program in one of two ways; both are fine, choose one:
 
@@ -385,12 +391,13 @@ together may reach processes × (`pool_size` + `max_overflow`); keep that below 
 
 The connection to a server is encrypted when the server offers it, but the program does not check the server's
 certificate. Keep the way to the server inside a network you trust.
+<!-- aquarium:end part database-servers -->
 
 While the database cannot be reached, the program runs on: `status`, the status page and `/metrics` name it, `health`
 stays healthy, and only the commands that need it fail (`external_db_unavailable`, exit code `4`). A backup needs it
 ([backup.md](backup.md)): start the database before an update, so that the backup before the update can export it. Each
-backup also needs room on `/config` for the export of the database's tables. From one database to another:
-[data.md](data.md#moving-to-another-database).
+backup also needs room on `/config` for the export of the database's tables.
+From one database to another: [data.md](data.md#moving-to-another-database). <!-- aquarium:part database-servers -->
 
 <!-- aquarium:end block external-db -->
 ## Companion services
@@ -419,9 +426,9 @@ then migrates (event `update_started`). Because the previous container ended cle
 state before the update.
 <!-- aquarium:begin block external-db -->
 
-The external database is migrated last: on PostgreSQL and in a SQLite file by the start, under the same guard
-([data.md](data.md)). On MariaDB and MySQL, which cannot take a failed migration back, the start leaves it alone: run
-`migrate external` after the update; until then the commands that need the database fail (`external_db_outdated`).
+The external database is migrated last, by the start and under the same guard ([data.md](data.md)).
+On MariaDB and MySQL, which cannot take a failed migration back, the start leaves it alone: run `migrate external` <!-- aquarium:part database-servers -->
+after the update; until then the commands that need the database fail (`external_db_outdated`). <!-- aquarium:part database-servers -->
 <!-- aquarium:end block external-db -->
 
 **When an update fails.** If a migration fails, the databases are put back as they were (`update_rolled_back`, which
@@ -477,9 +484,11 @@ fields.
 | `TZ` | your time zone, for example `Europe/Berlin` |
 | Secrets | each one as a read-only file at `/run/secrets/<name>` ([configuration.md](configuration.md#secrets)) |
 | Stop timeout | 60 seconds, so that a running job may end and save its state |
-| tmpfs `/run/aquarium` | `size=33%` with the mode 1777, as `compose.yaml` mounts it: the cache every process shares; the size is only a ceiling, a third of the host's memory, which the kernel measures at each start and which reserves nothing (the memory regulator gives the cache at most half of it), at least 64 MiB; the program does not start without it (`cache_not_tmpfs`) |
+| tmpfs `/run/aquarium` | `size=33%` with the mode 1777, as `compose.yaml` mounts it: the folder in which the processes meet; the size is only a ceiling, a third of the host's memory, which the kernel measures at each start and which reserves nothing |
+| Cache on `/run/aquarium` | the cache every process shares lies on this tmpfs, and the memory regulator gives it at most half; the tmpfs has at least 64 MiB, and the program does not start without it (`cache_not_tmpfs`) | <!-- aquarium:part rack-cache -->
 | Shared memory (`shm_size`) | `1g`, as `compose.yaml` sets it: the database engine maps the files its processes share into `/dev/shm`; a ceiling that reserves nothing. Docker's own 64 MiB are too little: the program does not start below the files of three databases whole (`shm_too_small`) |
-| Caps | `WEB_MAX_WORKERS` and `JOBS_MAX_PARALLEL`, optional and empty ([operations.md](operations.md#capacity-and-memory)) |
+| Cap on the jobs | `JOBS_MAX_PARALLEL`, optional and empty ([operations.md](operations.md#capacity-and-memory)) |
+| Cap on the web workers | `WEB_MAX_WORKERS`, optional and empty | <!-- aquarium:part worker-limit -->
 | Health check | keep the one of the image; the system then shows whether the program is healthy |
 
 The systems that take a Compose file take the settings as `compose.yaml` writes them, with `image:` and the fixed
@@ -512,10 +521,11 @@ The program runs as one container from the Docker tab ("Add Container"):
 | Port | container port `8080` to a free port of the server |
 | Path `/config` | a folder on the pool by its own path, `/mnt/cache/appdata/<program>`; never `/mnt/user/…`, whose FUSE file system the program refuses for `/config` (`config_volume_fuse`), and never a share of another server |
 | Path `/data` | a share, for example `/mnt/user/<program>`, on another disk than `/config`, so that the backups survive that disk |
-| Extra Parameters | `--user 99:100`, so that files on the shares belong to `nobody:users`; `--tmpfs /run/aquarium:size=33%,mode=1777`, the cache every process shares, without which the program does not start (the size is a ceiling, a third of the host's memory, at least 64 MiB); `--shm-size 1g`, the shared memory of the database engine (a ceiling as well); `--stop-timeout 60`, so that a running job may end and save its state before the container stops (Docker waits only 10 seconds otherwise) |
+| Extra Parameters | `--user 99:100`, so that files on the shares belong to `nobody:users`; `--tmpfs /run/aquarium:size=33%,mode=1777`, the folder in which the processes meet, never left out (the size is a ceiling, a third of the host's memory); `--shm-size 1g`, the shared memory of the database engine (a ceiling as well); `--stop-timeout 60`, so that a running job may end and save its state before the container stops (Docker waits only 10 seconds otherwise) |
 | Variable `TZ` | your time zone, for example `Europe/Berlin` |
 | Variable `WEB_ALLOWED_HOSTS` | the server's name, for example `tower.local`, if you open the program by name |
-| Variables `WEB_MAX_WORKERS`, `JOBS_MAX_PARALLEL` | optional caps among the advanced settings, empty by default ([operations.md](operations.md#capacity-and-memory)) |
+| Variable `JOBS_MAX_PARALLEL` | an optional cap among the advanced settings, empty by default ([operations.md](operations.md#capacity-and-memory)) |
+| Variable `WEB_MAX_WORKERS` | as `JOBS_MAX_PARALLEL`, for the web workers | <!-- aquarium:part worker-limit -->
 
 Unraid knows no Docker secrets. Put each secret into a file on the server, readable only by `root` and the container's
 user, and add it as a path to `/run/secrets/<name>`, read only ([configuration.md](configuration.md#secrets)). The
@@ -549,7 +559,7 @@ With an external database ([External database](#external-database)) it is still 
 <!-- aquarium:end block external-db -->
 <!-- aquarium:begin template -->
 
-A larger edition of Aquarium, Atoll, for work across several containers and machines is planned
+Aquarium Atoll, the large variant with several containers, is planned
 ([README](../README.md#what-is-next)).
 <!-- aquarium:end template -->
 

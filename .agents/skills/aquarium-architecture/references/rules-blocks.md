@@ -24,7 +24,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
   the catalog with its OpenAPI document and the TypeScript generator, signed in by the session, the workbench,
   accounts with their roles and sign-in protection, Playwright,
 - the core database, the job system with queue and schedules, and backup,
-- the reference database (DAT-09), TinyDB for the program's documents with the tool directory (DAT-07), parallel work
+- the reference database (DAT-09), the program's documents with the tool directory (DAT-07), parallel work
   inside a job (DAT-11), the protection of changed data with originals, undo log and `undo job` (DAT-12),
   notifications through Apprise (UI-16), the tool runner with one wrapper per external program (SEC-02), upload and
   download through `transfer` (UI-19), the CSV export of every list (DAT-06), charts and the log view (STK-02),
@@ -48,13 +48,16 @@ servers through their connections, so a program without them would lose kinds of
 
 ## BLK-02 Building blocks and what each contains
 
-**Rule.** Everything that is not a building block is the base: it comes with every program, is never asked for and
-never removed (BLK-01, STK-02). The building blocks are of two kinds:
+**Rule.** Everything that is neither a building block nor a part of the variant is the base: it comes with every
+program, is never asked for and never removed (BLK-01, STK-02). A part (`[part.<name>]` in `config/build/blocks.toml`:
+the rack cache, the cap on the web workers, the database servers of `external-db`) comes with the variant and is never
+asked for either. What a rule says about a part or a block holds for the variants that have it. The building blocks are
+of two kinds:
 
 - **Asked.** A function that does not depend on what the program is for, like a preference. The agent asks for each of
   them in every planning, through its mandatory item (PLN-05), and the block follows the answer. Only where the
-  confirmed requirements already call for the function is the question left out; `external_access` is asked always.
-  An asked block can be added or taken out again at any later time (BLK-05).
+  confirmed requirements already call for the function is the question left out; `external_access` is asked always, in
+  every variant that has the block. An asked block can be added or taken out again at any later time (BLK-05).
 - **By need.** A tool for one particular function of the interface. It is never offered as a question of its own. The
   agent keeps it when the plan foresees a function that needs it and it fits the interface concept, and lists it with
   that function under `building_blocks` (PLN-05, BLK-04).

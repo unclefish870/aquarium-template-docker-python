@@ -447,6 +447,7 @@ describe("the page About", () => {
       repository: "https://github.com/unclefish870/aquarium-template-docker-python",
       license: "MIT",
       copyright: "Copyright (c) 2026 Andreas Manz [unclefish870]",
+      variant: "",
     },
     banner: "><>\n><(((o> built with Aquarium",
     components: [
@@ -574,6 +575,13 @@ describe("the page About", () => {
     const { wrapper } = await mountApp("/about");
     expect(wrapper.find("#about-system-title").exists()).toBe(false);
     expect(wrapper.find("#about-tools-title").exists()).toBe(false);
+  });
+
+  it("names the variant of the family the program is made from (REL-12)", async () => {
+    about({ ...ABOUT, aquarium: { ...ABOUT.aquarium, variant: "reef" } });
+    const { wrapper } = await mountApp("/about");
+    expect(wrapper.find(".card-footer a").text()).toBe("Aquarium Reef");
+    expect(wrapper.find(".datagrid").text()).toContain("Aquarium Reef");
   });
 
   it("heads with the banner for the eyes and names the program, its license and Aquarium", async () => {

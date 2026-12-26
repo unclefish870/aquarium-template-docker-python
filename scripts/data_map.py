@@ -7,7 +7,7 @@ database and what a backup leaves out (DAT-17).
 
 import re
 import tomllib
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -36,7 +36,7 @@ _WHERE = {
 }
 _TEXTS = ("purpose", "kept", "module")
 _FIELDS = ("name", "kind", "where", "module", "purpose", "kept", "backup")
-_BLOCK = re.compile(r"aquarium:(begin|end) block ([\w-]+)")
+_REGION = re.compile(r"aquarium:(begin|end) ((?:block|part|variant) [\w-]+)")
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,7 +52,7 @@ class Place:
         purpose: What it holds.
         kept: How long, or what bounds it (DAT-17).
         backup: Whether a backup holds it, with the default settings.
-        block: The building block whose region holds the entry, if any.
+        regions: The regions of blocks.toml around the entry.
     """
 
     name: str
@@ -62,7 +62,8 @@ class Place:
     purpose: str
     kept: str
     backup: bool
-    block: str | None = None
+    # The regions of blocks.toml around the entry, as their markers name them: `block external-db`.
+    regions: tuple[str, ...] = ()
 
     @property
     def folder(self) -> bool:
@@ -91,7 +92,8 @@ def load(root: Path) -> tuple[Place, ...]:
     if problems:
         raise ValueError("; ".join(problems))
     places = tuple(
-        Place(**entry, block=block) for entry, block in zip(entries, _blocks(text), strict=True)
+        Place(**entry, regions=around)
+        for entry, around in zip(entries, _regions(text), strict=True)
     )
     problems = check(places)
     if problems:
@@ -229,7 +231,7 @@ def table_mismatches(places: Iterable[Place], tables: Iterable[str]) -> list[str
 
 
 def table(places: Iterable[Place], *, backup: bool) -> str:
-    """A table of docs/data.md, a block's row with its marker.
+    """A table of docs/data.md, a row inside a region of blocks.toml with its marker.
 
     Args:
         places: The entries of the table.
@@ -247,18 +249,31 @@ def table(places: Iterable[Place], *, backup: bool) -> str:
             cells.append("yes" if place.backup else "no")
         else:
             cells.insert(1, f"`{place.where}`")
-        marker = f" <!-- aquarium:block {place.block} -->" if place.block else ""
-        lines.append("| " + " | ".join(cells) + " |" + marker)
+        lines.append(" ".join(["| " + " | ".join(cells) + " |", *line_markers(place.regions)]))
     return "\n".join(lines) + "\n"
 
 
-def _blocks(text: str) -> list[str | None]:
-    """The building block of every `[[place]]`, in order, `None` outside a block's region."""
-    found, inside = [], None
+def lines_with_regions(text: str) -> Iterator[tuple[str, tuple[str, ...]]]:
+    """Every line but the markers, with the regions of blocks.toml around it, the outer one first.
+
+    A region is named as its markers name it: `block external-db`, `part worker-limit`.
+    """
+    around: list[str] = []
     for line in text.splitlines():
-        marker = _BLOCK.search(line)
-        if marker is not None:
-            inside = marker[2] if marker[1] == "begin" else None
-        elif line.strip() == "[[place]]":
-            found.append(inside)
-    return found
+        marker = _REGION.search(line)
+        if marker is None:
+            yield line, tuple(around)
+        elif marker[1] == "begin":
+            around.append(marker[2])
+        else:
+            around.remove(marker[2])
+
+
+def line_markers(regions: Iterable[str]) -> list[str]:
+    """The markers for one line of Markdown that belongs to these regions."""
+    return [f"<!-- aquarium:{region} -->" for region in regions]
+
+
+def _regions(text: str) -> list[tuple[str, ...]]:
+    """The regions around every `[[place]]`, in order."""
+    return [around for line, around in lines_with_regions(text) if line.strip() == "[[place]]"]

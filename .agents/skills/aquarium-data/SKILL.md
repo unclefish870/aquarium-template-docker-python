@@ -1,6 +1,6 @@
 ---
 name: aquarium-data
-description: "Where every piece of data of an Aquarium program lives and how it is kept: the border between program data inside and working data outside, every piece of information the code needs in the internal databases (tables in SQLite through Django's ORM, documents in TinyDB through the Scribe, shipped reference data), the data map, tables, migrations, transactions under many writers, the files on /data through the file gateway, the external database through SQLAlchemy, caches, retention, exports, file formats, backup and restore. Use when: storing, reading or migrating data, adding a table, a document group, reference data, a folder or an external path, deciding where something lives or whether a value belongs in the code, choosing a format, touching exports, retention, backup or restore. Not for: the command, use case and job around the data (aquarium-backend), module boundaries and ports (aquarium-architecture), test levels and gates (aquarium-testing)."
+description: "Where every piece of data of an Aquarium program lives and how it is kept: the border between program data inside and working data outside, every piece of information the code needs in the internal databases (tables in SQLite through Django's ORM, documents through their one writer, shipped reference data), the data map, tables, migrations, transactions under many writers, the files on /data through the file gateway, the external database through SQLAlchemy, caches, retention, exports, file formats, backup and restore. Use when: storing, reading or migrating data, adding a table, a document group, reference data, a folder or an external path, deciding where something lives or whether a value belongs in the code, choosing a format, touching exports, retention, backup or restore. Not for: the command, use case and job around the data (aquarium-backend), module boundaries and ports (aquarium-architecture), test levels and gates (aquarium-testing)."
 license: MIT
 metadata:
   version: "1.5.0-rc.1"
@@ -15,7 +15,7 @@ Two things decide almost everything an agent does with data in an Aquarium progr
    on `/data`, in external paths or in an external database. Every piece of data is on exactly one side, and the side
    is decided before the first line of code (DAT-01).
 2. **The database first.** Everything the program keeps for itself or needs to know at runtime lives in the internal
-   databases: in a table of SQLite or a document of TinyDB, never as a list, a mapping or a file of its own in the code
+   databases: in a table of SQLite or a document, never as a list, a mapping or a file of its own in the code
    (DAT-15). The code asks the database. The agent does this on its own: no question to the user, no announcement.
 
 This skill belongs to the Aquarium skill pack. `aquarium-main` comes first: precedence, the binding rules summary and
@@ -59,8 +59,8 @@ kind goes:
 | The information | Place | Way |
 | --- | --- | --- |
 | relational, or written by several processes: accounts, rights, settings, the queue, schedules, events, audit, the program's own lookup tables and lists users keep | a table: `core.sqlite` for the base and its blocks, `program.sqlite` for the program's modules (DAT-03) | Django's ORM in an adapter `django_*.py` (DAT-11, DAT-14) |
-| document-like, read often and written seldom, one document per subject: the tool directory, an account's dashboard layouts, a description without a fixed structure | a document in `/config/documents/<group>.tinydb` | `platform/documents.py` to read, the Scribe to write (DAT-07) |
-| shipped with the code and never changed while the program runs: units, rates, mappings, categories, codes, media types | the reference database `reference.sqlite` from CSV seeds, shipped documents in `reference.tinydb` (DAT-09) | Django's ORM, read only |
+| document-like, read often and written seldom, one document per subject: the tool directory, an account's dashboard layouts, a description without a fixed structure | a document of a group in `/config/documents/` | `platform/documents.py` to read, the document writer to write (DAT-07) |
+| shipped with the code and never changed while the program runs: units, rates, mappings, categories, codes, media types | the reference database `reference.sqlite` from CSV seeds, shipped documents beside them (DAT-09) | Django's ORM, read only |
 | shipped and reviewed in Git, but needed in queries: the catalog, the texts | Git stays the source; the start mirrors it into the core database when its checksum changed (`platform/shipped.py`) | read from the database |
 | a value users change | `config/settings/settings.xml` defines it, the table `setting` holds it (FMT-07) | `SettingsOf` |
 | a value only developers set | `config/backend/app_config.yaml` | `Settings`, built at the start |
@@ -96,9 +96,9 @@ only when its reason names the code that depends on it. Cases: [guide-placement.
 | --- | --- | --- |
 | `modules/<module>/adapters/models.py`, `apps.py`, `migrations/` | the module's Django models in `program.sqlite`; the app derives from `ProgramApp` | every table of the module (§4) |
 | `modules/<module>/adapters/django_<thing>.py` | the store: the ORM behind the module's port | its store |
-| `modules/<module>/adapters/tinydb_<thing>.py` | a document store; the group `<module>` | a document group (§5) |
+| `modules/<module>/adapters/document_<thing>.py` | a document store; the group `<module>` | a document group (§5) |
 | `modules/<module>/adapters/sql_models.py`, `sql_<thing>.py` | tables and stores in the external database | with block `external-db` only (§6) |
-| `platform/reference/models.py`, `migrations/`; `reference/seed/<table>.csv`, `reference.tinydb` | the reference database and its seeds | shipped lookup data (§5) |
+| `platform/reference/models.py`, `migrations/`; `reference/seed/<table>.csv` | the reference database and its seeds | shipped lookup data (§5) |
 | `platform/orm.py` | `retrying`, `retried`, `translated`, `older`, `beyond` | nothing; every adapter uses them |
 | `platform/gateways/file_gateway/` | the only way to `/data` and the external paths | nothing; a module gets a `FileArea` through its port |
 | `platform/gateways/relational_gateway/` | the only engine, sessions, Alembic revisions in `migrations/versions/` | the revisions (`scripts/external_migration.py`) |
@@ -137,10 +137,10 @@ The full walk with code, the queries SQLite likes and the traps of the ORM:
 
 ## 5. Documents, reference data and mirrors
 
-- **Documents** (DAT-07): one group per module, `documents/<module>.tinydb`, its entry in the data map. Read through
-  `Documents.of(group_file(folder, GROUP))` in every process; write only through `transaction(...)` and the Scribe's
-  `write`: set a whole document under its ID or delete it. The ID comes from the subject (a hash of the account's
-  name), never from a counter; a document that several may change carries `version`, and the change names the
+- **Documents** (DAT-07): one group per module, one file in `/config/documents/`, its entry in the data map. Read
+  through `Documents.of(group_file(folder, GROUP))` in every process; write only through `transaction(...)` and the
+  writer's `write`: set a whole document under its ID or delete it. The ID comes from the subject (a hash of the
+  account's name), never from a counter; a document that several may change carries `version`, and the change names the
   version it read (`ChangedMeanwhileError`, 412). References: `document_layouts.py` (module `dashboard`),
   `document_tool_directory.py` (module `system`).
 - **Reference data** (DAT-09): a model in `platform/reference/models.py` with its migration, the rows as
@@ -172,7 +172,7 @@ Guide: [guide-outside.md](references/guide-outside.md).
 
 ## 7. Many writers, caches, bounds
 
-- **Every process writes at the same time** through sqlite-multiwriter: every write transaction runs in `retrying()`
+- **Every process writes** the databases, through the database engine: every write transaction runs in `retrying()`
   or `retried()` and may run again whole; nothing besides the database inside it (a file, a mail goes after the loop
   or into `transaction.on_commit()`); no `return`, `break` or `yield` inside a try; no open cursor
   (`QuerySet.iterator()`); no transaction across `core.sqlite` and `program.sqlite` (DAT-03, DAT-11).
@@ -223,10 +223,10 @@ All in the dev container through `scripts/dev`:
 | DAT-04 | Django's migrations, automatic at start after a backup; an update that fails is rolled back |
 | DAT-05 | All program data on the local `/config`; every other file through `ConfigFiles` |
 | DAT-06 | Every list exports as CSV, made as a job, kept five minutes for its account |
-| DAT-07 | TinyDB for document-like program information, written only by the Scribe |
+| DAT-07 | Documents for document-like program information, written only by their writer |
 | DAT-08 | Data that grows with the input is streamed, or collected in temporary SQLite |
 | DAT-09 | Reference data as CSV seeds in Git; the reference database is built |
-| DAT-11 | Many writers through sqlite-multiwriter; every write transaction can run again; parallel work measured |
+| DAT-11 | Many writers through the one database engine; every write transaction can run again; parallel work measured |
 | DAT-12 | Every operation that changes user data gets the safeguard the user chose |
 | DAT-13 | Working data in a database lives in an external one, through SQLAlchemy and Alembic |
 | DAT-14 | SQLite used to the full: settings, constraints, warm connections, short transactions |
@@ -258,8 +258,8 @@ ARC-09, ARC-14 (in `aquarium-architecture`); QUA-09, QUA-13 (in `aquarium-testin
 | `Model.save()` holding logic, signals for follow-up work | the use case does it; the adapter only stores |
 | `manage.py makemigrations`, a migration committed unread, a changed old migration | `scripts/migrations.py new`, read it; an old one never changes, a correction is a new one |
 | `open("/data/…")`, `Path(settings.DATA)`, `os.listdir` on working data | a `FileArea` from the port (DAT-01) |
-| `json.dump` to a file in `/config`, TinyDB opened in a module | `ConfigFiles`; documents through `platform/documents.py` and the Scribe (DAT-05, DAT-07) |
-| `table.insert()`, `update(increment(...))` in TinyDB | set the whole document under its ID, or delete it (DAT-07) |
+| `json.dump` to a file in `/config`, a file of `documents/` opened in a module | `ConfigFiles`; documents through `platform/documents.py` and their writer (DAT-05, DAT-07) |
+| a document inserted with a counted ID, or updated by a function | set the whole document under its ID, or delete it (DAT-07) |
 | Redis, Memcached, `LocMemCache`, `functools.lru_cache` over records | the cache of its kind in the directory, or none (DAT-18) |
 | a second Django database for working data, Django's ORM on PostgreSQL or MariaDB | the relational database gateway with SQLAlchemy (DAT-13) |
 | a URL with the password, `DATABASE_URL` | `DB_DIALECT`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and the secret `db_password` (DAT-13, SEC-05) |
@@ -273,7 +273,7 @@ ARC-09, ARC-14 (in `aquarium-architecture`); QUA-09, QUA-13 (in `aquarium-testin
 - A place on `/config`, a folder on `/data`, a table of the external database without its entry in the data map.
 - A relation or a transaction across `core.sqlite` and `program.sqlite`; a table of the program in the core.
 - A write transaction outside `retrying()`; a side effect inside it.
-- A document written past the Scribe, or changed by anything but set and delete.
+- A document written past the document writer, or changed by anything but set and delete.
 - Working data read or written past the file gateway or the relational database gateway; an external path cleaned up.
 - A table or store without a bound; working data removed by a rule the user did not state.
 - A cache as the only copy, or a second cache for the same data.

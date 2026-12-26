@@ -119,7 +119,7 @@ in `gates fast` compare every file with a fresh rendering.
 2. **Read the code first.** The catalog, the settings definition, `ExitCode`, `Event`, the models, `blocks.toml`, the
    compose files. Never a command, key, default, path, version or number from memory.
 3. **Write plainly.** Short sentences, common words, one idea per sentence, the action first. The project's own terms
-   from the plan, the catalog and the glossary; the Aquarium names (Steward, Watcher, Scribe, Halo …) stay English in
+   from the plan, the catalog and the glossary; the Aquarium names (Steward, Watcher, Halo …) stay English in
    every language.
 4. **Show it.** A copyable command with its expected result; a Mermaid diagram where a structure or a flow is easier
    seen than read; screenshots for the interface.

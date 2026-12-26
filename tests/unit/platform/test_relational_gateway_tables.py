@@ -1,8 +1,9 @@
 """The tables of the external database fit every database behind the gateway (DAT-13).
 
-The program may move from one to another, and a project usually tests on one only. So every
-column of a model has a type that behaves the same on all four (types.py of the gateway), an index
-stays within what MariaDB and MySQL hold, and a revision uses nothing one of them lacks.
+A program may move from one to another, also with another variant of Aquarium, and a project
+usually tests on one only. So every column of a model has a type that behaves the same on all of
+them (types.py of the gateway), an index and a name stay within what each of them holds, and a
+revision uses nothing one of them lacks.
 """
 
 import ast
@@ -27,10 +28,10 @@ ALLOWED = frozenset(
         types.FloatNumber, types.JsonValue, sa.Boolean, sa.Date, sa.Enum, sa.Uuid,
     }
 )  # fmt: skip
-# No index and no default of their own on MariaDB and MySQL.
+# Not every database gives these an index and a default of their own.
 UNBOUNDED = (types.LongText, types.Bytes, types.JsonValue)
 MOST_INDEXED = 768  # characters of an index, all its columns together: 3072 bytes
-MOST_NAME = 63  # signs of a name, PostgreSQL's limit; MariaDB and MySQL hold 64
+MOST_NAME = 63  # signs of a name, the smallest limit of them all
 BAD_NAME = f"a name is in small letters, at most {MOST_NAME}"
 MODULES = ROOT / "src" / "app" / "modules"
 
@@ -137,8 +138,8 @@ def _imports_a_dialect(node: ast.AST) -> bool:
 
 
 def _required_without_default(column: ast.expr) -> bool:
-    """A `Column(..., nullable=False)` without a default: PostgreSQL and SQLite refuse it in a
-    table with rows, MariaDB and MySQL fill in an empty value of their own."""
+    """A `Column(..., nullable=False)` without a default: one database refuses it in a
+    table with rows, another fills in an empty value of its own."""
     if not isinstance(column, ast.Call):
         return False
     given = {keyword.arg: keyword.value for keyword in column.keywords}
@@ -218,6 +219,7 @@ def test_a_type_that_describes_the_old_state_is_no_new_column() -> None:
     ]
 
 
+@pytest.mark.texts
 def test_the_example_revisions_of_the_skill_fit_every_database() -> None:
     """The skill's example of moving an old column is a revision the check lets through."""
     guide = ROOT / ".agents" / "skills" / "aquarium-data" / "references" / "guide-outside.md"
@@ -247,7 +249,7 @@ def test_the_check_adds_up_the_columns_of_an_index() -> None:
 def test_the_check_finds_each_unfit_line_of_a_revision() -> None:
     source = (
         "import sqlalchemy as sa\n"
-        "from sqlalchemy.dialects import postgresql\n"
+        "from sqlalchemy.dialects import sqlite\n"
         "op.add_column('x', sa.Column('a', sa.Uuid(), nullable=False))\n"
         "op.add_column('x', sa.Column('a', sa.Boolean(), server_default='0', nullable=False))\n"
         "op.add_column('x', sa.Column('a', sa.Text(), nullable=True))\n"

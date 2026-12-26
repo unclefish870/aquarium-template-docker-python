@@ -209,10 +209,12 @@ namespace_packages = true
 explicit_package_bases = true
 warn_unreachable = true
 
+# aquarium:begin part rack-cache
 # diskcache brings no types (DAT-18): the rack cache's modules take what they use of it as Any.
 [[tool.mypy.overrides]]
 module = ["diskcache", "diskcache.*"]
 ignore_missing_imports = true
+# aquarium:end part rack-cache
 
 # aquarium:begin variant reef
 # sortedcontainers and tinydb-smartcache bring no types (DAT-07): platform/documents.py takes them as Any.
@@ -229,10 +231,12 @@ ignore_missing_imports = true
 # aquarium:end block external-access
 
 # aquarium:begin block external-db
+# aquarium:begin part database-servers
 # PyMySQL brings no types (DAT-13): only a test takes its errors.
 [[tool.mypy.overrides]]
 module = ["pymysql", "pymysql.*"]
 ignore_missing_imports = true
+# aquarium:end part database-servers
 # aquarium:end block external-db
 
 # Declared and used packages agree (deptry, QUA-14): what `src/` and `scripts/` import is a dependency, and every
@@ -241,9 +245,16 @@ ignore_missing_imports = true
 known_first_party = ["app"]
 
 [tool.deptry.per_rule_ignores]
-# Used without an import: Granian is started as a program (UI-02), SQLAlchemy loads psycopg and pymysql by the name in the
-# database address (DAT-13), and `zoneinfo` reads tzdata.
-DEP002 = ["granian", "psycopg", "pymysql", "tzdata"]
+# Used without an import: Granian is started as a program (UI-02), and `zoneinfo` reads tzdata.
+DEP002 = [
+    "granian", "tzdata",
+    # aquarium:begin block external-db
+    # aquarium:begin part database-servers
+    # SQLAlchemy loads them by the name in the database address (DAT-13).
+    "psycopg", "pymysql",
+    # aquarium:end part database-servers
+    # aquarium:end block external-db
+]
 # Scripts of the dev container: app icons use Playwright, update_toolchain reads certifi's version,
 # and scripts/convert.py builds side-by-side screenshot comparisons with Pillow.
 DEP004 = [
@@ -289,18 +300,23 @@ ignore_names = [
     # the first module that sends one uses it
     "Multipart",
     # Django: named as a text in its settings, or looked up by a fixed name
-    "AccessMiddleware", "CachedAccountBackend", "DatabaseRouter", "GuardMiddleware", "RackCache",
+    "AccessMiddleware", "CachedAccountBackend", "DatabaseRouter", "GuardMiddleware",
+    "RackCache",  # aquarium:part rack-cache
     "allow_relation", "db_for_read", "db_for_write", "process_exception", "process_view", "csrf_failure",
     "handler400", "handler403", "handler404", "handler500", "page_values", "urlpatterns",
     "has_key", "touch", "validate_key", "cache_key_prefix", "session_data", "transaction_mode", "_csp_config",
     "supports_async_task", "supports_defer", "supports_get_result", "supports_priority",
     # Django's database backend: the suffix of each key column's type, and the factory of its cursors
     "data_types_suffix", "create_cursor",
-    # diskcache and Django call these by name: the rack cache's `Disk`, its shards' connection, `decr`, and the
-    # sessions' asynchronous calls and the key Django reads after an ended one
-    "fetch", "_con", "decr", "aload", "asave", "adelete", "_session_key",
-    # an `atexit` hook, which Python calls by itself; a column only the database and the restore read
-    "_wait_unended", "retired_at",
+    # Django calls these by name: the sessions' asynchronous calls, the key it reads after an ended one, and `decr`
+    "decr", "aload", "asave", "adelete", "_session_key",
+    # aquarium:begin part rack-cache
+    # diskcache calls these by name: the rack cache's `Disk` and its shards' connection
+    "fetch", "_con",
+    # aquarium:end part rack-cache
+    # an `atexit` hook and the end of a pool's thread, which Python calls by itself, as SQLite does an aggregate's; a
+    # column only the database and the restore read
+    "_wait_unended", "finalize", "retired_at",
     # cachetools keeps the size of a cache in this private name, without a setter (platform/cache_blade.py)
     "_Cache__maxsize",
     # webdav4's client asks it for the address of every request (platform/gateways/file_gateway/webdav.py)
@@ -343,8 +359,8 @@ ignore_names = [
     # http.client reads the socket a connection over a Unix socket sets; the tests take back `forbid` and the claims
     # of the databases
     "sock", "allow_again", "release_all",
-    # socketserver reads the options of the documents' writer by name; the tests close the files of documents and the rack cache's
-    # shards; tinyrecord's `abort`
+    # socketserver reads the options of the documents' writer by name; the tests close the files the caches and the
+    # documents keep open; tinyrecord's `abort`
     "daemon_threads", "block_on_close", "request_queue_size", "forget_all", "close_all", "abort",
     "DjangoApprovalStore",  # aquarium:block example - the reference store of a decision, shown by its contract test
     "steward_mcp",  # aquarium:block external-access
@@ -455,6 +471,7 @@ markers = [
     "ac(id): acceptance criterion ID the test proves (QUA-10)",
     "heavy: starts its own serve and browser or builds a copy of the interface; the gates run these after the parallel run, a few at a time (QUA-09)",
     "serial: needs the machine or a shared file for itself, such as web workers under load, the interface built into its folder or the free space of /dev/shm; the gates run these one at a time at the end (QUA-09)",
+    "texts: reads the texts of the repository (Markdown, docs/, the skills) or starts a program that may; the gates run these again when only texts changed, and the other unit, contract and structural tests not (QUA-14)",
     "deep: a stress test of Aquarium Core or the template's matrix of pruned copies; only the test package complete runs it (QUA-09, QUA-14)",
 ]
 # No test hangs for good, and none reaches another computer: only this one, where the tests start their own servers.

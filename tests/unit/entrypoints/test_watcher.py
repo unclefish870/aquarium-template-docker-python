@@ -15,7 +15,10 @@ import time
 import warnings
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, replace
+from dataclasses import (
+    asdict,
+    replace,  # aquarium:part rack-cache
+)
 from pathlib import Path
 
 import pytest
@@ -38,7 +41,11 @@ from app.kernel.events import Event
 from app.platform import watched
 from app.platform.capacity import Cpu, Memory, Usage
 from app.platform.log import context_fields
-from app.platform.memory_regulator import BLADE, KINDS, RACK
+from app.platform.memory_regulator import (
+    BLADE,
+    KINDS,
+    RACK,  # aquarium:part rack-cache
+)
 from app.platform.serve_state import ServeState
 from app.platform.watcher_state import (
     FROZEN,
@@ -197,7 +204,7 @@ def _watcher(
     clock: Clock,
     *,
     gauges: Gauges | None = None,
-    max_workers: int | None = None,
+    max_workers: int | None = None,  # aquarium:part worker-limit
 ) -> Watcher:
     """A watcher with stand-in PIDs: a container worker can land on a small test PID like 511."""
     found = Watcher(
@@ -209,7 +216,7 @@ def _watcher(
         sleep=clock.advance,
         parent=PARENT,
         gauges=gauges or Meter(),
-        max_workers=max_workers,
+        max_workers=max_workers,  # aquarium:part worker-limit
     )
     found.state.pid = SELF
     found._spared = {1, SELF, PARENT}
@@ -1173,6 +1180,7 @@ def _probe_process(tmp_path: Path, *, answer: str = "ok", hang: str = "no") -> P
     return ProbeProcess([sys.executable, str(script)], dict(os.environ))
 
 
+@pytest.mark.texts
 def test_the_probe_process_answers_and_a_silent_one_counts_as_frozen(tmp_path: Path) -> None:
     answering = _probe_process(tmp_path)
     try:
@@ -1208,6 +1216,7 @@ DISK = "a process waited for the disk"
 CORE = "the probe waited for a core"
 
 
+@pytest.mark.texts
 def test_a_probe_something_holds_back_is_waited_for(tmp_path: Path) -> None:
     probe = _slow_probe(tmp_path, 1.2)
     asked: list[int] = []
@@ -1228,6 +1237,7 @@ def test_a_probe_something_holds_back_is_waited_for(tmp_path: Path) -> None:
         probe.close()
 
 
+@pytest.mark.texts
 def test_a_probe_held_back_for_too_long_counts_as_frozen(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1364,6 +1374,7 @@ def test_nothing_holds_a_probe_back_once_the_watcher_waits_for_none(
     assert [holdup(PROBING), holdup(PROBING)] == ["", ""]
 
 
+@pytest.mark.texts
 @pytest.mark.parametrize(
     ("threads", "halted", "killed"),
     [
@@ -1406,6 +1417,7 @@ def test_a_late_probe_ends_the_processes_only_when_the_database_froze(  # noqa: 
     )
 
 
+@pytest.mark.texts
 def test_an_error_of_the_probe_is_a_failure_and_no_freeze(tmp_path: Path) -> None:
     failing = _probe_process(tmp_path, answer="error database is locked")
     try:
@@ -1414,6 +1426,7 @@ def test_an_error_of_the_probe_is_a_failure_and_no_freeze(tmp_path: Path) -> Non
         failing.close()
 
 
+@pytest.mark.texts
 def test_a_probe_that_does_not_start_is_a_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(watching, "PROBE_START_SECONDS", 2.0)
     broken = ProbeProcess([sys.executable, "-c", "pass"], dict(os.environ))
@@ -1440,6 +1453,7 @@ print("ok", flush=True)
 """
 
 
+@pytest.mark.texts
 def test_a_probe_that_ended_by_itself_has_its_pipes_closed_before_the_next_starts(
     tmp_path: Path,
 ) -> None:
@@ -1471,6 +1485,7 @@ class _SlowToEnd(subprocess.Popen[bytes]):
         return super().wait(timeout)
 
 
+@pytest.mark.texts
 def test_a_killed_probe_that_has_not_ended_is_kept_until_its_end_is_read(tmp_path: Path) -> None:
     script = tmp_path / "probe.py"
     script.write_text(PROBE.format(answer="ok", hang="yes"))
@@ -1495,6 +1510,7 @@ class _NeverEnds(subprocess.Popen[bytes]):
         raise subprocess.TimeoutExpired(self.args, timeout or 0.0)
 
 
+@pytest.mark.texts
 def test_a_probe_that_never_ends_is_kept_and_never_dropped_while_it_runs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, events: pytest.LogCaptureFixture
 ) -> None:
@@ -1534,6 +1550,7 @@ def test_the_real_kernel_side_knows_running_processes() -> None:
     assert not system.stopped(os.getpid())
 
 
+@pytest.mark.texts
 def test_the_real_kernel_side_sees_a_process_stopped_by_a_signal() -> None:
     system = System()
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
@@ -1640,6 +1657,7 @@ def test_a_queue_with_room_in_the_cpu_and_the_memory_asks_serve_for_one_more_wor
     assert (step["change"], step["reason"], step["workers"]) == ("up", "queue", 3)
 
 
+# aquarium:begin part worker-limit
 def test_web_max_workers_caps_the_most_workers_and_the_load_still_decides_below_it(
     places: WatchPlaces, kernel: Kernel, clock: Clock
 ) -> None:
@@ -1662,12 +1680,16 @@ def test_web_max_workers_caps_the_most_workers_and_the_load_still_decides_below_
         capped._probe.close()
 
 
-def test_without_web_max_workers_the_cores_alone_decide(
+# aquarium:end part worker-limit
+
+
+def test_the_cores_alone_decide_the_most_workers(
     watcher: Watcher, places: WatchPlaces, clock: Clock
 ) -> None:
     _serving(places, 1, 2)
     _answered(watcher, clock, 1, 2)
-    assert (watcher.state.capacity.most, watcher.state.capacity.ceiling) == (4, 0)
+    assert watcher.state.capacity.most == 4
+    assert watcher.state.capacity.ceiling == 0  # no cap  # aquarium:part worker-limit
 
 
 def test_a_full_cpu_gets_no_further_worker_and_holds_the_jobs_back(
@@ -1770,17 +1792,17 @@ def _reported(places: WatchPlaces, pid: int, used: int, hits: int) -> None:
 
 
 def test_the_memory_regulator_reads_the_reports_and_writes_the_budget(
-    places: WatchPlaces,
-    kernel: Kernel,
-    clock: Clock,
-    tmp_path: Path,
-    events: pytest.LogCaptureFixture,
+    places: WatchPlaces, kernel: Kernel, clock: Clock, events: pytest.LogCaptureFixture
 ) -> None:
-    """CTR-16: what every process's caches hold, and the rack cache on its tmpfs."""
+    """CTR-16: what every process's caches hold, and what they share on the tmpfs."""
     events.set_level("INFO")
     meter = Meter()
-    meter.shared = 30 << 20
-    watcher = _watcher(replace(places, rack_cache=tmp_path / "cache"), kernel, clock, gauges=meter)
+    shared = 0
+    # aquarium:begin part rack-cache
+    shared = meter.shared = 30 << 20
+    places = replace(places, rack_cache=places.state.with_name("cache"))
+    # aquarium:end part rack-cache
+    watcher = _watcher(places, kernel, clock, gauges=meter)
     for pid in (601, 602):
         _register(places, kernel, pid)
         _reported(places, pid, 16 << 20, 10)
@@ -1799,12 +1821,14 @@ def test_the_memory_regulator_reads_the_reports_and_writes_the_budget(
         "hits": 20,
         "misses": 2,
     }
-    assert memory.caches[RACK]["used"] == 30 << 20
+    assert memory.caches[RACK]["used"] == shared  # aquarium:part rack-cache
     assert memory.exhausted  # far more than the caches hold
     assert memory.need == int(0.9 * (8 << 30))
-    assert memory.other == memory.need - (62 << 20)
+    assert memory.other == memory.need - (32 << 20) - shared
     assert memory.steps == {"shrink": 1}
+    # aquarium:begin part rack-cache
     assert (memory.tmpfs, memory.rack_most) == (1 << 30, 512 << 20)  # half the ceiling
+    # aquarium:end part rack-cache
     budget = logged(events, Event.MEMORY_BUDGET)
     assert (budget["change"], budget["exhausted"]) == ("shrink", True)
     assert state.capacity.caches_reclaimable == 0
@@ -1818,6 +1842,7 @@ def test_the_memory_regulator_reads_the_reports_and_writes_the_budget(
     assert watcher.state.memory.caches[BLADE]["units"] == 1
 
 
+# aquarium:begin part rack-cache
 def test_a_rack_cache_near_its_ceiling_is_reported_once_until_it_fell_again(
     places: WatchPlaces,
     kernel: Kernel,
@@ -1848,6 +1873,9 @@ def test_a_rack_cache_near_its_ceiling_is_reported_once_until_it_fell_again(
     assert warned_after(380 << 20) == 1  # above 70%: still the same fill
     assert warned_after(300 << 20) == 1  # below 70%: the next fill is reported again
     assert warned_after(450 << 20) == 2
+
+
+# aquarium:end part rack-cache
 
 
 def test_the_regulator_rests_while_serve_stops_or_the_database_recovers(

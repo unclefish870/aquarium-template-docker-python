@@ -473,6 +473,7 @@ def test_a_broken_connection_of_a_worker_that_runs_on_is_refused_after_a_moment(
     assert tries[1] - tries[0] >= 0.3
 
 
+@pytest.mark.texts
 def test_a_zombie_is_no_running_worker() -> None:
     child = subprocess.Popen([sys.executable, "-c", "pass"])
     try:

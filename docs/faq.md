@@ -11,10 +11,11 @@ common problems and their fixes are in [troubleshooting.md](troubleshooting.md).
 
 ### What kind of program is Aquarium made for?
 
-A complete self-hosted program of medium size with its own logic and a web interface, meant to run for years on a
-home server or a NAS and built with an AI agent. A small command-line tool, several containers, a cluster or work on
-a GPU are not what this template is for. A lighter variant named Cove for small programs and a larger one named Atoll
-are planned; once they exist, this template will carry the name Reef.
+A complete self-hosted program with its own logic and a web interface, meant to run for years on a home server or a NAS
+and built with an AI agent. Aquarium is a family with a variant for each size of program. The one you can use today is
+Aquarium Reef, for mid-sized programs. Aquarium Cove, for small programs, is in development; Aquarium Atoll, for several
+containers and work on a GPU, is planned. Which one suits you is in the
+[README](../README.md#which-one-suits-you). A small command-line tool or a cluster is not what Aquarium is for.
 
 ### Can I look around before I start a project of my own?
 
@@ -104,16 +105,18 @@ A second styling system alongside it would mean two ways to build every screen
 Internal data, such as accounts, settings, jobs and the audit log, is what the program needs to run. It is bounded
 and belongs to the container. Keeping them in SQLite means there is no second container to run, to back up and to keep
 in step. External data, the data your program works on, is another matter: it can live in files on `/data` or in an
-external database, reached through a gateway: PostgreSQL, MariaDB, MySQL or a SQLite file
-([data.md](data.md#inside-and-outside)).
+external database, reached through a gateway ([data.md](data.md#inside-and-outside)).
 
 <!-- aquarium:begin block external-db -->
+<!-- aquarium:begin part database-servers -->
 ### Can I change the external database later?
 
 Yes, and the data comes along. A backup made on one of the four databases restores into any of the others, with every
 value, key and counter. The steps are in [data.md](data.md#moving-to-another-database).
 
+<!-- aquarium:end part database-servers -->
 <!-- aquarium:end block external-db -->
+<!-- aquarium:begin variant reef -->
 ### Why not plain SQLite, with one writer at a time?
 
 Plain SQLite lets one connection write at a time, and every other writer waits for it. In an Aquarium program, the web
@@ -127,6 +130,7 @@ They do different jobs. TinyDB holds documents without a fixed structure that ar
 keeps in memory with a query cache; everything relational, counters and values that change often stay in SQLite
 ([data.md](data.md#documents)).
 
+<!-- aquarium:end variant reef -->
 ### Why no Redis and no Celery?
 
 Both are good tools, and both mean more moving parts to run and to watch. For one container on one machine, files on
@@ -214,7 +218,7 @@ there is no scaling across machines, and the program computes on the CPU only
 ([troubleshooting.md](troubleshooting.md#limits)). For more load, give the one container more cores and memory.
 <!-- aquarium:begin template -->
 
-A larger edition of Aquarium, Atoll, with several containers and room for a GPU is planned.
+Aquarium Atoll, the large variant with several containers and room for a GPU, is planned.
 <!-- aquarium:end template -->
 
 ### I forgot my password.

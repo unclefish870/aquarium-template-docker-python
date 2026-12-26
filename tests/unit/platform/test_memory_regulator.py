@@ -12,15 +12,15 @@ from app.platform.memory_regulator import (
     GROW_SECONDS,
     GROW_SHARE,
     KINDS,
-    RACK,
-    RACK_UNMEASURED,
+    RACK,  # aquarium:part rack-cache
+    RACK_UNMEASURED,  # aquarium:part rack-cache
     SHRINK,
     SHRINK_SECONDS,
     SQLITE,
     CacheReading,
     MemoryReading,
     MemoryRegulator,
-    rack_most,
+    rack_most,  # aquarium:part rack-cache
 )
 
 MIB = 1024 * 1024
@@ -28,15 +28,19 @@ GIB = 1024 * MIB
 LIMIT = GIB  # the least step down, 2.5% of it, then takes some caches, not all
 
 
-def _full(budget: dict[str, int] | None = None, units: int = 2) -> dict[str, CacheReading]:
-    """Every kind holds its whole budget: `units` processes or connections, the rack cache once."""
+def _units(name: str) -> int:
+    """How many hold a cache of this kind here: two processes or connections, a shared one once."""
+    # aquarium:begin part rack-cache
+    if name == RACK:
+        return 1
+    # aquarium:end part rack-cache
+    return 2 if name in KINDS else 0
+
+
+def _full(budget: dict[str, int] | None = None) -> dict[str, CacheReading]:
+    """Every kind holds its whole budget."""
     budget = budget or {name: kind.start for name, kind in KINDS.items()}
-    return {
-        name: CacheReading(
-            budget[name] * (1 if name == RACK else units), 0, 0, 1 if name == RACK else units
-        )
-        for name in KINDS
-    }
+    return {name: CacheReading(budget[name] * _units(name), 0, 0, _units(name)) for name in KINDS}
 
 
 def _reading(now: float, need: int, **kwargs: object) -> MemoryReading:
@@ -61,25 +65,26 @@ def test_above_80_percent_the_caches_shrink_at_once_down_to_the_aim() -> None:
     freed = need - int(0.775 * LIMIT)
     # The process's own caches (2 processes of 16 MiB) go first, down to their least (28 MiB) …
     assert step.budget[BLADE] == KINDS[BLADE].least
-    # … then the documents give the rest; SQLite and the rack cache keep theirs.
+    # … then the documents give the rest; the others keep theirs.
     assert step.budget[DOCUMENTS] < KINDS[DOCUMENTS].start
     assert step.budget[SQLITE] == KINDS[SQLITE].start
-    assert step.budget[RACK] == KINDS[RACK].start
+    assert step.budget[RACK] == KINDS[RACK].start  # aquarium:part rack-cache
     taken = sum((KINDS[n].start - step.budget[n]) * 2 for n in (BLADE, DOCUMENTS))
     assert freed - 2 <= taken <= freed + 2  # rounding over the units
     assert abs(step.freed - freed) <= 1  # the aim lies between two bytes
     assert not step.exhausted
 
 
-def test_the_order_is_own_documents_sqlite_rack() -> None:
+def test_the_order_is_own_documents_sqlite_and_the_shared_one_last() -> None:
     order = sorted(KINDS, key=lambda name: KINDS[name].priority)
-    assert order == [BLADE, DOCUMENTS, SQLITE, RACK]
+    assert order[:3] == [BLADE, DOCUMENTS, SQLITE]
+    assert order[3:] == [RACK]  # aquarium:part rack-cache
     # Just above the mark: only the first gives.
     need = int(0.80 * LIMIT) + MIB
     _, step = MemoryRegulator().observe(_reading(0.0, need))
     assert step.budget[BLADE] < KINDS[BLADE].start
     assert step.budget[DOCUMENTS] == KINDS[DOCUMENTS].start
-    assert step.budget[RACK] == KINDS[RACK].start
+    assert step.budget[RACK] == KINDS[RACK].start  # aquarium:part rack-cache
 
 
 def test_when_every_cache_holds_its_least_the_caches_are_exhausted() -> None:
@@ -151,19 +156,20 @@ def test_the_reserve_of_the_steward_counts_as_used() -> None:
 def test_below_75_percent_full_caches_grow_slowly_by_their_hits_per_byte() -> None:
     caches = _full()
     caches[BLADE] = replace(caches[BLADE], hits=1000)
-    caches[RACK] = replace(caches[RACK], hits=1000)
+    caches[RACK] = replace(caches[RACK], hits=1000)  # aquarium:part rack-cache
     regulator, first = MemoryRegulator().observe(_reading(0.0, LIMIT // 2, caches=caches))
     assert first.change == GROW  # no hits counted yet: each the same
     caches = _full(dict(first.budget))
     caches[BLADE] = replace(caches[BLADE], hits=1000 + 9000)  # 9000 hits on twice its budget
-    caches[RACK] = replace(caches[RACK], hits=1000 + 100)
+    caches[RACK] = replace(caches[RACK], hits=1000 + 100)  # aquarium:part rack-cache
     regulator, step = regulator.observe(_reading(GROW_SECONDS, LIMIT // 2, caches=caches))
     assert step.change == GROW
     grown = {name: step.budget[name] - first.budget[name] for name in KINDS}
-    assert grown[BLADE] > grown[RACK] >= 0
+    assert grown[BLADE] > 0
+    assert grown[BLADE] > grown[RACK] >= 0  # aquarium:part rack-cache
     assert grown[DOCUMENTS] == grown[SQLITE] == 0  # no hits: no share of the room
     room = GROW_SHARE * LIMIT
-    total = sum(grown[n] * (1 if n == RACK else 2) for n in KINDS)
+    total = sum(grown[n] * _units(n) for n in KINDS)
     assert 0 < total <= room
 
 
@@ -185,14 +191,16 @@ def test_a_cache_grows_at_most_half_again_at_once_and_never_beyond_its_most() ->
     for name, kind in KINDS.items():
         assert step.budget[name] <= max(kind.start * 3 // 2, kind.start + MIB)
     most = {name: kind.most for name, kind in KINDS.items()}
-    most[RACK] = 64 * MIB
-    _, step = MemoryRegulator(budget=most).observe(
-        _reading(0.0, 0, caches=_full(most), rack_most=64 * MIB)
-    )
+    ceilings: dict[str, int] = {}
+    # aquarium:begin part rack-cache
+    ceilings["rack_most"] = most[RACK] = 64 * MIB
+    # aquarium:end part rack-cache
+    _, step = MemoryRegulator(budget=most).observe(_reading(0.0, 0, caches=_full(most), **ceilings))
     assert step.change == ""  # every cache at its most
     assert step.budget == most
 
 
+# aquarium:begin part rack-cache
 def test_the_rack_cache_holds_at_most_half_its_tmpfs() -> None:
     assert rack_most(None) == RACK_UNMEASURED
     assert rack_most(GIB) == 512 * MIB
@@ -201,11 +209,12 @@ def test_the_rack_cache_holds_at_most_half_its_tmpfs() -> None:
     assert rack_most(4 * MIB) == KINDS[RACK].least
 
 
+# aquarium:end part rack-cache
+
+
 def test_what_the_caches_hold_above_their_least_is_reclaimable() -> None:
     _, step = MemoryRegulator().observe(_reading(0.0, int(0.77 * LIMIT)))
-    expected = sum(
-        (kind.start - kind.least) * (1 if name == RACK else 2) for name, kind in KINDS.items()
-    )
+    expected = sum((kind.start - kind.least) * _units(name) for name, kind in KINDS.items())
     assert step.reclaimable == expected
 
 
@@ -213,7 +222,7 @@ def test_a_kind_without_a_reading_keeps_its_budget() -> None:
     caches = {BLADE: CacheReading(16 * MIB * 2, 0, 0, 2)}
     _, step = MemoryRegulator().observe(_reading(0.0, int(0.95 * LIMIT), caches=caches))
     assert step.budget[BLADE] == KINDS[BLADE].least
-    assert step.budget[RACK] == KINDS[RACK].start
+    assert step.budget[RACK] == KINDS[RACK].start  # aquarium:part rack-cache
     assert step.exhausted
 
 

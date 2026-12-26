@@ -199,19 +199,24 @@ The CI splits `verify` and `full` across parallel jobs with `--part` (`checks`, 
 | load test against the image for the seconds of the package (below): correctness under load is checked strictly (no 5xx, no job twice, no event lost, only the status codes each kind of request may answer, such as 412 when another user changed a record first), times with generous limits per architecture: the p95 of each kind of request with at least 50 requests against its limit, the rarer kinds that change data together with `change setting` as one p95 `changes` against three times the limit; the measurements go into the gate log, and the agent carries their table into `docs/operations.md` | – | – | with the image build | yes |
 | log tests (LOG-12), web header, debug and health tests | in unit tests | in unit tests | yes | yes |
 
-The agent runs `check` after every step and never picks tests by hand instead; the pre-commit hook runs `fast`;
-`verify`, and `mutation` when the package has it, close a milestone; `full` is for a release and the closing milestone,
-and the agent tells the user before it starts that it takes long. A green `check`, `verify` or `full` records the state
-it checked (a Git tree in `.git/`, never a commit), so the next `check` sees what changed; without one it checks
-everything. **What was green is not run again on the same files:** a level consists of parts, and a green part counts as
-long as every file it can depend on, the test package and the tools are the same, whichever level ran it; an audit of
-sources outside the project counts for a day. A level whose parts are all green on one state is a whole green run. A
-file no part leaves out by name belongs to every part. The parts that do not disturb each other run side by side when
-the computer has 8 threads and 15 GB of memory, and every run ends with the time of each part. A level that outgrows its
-budget is a defect, unless the machine is only slower: slow tests are made faster, run in parallel or merged with tests
-that check the same thing, never dropped from the gate. The CI runs the same script, when the user chose GitHub CI
-(REL-06, PLN-05 `ci`); the agent does not wait for its mutation job (QUA-11). A gate is never weakened to turn it green
-(AUT-08). `playground/` is excluded from every gate except gitleaks (PLN-20).
+**As few tests as needed, each at its place.** While working, the agent runs only the tests of what it changes: one
+file, one module, the related tests of the interface; never a whole level in between. When the step is done, `check`
+runs once, on everything that belongs to the step, and the agent never picks tests by hand instead; the pre-commit hook
+runs `fast`; `verify`, and `mutation` when the package has it, close a milestone; `full` is for a release and the
+closing milestone, and the agent tells the user before it starts that it takes long. After a red level and its fix only
+what the fix concerns runs again; nothing green is repeated by hand or to be sure. A green `check`, `verify` or `full`
+records the state it checked (a Git tree in `.git/`, never a commit), so the next `check` sees what changed; without one
+it checks everything. `check` leaves out only what the change cannot reach for certain, in doubt it runs all of it, and
+`verify` and `full` run what it left out; `docs/development.md` ("The gates") says for every part when it runs. **What
+was green is not run again on the same files:** a level consists of parts, and a green part counts as long as every file
+it can depend on, the test package and the tools are the same, whichever level ran it; an audit of sources outside the
+project counts for a day. A level whose parts are all green on one state is a whole green run. A file no part leaves out
+by name belongs to every part. The parts that do not disturb each other run side by side when the computer has 8 threads
+and 15 GB of memory, and every run ends with the time of each part. A level that outgrows its budget is a defect, unless
+the machine is only slower: slow tests are made faster, run in parallel or merged with tests that check the same thing,
+never dropped from the gate. The CI runs the same script, when the user chose GitHub CI (REL-06, PLN-05 `ci`); the agent
+does not wait for its mutation job (QUA-11). A gate is never weakened to turn it green (AUT-08). `playground/` is
+excluded from every gate except gitleaks (PLN-20).
 
 **Several agents at once** (sub-agents, parallel sessions, worktrees; when and how many: AUT-12) share one machine,
 and each heavy run takes all of it. A helper agent runs only `fast`, through the commit hook, and hands its branch
@@ -255,8 +260,9 @@ counts as changed. The CI takes it from the last green run on `main` (REL-06). A
 new path. Markdown, the registers that nearly every step changes and the files generated from the catalog and the locks
 do not count: `docs/*.md`, `AGENTS.md`, `src/app/catalog/commands.py`, `config/frontend/i18n/*.json`,
 `config/build/gates.toml`, `config/build/doc_headings.toml`, `docs/openapi.json`, `frontend/src/api/generated.ts`,
-`THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb`; the fast gate and the license audit check them against
-the code and the locks. Some files count only by their part that is Aquarium Core's (`scripts/core_changed.py`):
+`THIRD_PARTY_NOTICES.md`; the fast gate and the license audit check them against the code and the locks.
+The component directory `reference/seed/reference.tinydb` is one of them. <!-- aquarium:variant reef -->
+Some files count only by their part that is Aquarium Core's (`scripts/core_changed.py`):
 `uv.lock` and `frontend/package-lock.json` when anything of a package locked before changes (its version, source, files
 or dependencies) or it goes, never for a new package of the project or the project's own version;
 `frontend/package.json` beyond the packages a project adds; `pyproject.toml` beyond the entries a project adds to its
