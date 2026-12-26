@@ -61,6 +61,12 @@ def test_a_program_without_the_parts_passes_its_own_tests(tmp_path: Path) -> Non
     passes_its_own_tests(_copy(tmp_path), "tests/unit", "tests/contract", "tests/structure")
 
 
-def test_a_program_without_the_parts_passes_its_integration_tests(tmp_path: Path) -> None:
-    """The databases, the commands and the web interface, as a program without them wires them."""
-    passes_its_own_tests(_copy(tmp_path), "tests/integration")
+@pytest.mark.parametrize("half", [1, 2])
+def test_a_program_without_the_parts_passes_its_integration_tests(
+    tmp_path: Path, half: int
+) -> None:
+    """The databases, the commands and the web interface, as a program without them wires them.
+
+    In two halves, each with a time limit of its own: together they came near it in the CI.
+    """
+    passes_its_own_tests(_copy(tmp_path), f"--slice={half}/2", "tests/integration")
