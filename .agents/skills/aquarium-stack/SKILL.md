@@ -223,7 +223,7 @@ QUA-01 (in `aquarium-code-quality`); SEC-02, SEC-13 (in `aquarium-security`); UI
 | building a wheel from source because ARM64 or the image's Python has none | uv builds nothing; another package, the previous Python (W5), or a self-provided package with the user's approval (REL-03) |
 | npm `overrides` to force a fixed version under a tool | an update of the tool, or the exception path of SEC-13 for a development-only package |
 | `ignoreDeprecations`, `// @ts-ignore`, `any` or a weaker `tsconfig` to get through an update | fix the code; a check is never loosened for an update |
-| TypeScript 7 installed plainly | vue-tsc and typescript-eslint load the TypeScript API, which 7.0 does not ship: TypeScript 7 only with the 6.0 API beside it ([guide-updates.md](references/guide-updates.md) §5) |
+| TypeScript 7, plainly or beside 6 | the tools load the TypeScript API of 6.0, which 7 no longer ships: TypeScript stays on 6 until every tool works with 7 alone ([guide-updates.md](references/guide-updates.md) §5) |
 | bumping `@vueuse/core` or `@vueuse/integrations` to 15.x | stay on 14.x while `bootstrap-vue-next` pins VueUse 14; mixing 14 and 15 puts two copies of VueUse into the bundle |
 | a blocked package "only as a dependency, so fine to import" | a dependency may bring it; the program never imports it (STK-07) |
 | "it is only a few lines, I will write it myself" (a date parser, a retry loop, a CSV dialect, a slug function) | the package that does it, made to fit; custom code only under a proven limit (STK-08) |

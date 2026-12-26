@@ -6795,7 +6795,7 @@ QUA-01 (in `aquarium-code-quality`); SEC-02, SEC-13 (in `aquarium-security`); UI
 | building a wheel from source because ARM64 or the image's Python has none | uv builds nothing; another package, the previous Python (W5), or a self-provided package with the user's approval (REL-03) |
 | npm `overrides` to force a fixed version under a tool | an update of the tool, or the exception path of SEC-13 for a development-only package |
 | `ignoreDeprecations`, `// @ts-ignore`, `any` or a weaker `tsconfig` to get through an update | fix the code; a check is never loosened for an update |
-| TypeScript 7 installed plainly | vue-tsc and typescript-eslint load the TypeScript API, which 7.0 does not ship: TypeScript 7 only with the 6.0 API beside it ([guide-updates.md](references/guide-updates.md) §5) |
+| TypeScript 7, plainly or beside 6 | the tools load the TypeScript API of 6.0, which 7 no longer ships: TypeScript stays on 6 until every tool works with 7 alone ([guide-updates.md](references/guide-updates.md) §5) |
 | bumping `@vueuse/core` or `@vueuse/integrations` to 15.x | stay on 14.x while `bootstrap-vue-next` pins VueUse 14; mixing 14 and 15 puts two copies of VueUse into the bundle |
 | a blocked package "only as a dependency, so fine to import" | a dependency may bring it; the program never imports it (STK-07) |
 | "it is only a few lines, I will write it myself" (a date parser, a retry loop, a CSV dialect, a slug function) | the package that does it, made to fit; custom code only under a proven limit (STK-08) |
@@ -8017,24 +8017,19 @@ and why, and the bugs the update found.
 The template ships TypeScript 6.0 with `module: "ESNext"`, `moduleResolution: "bundler"`, `strict` and `types`
 set, and without `baseUrl`, so the defaults of 6.0 change nothing.
 
-**TypeScript 7** is a native compiler (written in Go), checks like 6.0, but ships **no programmatic API** in 7.0 (7.1
-brings a new, different one). Several tools of the package load that API: `vue-tsc`, `typescript-eslint`,
-`type-coverage`, `knip`, `dependency-cruiser` and `vite-plugin-checker`. So:
+**TypeScript 7** is a native compiler (written in Go) and checks like 6.0, but the API of 6.0 is gone: 7.0 had none, and
+7.1 brings a new, different one (`typescript/sync`, `typescript/async`); `import ts from "typescript"` gives only the
+version. Several tools of the package load the API of 6.0 or bound the version they accept: `vue-tsc`,
+`typescript-eslint`, `type-coverage`, `knip`, `dependency-cruiser` and `vite-plugin-checker`. So:
 
-- **Not plainly.** A plain `typescript@7` breaks every one of them.
-- **Side by side:** the 6.0 API under the name `typescript` and the 7.0 compiler beside it:
-
-  ```bash
-  scripts/dev bash -c 'cd frontend && npm install --save-exact --save-dev \
-    typescript@npm:@typescript/typescript6@<6.x> @typescript/native@npm:typescript@<7.x>'
-  ```
-
-  `tsc` then runs 7.0, `tsc6` runs 6.0, and every `import ts from "typescript"` gets the 6.0 API. Only when every
-  API tool accepts this layout, and their peer ranges allow it, is the step taken; until then TypeScript stays on 6.
-- **Clean under both:** the `tsconfig` files must pass 6.0 and 7.0, because the tools still use 6.0's checks:
-  every deprecation of 6.0 is an error in 7.0, and `ignoreDeprecations` no longer exists.
-- **Node.js:** the 7.0 launcher needs a recent Node.js; the image's version is `node` in `[tools]` of
-  `config/build/targets.toml`.
+- **Not yet, and not side by side.** TypeScript stays on 6 until every one of these tools works with TypeScript 7
+  alone. Two versions beside each other (`@typescript/typescript6` with an alias for 7) are not installed: the tools
+  would still check with 6, so the project carries two compilers for nothing.
+- **When it is time:** the peer range of each tool says which TypeScript it accepts
+  (`npm view <tool> peerDependencies`), and its release notes say that it uses the new API. An open range such as
+  `>=5.0.0` is no proof; the gates in a branch are.
+- **Clean under both:** the `tsconfig` files must pass 6.0 and 7, because the step comes: every deprecation of 6.0 is an
+  error in 7, and `ignoreDeprecations` no longer exists.
 - **The DOM types** change with every TypeScript version; a new error there is fixed in the code without changing
   run-time behavior.
 
