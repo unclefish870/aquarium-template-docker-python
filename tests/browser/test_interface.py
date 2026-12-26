@@ -908,6 +908,8 @@ def test_the_workbench_arranges_tiles_by_pointer_and_keyboard_and_keeps_the_layo
 # aquarium:end block dashboard
 # aquarium:begin block panes
 _FIRST_PANE = "split => split.querySelector('.splitpanes__pane').getBoundingClientRect().width"
+# What moves in the next animation frame has moved after two.
+_TWO_FRAMES = "() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))"
 
 
 def test_the_workbench_splits_list_and_detail_by_pointer_and_keyboard(page: Page) -> None:
@@ -931,9 +933,11 @@ def test_the_workbench_splits_list_and_detail_by_pointer_and_keyboard(page: Page
         f"([split, width]) => ({_FIRST_PANE})(split) > width + 40",
         arg=[split.element_handle(), width],
     )
+    page.evaluate(_TWO_FRAMES)
     dragged = split.evaluate(_FIRST_PANE)
     splitter.focus()
     page.keyboard.press("ArrowLeft")
+    page.evaluate(_TWO_FRAMES)
     expect(splitter).not_to_have_attribute("aria-valuenow", "35")
     now = splitter.get_attribute("aria-valuenow")
     assert split.evaluate(_FIRST_PANE) < dragged
