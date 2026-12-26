@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/components/card.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.5 (commit 9cb8ca2d5311), https://docs.tabler.io/ui/components/card.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** `card`, `card-body`, `card-header` and the grid `row-cards`/`row-deck` are open to views; a state edge, a ribbon or a card as a link is `TileCard`, a figure `StatCard`.
 

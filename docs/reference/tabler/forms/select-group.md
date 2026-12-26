@@ -1,4 +1,4 @@
-<!-- Tabler documentation, @tabler/core@1.8.4 (commit 4ef3bd996d75), https://docs.tabler.io/ui/forms/select-group.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
+<!-- Tabler documentation, @tabler/core@1.8.5 (commit 9cb8ca2d5311), https://docs.tabler.io/ui/forms/select-group.md as built from that commit. MIT license, see LICENSE in this folder. Copied unchanged; replaced as a whole with the next version. -->
 
 > **In Aquarium:** Fields come from BootstrapVueNext's form components inside `useForm` (UI-08); these classes style them. A choice from many is `ComboBox`.
 

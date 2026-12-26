@@ -3,7 +3,7 @@
 Tabler's documentation of the parts the stylesheet loads (`frontend/src/styles/_tabler.scss`), as Markdown, for
 reading without network. Agents read the page of a part here before they use its classes (UI-06).
 
-- Version: `@tabler/core` 1.8.4 (tag `@tabler/core@1.8.4`, commit `4ef3bd996d75dfe5dd000046130676830e686322`); a structural test checks it against
+- Version: `@tabler/core` 1.8.5 (tag `@tabler/core@1.8.5`, commit `9cb8ca2d53110fc0e75e2b70ebdc9a746333c0a5`); a structural test checks it against
   `frontend/package.json`.
 - Source: https://docs.tabler.io, Tabler's Markdown version of each page as built from that commit; the
   text and examples are Tabler's, unchanged.
