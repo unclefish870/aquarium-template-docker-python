@@ -182,8 +182,16 @@ def check_statically(root: Path) -> None:
         )
 
 
-# The cores of a copy's own tests: four heavy tests run at a time (scripts/gates).
-SHARE = max(1, (os.cpu_count() or 4) // 4)
+def share() -> int:
+    """How many workers the tests of one copy get, pytest and Vitest alike.
+
+    One heavy test runs per two threads (`heavy_workers`, scripts/gates), so two are always its
+    own: with one, a runner of four threads left half of them idle, and the integration tests of
+    a copy ran into their time limit.
+    """
+    return max(2, (os.cpu_count() or 4) // 4)
+
+
 # A commit's hooks get `GIT_INDEX_FILE` of the template; the copy keeps its own index.
 _WITHOUT_GIT = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
 
@@ -223,12 +231,12 @@ def passes_the_checks_of_its_interface(root: Path) -> None:
     npx = ["npx", "--no-install"]
     run_in(frontend, [*npx, "vue-tsc", "--noEmit"])
     run_in(frontend, [*npx, "eslint", "--max-warnings", "0", "."])
-    run_in(frontend, [*npx, "vitest", "run", f"--maxWorkers={SHARE}"])
+    run_in(frontend, [*npx, "vitest", "run", f"--maxWorkers={share()}"])
 
 
 def passes_its_own_tests(root: Path, *tests: str, **env: str) -> None:
     """Runs tests of the copy at `root`, those that need no program or machine of their own."""
-    command = ["pytest", "-q", "-p", "no:cacheprovider", "-n", str(SHARE)]
+    command = ["pytest", "-q", "-p", "no:cacheprovider", "-n", str(share())]
     # The dev container's path points at the template's sources; the copy tests its own.
     env = {**env, "PYTHONPATH": f"{root / 'src'}"}
     run_in(root, [*command, "-m", "not heavy and not serial", *tests], **env)

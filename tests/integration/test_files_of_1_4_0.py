@@ -5,6 +5,7 @@ and with its files. The next start is the update, or the restore brings such a b
 """
 
 import json
+import logging
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -21,6 +22,7 @@ from app.modules.backup.adapters.tar_archives import TarArchiveStore
 from app.modules.transfer.adapters.config_uploads import FOLDER as UPLOADS
 from app.platform.config_files import ConfigFiles
 from app.platform.django_setup import close_connections
+from app.platform.event_table import EventTableHandler
 from app.platform.gateways.file_gateway import LocalArea
 from app.platform.outbox import Outbox
 from app.platform.results import FILE as RESULTS
@@ -37,6 +39,12 @@ SPOOL = Path("program/connections/spool")
 
 def _as_1_4_0(paths: AppPaths) -> None:
     """The data as 1.4.0 leaves it, with two waiting events, a running upload and a file cache."""
+    # The program of before has ended; its event writer would try the missing table for 30 seconds.
+    for handler in [
+        one for one in logging.getLogger().handlers if isinstance(one, EventTableHandler)
+    ]:
+        logging.getLogger().removeHandler(handler)
+        handler.close()
     close_connections()
     with closing(live(paths.core_db)) as core, core:
         core.execute("DROP TABLE webhook_event")

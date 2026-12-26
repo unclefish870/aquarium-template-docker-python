@@ -519,6 +519,17 @@ def test_the_tests_use_the_threads_the_memory_has_room_for(
     assert ran.split() == [tests, heavy]
 
 
+@pytest.mark.parametrize("cpus", [1, 2, 4, 8, 12, 16, 64])
+def test_a_copy_gets_the_threads_of_its_heavy_test(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpus: int
+) -> None:
+    """QUA-14: the copies that run at a time leave no thread idle, on a small runner either."""
+    script = f"{_function('heavy_workers')}\nheavy_workers {cpus} 1000"
+    at_a_time = int(_bash(script, cwd=tmp_path, env=GIT_ENV))
+    monkeypatch.setattr("os.cpu_count", lambda: cpus)
+    assert blocks.share() * at_a_time >= cpus
+
+
 def _project(tmp_path: Path, gates_toml: str, *, setup: bool) -> Path:
     """A Git repository with a copy of scripts/gates and its gates.toml, with or without setup."""
     (tmp_path / "scripts").mkdir()
