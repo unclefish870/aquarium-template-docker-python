@@ -35,9 +35,9 @@ After a change to a skill, in this order: the index first, since it is one of th
 | --- | --- | --- |
 | `check_commit.py` | a commit message: its form (GIT-08), a body and no trace; the `commit-msg` hook runs it here | host |
 | `check_pr.py` | a pull request: title, branch, the sections of its description, no trace | host |
-| `check_push.py` | the lock before a push, a new pull request and a run by hand ([MAINTAINING.md](../../MAINTAINING.md#locks)): the state was green here, `main` takes none, a tag is a release on a green `main`, no other run is going; the `pre-push` hook runs it | host |
+| `check_push.py` | `ready TEST ...` runs the short check, the fast gates and the test files of what changed; otherwise the lock before a push, a new pull request and a run by hand ([MAINTAINING.md](../../MAINTAINING.md#locks)): the state was green here, `main` takes none, a tag is a release on a green `main`, no other run is going; the `pre-push` hook runs it | host |
 | `guard_command.py` | the lock before a command of an agent: refuses what goes past the checks, asks before what the maintainer decides; the hooks before a tool call of Claude Code, Antigravity and Gemini CLI run it | host |
-| `release_proof.py` | the proof a release branch needs before its push: two test projects and the attachments, checked, and the checks of the branch, which it runs; writes `.git/aquarium/release-green` | host |
+| `release_proof.py` | the proof a release branch needs before its push: the one test project (none when only the version and texts differ from the last candidate) and the attachments, checked, and the short check of the branch, which it runs; writes `.git/aquarium/release-green` | host |
 | `check_release_notes.py` | the page of a release: the same parts and headings in the same order on every page, nothing that tells what Aquarium is, every change with its account and pull request, no trace | host |
 | `release_scope.py` | the first step of a release: the pull requests merged since the last release tag by type, whether the code of Aquarium Core changed, every open issue with its labels; changes nothing | host |
 | `scripts/standards_release.py` | `level` proposes major, minor or patch from the changes since the last release tag, names every reason and says whether a release candidate has to come first; `check --version` checks a release: no version skipped, none too low ([the table](../../maintaining/release.md#the-version)), the form of its page; `notes` writes the page; `publish <tag>` checks the draft whole and, with `--confirm`, is the only way it goes online; `ci-green` and `version` are steps of the release workflow | host |
@@ -51,7 +51,7 @@ After a change to a skill, in this order: the index first, since it is one of th
 | --- | --- | --- |
 | `readme_pictures.py` | the pictures of the README in `.github/readme/`, always the same way | host |
 | `tabler_reference.py` | the offline reference `docs/reference/tabler/` of the Tabler version in the lock, from `tabler_reference.toml`, after every update of `@tabler/core` | host |
-| `probe_project.py` | a throwaway project from the working tree, set up as a user would; before a release it runs the full gates | host |
+| `probe_project.py` | a throwaway project from the working tree, set up as a user would; the test project of a release | host |
 | `test_multiwriter` | the test suite of sqlite-multiwriter with Aquarium's patch (ADR 0019): plain, with AddressSanitizer and with ThreadSanitizer; after every change of the patch, of the extension or of SQLite | host |
 
 The lists a person edits are data beside their tool: `rule_outline.toml`, `path_hints.toml`, `tabler_reference.toml`.

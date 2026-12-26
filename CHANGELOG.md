@@ -32,8 +32,11 @@ an existing project takes a new version with one merge.
 - **Database first with a test of its own:** `tests/structure/test_facts_in_code.py` finds facts that stand in the code
   instead of a database, and `config/build/facts_in_code.toml` names the reason of each one that stays. DAT-15 knows two
   exceptions and no third: a technical one with fixed conditions, and the user's own instruction for one named thing.
+- **Updates go from one version to the next.** Only the way from the release directly before is guaranteed.
+  `scripts/update_standards check` offers the version that follows the project's own, and `apply --version` refuses to
+  skip one (REL-12, REL-13).
 - **Locks in Aquarium's own repository:** no push, no new pull request and no manual run on GitHub goes through before
-  everything is green locally, and manual release commands are refused. A project made from the template has none of
+  the short check is green locally, and manual release commands are refused. A project made from the template has none of
   them.
 
 ### Changed
@@ -76,6 +79,11 @@ an existing project takes a new version with one merge.
 - **A wrong log file:** with more than 2 GB of log, a reader could get the bytes of another log file.
 - **A restore while another process opens a database** no longer spoils the restored database, and several processes
   that open a new database at the same moment no longer meet `database is locked`.
+- **A backup beside a starting process** no longer ends with an unexpected error. Every start checks `/config` with a
+  file of its own for a moment, and a backup took it for data that was gone before it was copied. A restore no longer
+  moves that file aside, which would have made the starting process refuse to start.
+- **A file delivered, fetched or removed at the same moment** no longer spoils the list of the backups, a download or
+  the clean-up of old files.
 - **False freezes at a slow start:** the Watcher reads from the kernel what a late answer of the database waits for. For
   the disk or a processor it waits up to 15 seconds, instead of ending every process after one second (CTR-15).
 - **Events of the Watcher, the Stewards and the Scribe,** such as `memory_stage`, could be chosen for a webhook but
@@ -87,24 +95,30 @@ an existing project takes a new version with one merge.
 - **Projects without a building block:** one without `external-db` no longer keeps lines about it in `.env.example` and
   `pyproject.toml`, and two integration tests no longer fail without `external-access`. The setup leaves no cache folder
   of ruff behind.
+- **`scripts/gates full`** no longer ends red in its last part, the tests that run alone.
 - **The tests of the image** no longer fail in a project made from a release candidate: they compare the versions that
   the program names with the pinned ones.
 
 ### Code changes
 
 Carry these steps out in a project built with 1.4.0, or with 1.5.0-rc.1, which then stands for 1.4.0 below. One built
-with an older version names its own in step 2, since the merge brings the changes of every version in between; from the
-steps of those versions it carries out what no merge can do, such as the questions to the user. The files come from the
-tag `v1.5.0-rc.2` of the template. The steps belong together, since every start refuses any pair of the extension and
-SQLite but the tested one: all of them are one step (`fix(core): apply the code changes of Aquarium 1.5.0-rc.2`).
+with an older version takes every version before this one first, one after the other. The files come from the tag
+`v1.5.0-rc.2` of the template. The steps belong together, since every start refuses any pair of the extension and SQLite
+but the tested one: all of them are one step (`fix(core): apply the code changes of Aquarium 1.5.0-rc.2`).
 
 1. [all] **The new tools first.** Take `scripts/update_standards`, `scripts/update_standards.py` and `scripts/prune.py`
-   from the new version: the older ones do not know the variants and cannot merge the code.
+   from the new version: the older ones do not know the variants and cannot merge the code. Then let the new tool write
+   the rules once more, `scripts/update_standards apply --from <checkout of the tag>`: the older one leaves the markers
+   of the variants in them. This belongs to the commit of the update.
 2. [all] **Security and everything else, in one merge.** Lay out the code of both versions as the project has it, with
-   an empty folder beside the project, and let Git merge the difference: `scripts/update_standards code --old 1.4.0
-   --target ../aquarium-code`, then `git fetch ../aquarium-code && git cherry-pick --no-commit FETCH_HEAD`. Where both
-   sides changed a file, show the user both and keep the project's change. The lock files are taken from Aquarium and
-   fitted to the project, as section 5 of `.agents/skills/aquarium-release/references/guide-standards.md` says.
+   an empty folder beside the project: `scripts/update_standards code --old 1.4.0 --target ../aquarium-code`. Put the
+   three files of step 1 back, since the merge brings them too: `git checkout -- scripts/update_standards
+   scripts/update_standards.py scripts/prune.py`. Then let Git merge the difference: `git fetch ../aquarium-code`, then
+   `git cherry-pick --no-commit FETCH_HEAD`. Where both sides changed a file, show the user both and keep the project's
+   change. In `[uv]` of `config/build/targets.toml` that is the project's `mirror`, with the new `index_digest`; the new
+   image comes into the project's registry with the user's permission (`scripts/mirror_images --confirm`). The lock
+   files are taken from Aquarium and fitted to the project, as section 5 of
+   `.agents/skills/aquarium-release/references/guide-standards.md` says.
 3. [Reef] **The archive of the extension.** Load `sqlite-multiwriter-0.7.0.tar.gz` from the address in `source` of its
    entry in `config/build/targets.toml` to `toolchain/tools/`, delete the one of 0.6.5, and check the new one with
    `scripts/update_toolchain verify`. Keep it where the project keeps the one of 0.6.5. In Git: write 0.7.0 instead of

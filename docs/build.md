@@ -443,9 +443,9 @@ building blocks, languages and unused AI tool pointers stay removed, and project
 
 | Command | What it does |
 | --- | --- |
-| `scripts/update_standards check [--include-prerelease] [--force] [--json]` | default command: read-only check against GitHub releases; skips cleanly when offline or when `update_check = false`, names a private template (it needs `GH_TOKEN`, or `gh` signed in on the host reads the newest release), and offers the newest version that is not declined (REL-13) |
-| `scripts/update_standards apply [--version <ver>] [--from <path>] [--include-prerelease] [--dry-run]` | verifies every skill's `SHA256SUMS`, replaces template-owned files (never through a link), updates `[standards]` and prints changelog/migration notes (REL-12); without `--version` never a declined version; `--from` may lie outside the project |
-| `scripts/update_standards decline <version>` | records exactly this version in `[standards].declined` so it is not offered again (REL-13) |
+| `scripts/update_standards check [--include-prerelease] [--force] [--json]` | default command: read-only check against GitHub releases; skips cleanly when offline or when `update_check = false`, names a private template (it needs `GH_TOKEN`, or `gh` signed in on the host reads the newest release), and offers the version that follows the project's own (REL-13) |
+| `scripts/update_standards apply [--version <ver>] [--from <path>] [--include-prerelease] [--dry-run]` | verifies every skill's `SHA256SUMS`, replaces template-owned files (never through a link), updates `[standards]` and prints changelog/migration notes (REL-12); takes the next version and refuses one that skips a release; `--from` may lie outside the project |
+| `scripts/update_standards decline <version> ...` | records these versions in `[standards].declined` so they are not offered again until a newer one is out (REL-13) |
 
 Standards releases follow SemVer: **major** = code migration needed in existing projects (planned as a milestone of its
 own following the migration notes in the release), **minor** = new rules, options or building blocks, **patch** =
@@ -453,6 +453,10 @@ clarifications and fixes. The update never changes code: every release that fixe
 Core, a patch or a minor one too, lists the steps for existing projects under `### Code changes` in its changelog
 entry, security fixes marked and first, and the agent carries them out as a step of its own. The agent recommends an
 update when one is available; the owner decides.
+
+**Updates go from one version to the next.** Aquarium guarantees only the way from the release directly before. A
+project that is several releases behind takes them one after the other, each with its code changes and green gates
+before the next; no version is skipped.
 
 ## See also
 

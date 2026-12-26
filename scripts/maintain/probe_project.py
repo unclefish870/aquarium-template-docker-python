@@ -3,7 +3,7 @@
 
 A probe shows what only a real project shows: values of the template left in tests, a part the
 setup step should have removed and did not, a gate that fails only once the template is pruned.
-Before a release, a probe with backup encryption and an external database runs the full gates.
+Before a release, one probe is updated from the last release and runs the full gates.
 
     python3 scripts/maintain/probe_project.py build NAME [options]
         copies the working tree (with toolchain/ and frontend/node_modules/) to the probe's folder,

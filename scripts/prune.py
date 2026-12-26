@@ -2363,7 +2363,10 @@ def _print_restore(report: RestoreReport, *, dry_run: bool) -> None:
         sys.stderr.write("prune: apply these hunks by hand (project file diverged):\n")
         sys.stderr.writelines(f"  {item}\n" for item in report.manual_hunks)
     if not dry_run and (report.restored_files or report.updated_files):
-        sys.stdout.write("  next: scripts/licenses generate, then scripts/gates fast\n")
+        sys.stdout.write(
+            "  next: scripts/update_toolchain update, for the packages that came back, "
+            "scripts/licenses generate, then scripts/gates fast\n"
+        )
 
 
 def _usage_error(args: argparse.Namespace, selection: Selection) -> str:

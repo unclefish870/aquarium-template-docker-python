@@ -7,9 +7,9 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
 ## Tests
 
 - **Template values.** A test never takes for granted what a project may not have: the language `de`, a building block
-  (`installable-app`, `example`), the name "aquarium" (cookies, screenshots). Such places sit between block markers,
-  or take the value from the project (`CSRF_COOKIE`, `PROGRAM_NAME`). The pruned copies of the template's tests do not
-  show every one of these bugs; the test projects of a release do ([release.md](release.md#3-the-release-branch)).
+  (`installable-app`, `example`), the name "aquarium" (cookies, screenshots). Such places sit between block markers, or
+  take the value from the project (`CSRF_COOKIE`, `PROGRAM_NAME`). The pruned copies of the template's tests do not show
+  every one of these bugs; the test project of a release does ([release.md](release.md#3-the-release-branch)).
 - **Pruned copies.** `tests/structure/` and `tests/unit/` also run in the pruned copies of `tests/template/`. A test
   against the skills never checks a fixed total, only against the skills that are there; the tests of an optional
   block and their imports sit between its markers. A new test file with block markers runs once in copies with the

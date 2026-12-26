@@ -4,8 +4,9 @@ How a version of Aquarium is prepared, checked and published. Every release need
 its tag and before it is published ([MAINTAINING.md](../MAINTAINING.md#what-an-agent-may-do-for-a-maintainer)).
 
 **These rules know no exception.** They hold for every release and every release candidate, always and in full, and
-they stand only here: no note, plan or agreement elsewhere changes one. Whoever wants another rule changes it here
-first, with an issue and a pull request of its own. What a script can check, it refuses.
+they stand only here: no note, plan or agreement elsewhere changes one. A rule changes only here and only with the
+owner's yes to its text, and so does every new check, test or test project
+([MAINTAINING.md](../MAINTAINING.md#tests-few-and-exact)). What a script can check, it refuses.
 
 ## The two kinds of releases
 
@@ -115,11 +116,13 @@ too, therefore lists the steps for existing projects under `### Code changes` in
 files, the change and how to check it, security fixes marked and first. Each step starts with whom it concerns, `1.
 [all] …` or the variants by name, `2. [Reef] …`, `3. [Cove, Atoll] …`: an update shows a project only its own. One step
 has the project bring in all files with `scripts/update_standards code`, which merges the difference between two
-versions with Git; a project from before 1.5.0 first takes `scripts/update_standards`, `scripts/update_standards.py` and
-`scripts/prune.py` from the new version. What Git cannot know gets a step of its own: files the project has to write
-anew, names its own code uses, settings. `standards_release.py check` refuses a step without its brackets. A major
-release adds `### Migration` and becomes a milestone of its own in a project. A project's agent notices the new version
-at the start of a session, proposes it (security first) and carries out the code steps as a step of its own.
+versions with Git. The way leads only from the release directly before, and only that one is tried and guaranteed: a
+project takes one version after the other and skips none (REL-12). A project from before 1.5.0 first takes
+`scripts/update_standards`, `scripts/update_standards.py` and `scripts/prune.py` from the new version. What Git cannot
+know gets a step of its own: files the project has to write anew, names its own code uses, settings.
+`standards_release.py check` refuses a step without its brackets. A major release adds `### Migration` and becomes a
+milestone of its own in a project. A project's agent notices the new version at the start of a session, proposes it
+(security first) and carries out the code steps as a step of its own.
 
 ## 1. The scope
 
@@ -160,8 +163,8 @@ and a pull request of its own. A candidate has none: it tries what is on `main`.
 2. **Every open Dependabot alert** of the repository (Security → Dependabot): read, fix, and after the merge check
    that GitHub closed it; otherwise close it with a link to the pull request.
 3. Then `scripts/update_toolchain update`, `scripts/update_toolchain check-released`, `scripts/licenses generate`,
-   and before the push `scripts/gates check`, as on every branch, and `scripts/gates full --part checks` with the audits
-   of the packages and licenses, which `check` does not hold. The full gates and mutation testing run in the CI of the
+   and before the push the short check, as on every branch, and `scripts/gates full --part checks` with the audits
+   of the packages and licenses, which it does not hold. The full gates and mutation testing run in the CI of the
    release pull request.
    **New archived files (mandatory):** the CI never downloads a `from = "release"` file from its original source.
    `scripts/update_toolchain check-released` checks that it can load each of them, for all architectures: from a
@@ -179,12 +182,12 @@ merge run on `main` is green, before the release branch starts.
 
 The release itself is a commit `chore(release): prepare vX.Y.Z` on its own branch `release-X.Y.Z` with its own pull
 request, never in the same commit or pull request as fixes or features, not even for a small patch. What the release
-contains is on `main` before, through its own pull requests. The pull request closes the issue of the release
-(`Closes #<n>`, [the scope](#1-the-scope)). A candidate goes the same way with its own version
-(`chore(release): prepare vX.Y.Z-rc.N` on `release-X.Y.Z-rc.N`), and the issue of the release stays open. In all steps
-below, `X.Y.Z` stands for its version too. When a check in the release branch (the gates, the end-to-end tests, the
-checklist) finds a bug, it is fixed in the release branch and goes into the release pull request; then only the red
-test and the stages that never ran are repeated, nothing from the start.
+contains is on `main` before, through its own pull requests. The pull request closes the issue of the release (`Closes
+#<n>`, [the scope](#1-the-scope)). A candidate goes the same way with its own version (`chore(release): prepare
+vX.Y.Z-rc.N` on `release-X.Y.Z-rc.N`), and the issue of the release stays open. In all steps below, `X.Y.Z` stands for
+its version too. A bug found while a release is prepared, by a check or otherwise, is fixed in the release branch and
+goes into the release pull request, without a branch or a run of its own; then only the red test and what never ran are
+repeated, nothing from the start.
 
 1. **Set the version everywhere:** `[standards].version` in `config/build/targets.toml`, `[project].version` in
    `pyproject.toml` (by PEP 440 for a candidate: `1.4.0rc1`), `metadata.version` in the `SKILL.md` of every skill in
@@ -199,8 +202,7 @@ test and the stages that never ran are repeated, nothing from the start.
 3. **The changelog:** the entry for `X.Y.Z` in `CHANGELOG.md`, with `### Code changes` whenever Aquarium Core changed
    and `### Migration` for a major release. It holds everything since the last release. The entry of a candidate becomes
    the entry of the next candidate or of the release: its heading gets the new version, and what came since is added.
-4. **The checks before the release.** All that run locally have ended green before the branch is pushed for the first
-   time, since its pull request starts the long run
+4. **The checks before the release,** and no others. They have ended green before the branch is pushed
    ([runs on GitHub](../MAINTAINING.md#what-an-agent-may-do-for-a-maintainer)):
    - `python3 scripts/standards_release.py check --version X.Y.Z`: the versions, the rules summary, `SHA256SUMS`, the
      changelog sections, [the version](#the-version) with its level, the candidate it needs and the form of
@@ -216,22 +218,19 @@ test and the stages that never ran are repeated, nothing from the start.
      pull request of the branch `release-X.Y.Z`, in about an hour; they are not run locally before, and a candidate
      does without them. The branch holds the newest `main` when it is merged, since the tag check of
      `standards-release.yml` accepts only the tree that ran green there;
-   - a test project: `python3 scripts/maintain/probe_project.py build <name> --encryption --external-db`, with a
-     table of its own in the external database (model, revision, entry in the data map) and backup encryption on,
-     and `scripts/gates full` in it on the host (x86-64 is enough). It shows what only a real project shows: values
-     of the template left in tests, parts the setup step should have removed;
-   - the update of existing projects: two more test projects, one from the last release and one from v1.3.0, each with
-     removed blocks (`--external-access no`), a module of its own and a changed file of Aquarium Core. Each is updated
-     with the `scripts/update_standards apply` it has and the steps of the changelog, then one removed block is
-     restored. The module and the change are still there, nothing of the update is missing, and `scripts/gates full` is
-     green in both. When a step changes, the update is tried again from its start;
+   - **one test project, never a second:** a project of the last release, with removed blocks (`--external-access no`),
+     a module of its own and a changed file of Aquarium Core. It is updated once, with the `scripts/update_standards
+     apply` it has and the steps of the changelog; then one removed block is restored. The module and the change are
+     still there, nothing of the update is missing, and `scripts/gates full` is green in it on the host (x86-64 is
+     enough), once, after the last change of the release branch. When a step of the changelog turns out wrong, it is
+     corrected and the update goes on from there. **A release has none** when only its version and texts differ from its
+     last candidate, which had it;
    - the attachments: `scripts/update_toolchain release vX.Y.Z` without `--confirm` bundles all six and uploads nothing;
-   - **the proof:** `python3 scripts/maintain/release_proof.py X.Y.Z PROJECT PROJECT` with the folders of both test
-     projects. It checks that each is committed and was green with a whole `scripts/gates full` after the last change of
-     the branch that is not only text, checks the attachments, and runs `standards_release.py check`, `scripts/gates
-     check` and `scripts/gates full --part checks` itself; what was green there on the same files is not run again
-     ([the gates](../docs/development.md#the-gates)). Without it the [lock](../MAINTAINING.md#locks) lets no release
-     branch out. A new commit on the branch needs a new proof.
+   - **the proof:** `python3 scripts/maintain/release_proof.py X.Y.Z [PROJECT]` with the folder of the test project. It
+     checks that the project is committed and was green with a whole `scripts/gates full` after the last change of the
+     branch that is not only text, or that the release needs none, checks the attachments, and runs
+     `standards_release.py check` and the short check of every branch itself. Without it the
+     [lock](../MAINTAINING.md#locks) lets no release branch out. A new commit on the branch needs a new proof.
 
 ## 4. Publishing
 

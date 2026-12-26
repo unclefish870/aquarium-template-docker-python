@@ -220,11 +220,14 @@ def test_check_offers_update_respects_declined_and_offers_newer_version(tmp_path
     )
     newer_res = std.check_updates(project, fetcher=lambda _repo: releases)
     assert newer_res.status == "update_available"
-    assert str(newer_res.latest) == "1.2.0"
-    # The declined 1.1.0 is not offered again (REL-13).
-    assert [str(rel.version) for rel in newer_res.releases] == ["1.2.0"]
+    # The way to 1.2.0 leads through the declined 1.1.0: no version is skipped (REL-12).
+    assert [str(rel.version) for rel in newer_res.releases] == ["1.1.0"]
+    assert newer_res.detail == "then one after the other: 1.2.0"
+    with pytest.raises(ValueError, match=r"1\.2\.0 skips 1\.1\.0"):
+        std.apply_update(project, version="1.2.0", fetcher=lambda _repo: releases)
 
-    pre_res = std.check_updates(project, include_prerelease=True, fetcher=lambda _repo: releases)
+    only_pre = [rel for rel in releases if rel.prerelease]
+    pre_res = std.check_updates(project, include_prerelease=True, fetcher=lambda _repo: only_pre)
     assert str(pre_res.latest) == "2.0.0-beta.1"
     assert pre_res.kind == "major"
 

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """The lock before a push: what goes to Aquarium's repository was green here first.
 
-Runs on GitHub cost the maintainer's account, so MAINTAINING.md allows a push only after every
-local check is green. The `pre-push` hook runs this check for every ref of a push, and
-guard_command.py runs it before a command that starts a run without a push.
+MAINTAINING.md allows a push only after the fast gates and the tests of what changed were green
+here; everything else runs on GitHub. The `pre-push` hook runs this check for every ref of a push,
+and guard_command.py runs it before a command that starts a run without a push.
 
 It refuses:
 
-- a branch whose tree is not the one `scripts/gates check`, `verify` or `full` last recorded as
-  green (`.git/aquarium/green`);
+- a branch whose tree is neither the one `check_push.py ready` last found green nor the one
+  `scripts/gates check`, `verify` or `full` did (`.git/aquarium/push-green` and `green`);
 - a release branch without the proof of release_proof.py for exactly this tree;
 - `main`, always: it only takes the squash merge of a pull request;
 - a tag that is not `vX.Y.Z` or `vX.Y.Z-rc.N`, or whose commit is not on `main` with a green run
@@ -23,6 +23,7 @@ When GitHub does not answer or something is unclear, it refuses. A push to anoth
 than Aquarium's own (a fork, a copy on a disk) is not its business. A lock is never bypassed; one
 that is wrong is fixed by a pull request.
 
+    python3 scripts/maintain/check_push.py ready [TEST ...]    the fast gates and these tests
     python3 scripts/maintain/check_push.py push ADDRESS    the hook: Git's lines on stdin
     python3 scripts/maintain/check_push.py run [BRANCH]    before a pull request, a run by hand
 
@@ -44,6 +45,7 @@ from maintain import session_start  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SECONDS = 20  # the most one call of git or gh takes
+NO_TESTS = 5  # how pytest ends when it found none
 RELEASE = re.compile(r"release-(\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?)")
 RELEASE_BRANCH = re.compile(r"release-\d")  # with any mistake in its version too
 TAG = re.compile(r"v\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?")
@@ -129,17 +131,18 @@ def has_open_pull_request(repository: str, branch: str) -> bool:
 def green_here(branch: str, commit: str) -> None:
     """Refuses a state that was not green on this computer; a release needs its proof too."""
     tree = output("git", "rev-parse", f"{commit}^{{tree}}")
-    if recorded("green") != tree:
+    if tree not in (recorded("push-green"), recorded("green")):
         raise RefusedError(
             f"{branch} ({commit[:8]}) was not green here. Commit everything that belongs to it, "
-            "then run `scripts/gates check` until it is green"
+            "then run `python3 scripts/maintain/check_push.py ready TEST ...` with the test files "
+            "of what changed"
         )
     if RELEASE_BRANCH.match(branch) and recorded("release-green") != tree:
         named = RELEASE.fullmatch(branch)
         version = named.group(1) if named else "X.Y.Z"
         raise RefusedError(
             f"{branch} ({commit[:8]}) has no proof of its release. Run `python3 "
-            f"scripts/maintain/release_proof.py {version} PROJECT PROJECT` with its test projects"
+            f"scripts/maintain/release_proof.py {version} [PROJECT]` with its test project"
         )
 
 
@@ -232,16 +235,44 @@ def check_run(branch: str = "") -> None:
     no_run_going(session_start.own_template())
 
 
+def ready(tests: list[str]) -> None:
+    """Runs the fast gates and the given tests on what is committed, and records it as green."""
+    if output("git", "status", "--porcelain"):
+        raise RefusedError("something is not committed; commit everything that belongs to it")
+    tree = output("git", "rev-parse", "HEAD^{tree}")
+    commands = [["scripts/gates", "fast"]]
+    if tests:  # those that need the machine for themselves come after the others
+        for how in (("-n", "auto", "-m", "not serial"), ("-m", "serial")):
+            commands.append(["scripts/dev", "pytest", "-q", *how, *tests])
+    ended = []
+    for command in commands:
+        ended.append(subprocess.run(command, cwd=ROOT, check=False).returncode)  # noqa: S603 - this repository's checks
+        if ended[-1] not in ((0,) if len(ended) == 1 else (0, NO_TESTS)):
+            raise RefusedError(f"`{' '.join(command)}` is not green")
+    if tests and 0 not in ended[1:]:
+        raise RefusedError(f"there is no test in {' '.join(tests)}")
+    if output("git", "status", "--porcelain") or output("git", "rev-parse", "HEAD^{tree}") != tree:
+        raise RefusedError("the files changed during the checks; commit them and run it again")
+    where = ("rev-parse", "--path-format=absolute", "--git-path", "aquarium/push-green")
+    path = Path(output("git", *where))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"{tree}\n", encoding="utf-8")
+
+
 def main(argv: list[str]) -> int:
-    """Checks a push or a run; 1 with the reason when it is refused."""
+    """Checks a push or a run, or gets a branch ready; 1 with the reason when it is refused."""
     try:
         if len(argv) == 2 and argv[0] == "push":  # noqa: PLR2004 - the command and its argument
             for text in check_push(argv[1], sys.stdin.read()):
                 sys.stderr.write(f"push check: {text}\n")
         elif argv and argv[0] == "run" and len(argv) <= 2:  # noqa: PLR2004
             check_run(*argv[1:])
+        elif argv and argv[0] == "ready":
+            ready(argv[1:])
         else:
-            sys.stderr.write("usage: check_push.py push ADDRESS | run [BRANCH]\n")
+            sys.stderr.write(
+                "usage: check_push.py ready [TEST ...] | push ADDRESS | run [BRANCH]\n"
+            )
             return 2
     except RefusedError as reason:
         sys.stderr.write(f"push check: refused: {reason}.\n")

@@ -643,8 +643,13 @@ def test_a_changed_helper_reaches_every_part_whose_tests_take_it() -> None:
     parts = _parts_of("tests/support/https_proxy.py")
     assert parts[:3] == _FAST
     found = dict(part.split(":", 1) for part in parts[3:] if not part.startswith("pruned"))
-    # each names the helper's users alone, never the folder
-    assert {"browser", "serial"} <= set(found)
+    # each names the helper's users alone, never the folder; a project may lack a block with one
+    users = {
+        "browser": "tests/browser/test_below_a_path.py",
+        "serial": "tests/browser/test_installable_app.py",
+    }
+    assert {part for part, name in users.items() if (blocks.ROOT / name).exists()} <= set(found)
+    assert not blocks.TEMPLATE or {"browser", "serial"} <= set(found)
     for part, tests in found.items():
         for name in tests.split():
             assert name.endswith(".py"), part

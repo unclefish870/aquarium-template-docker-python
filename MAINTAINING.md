@@ -60,11 +60,12 @@ An agent works for one maintainer, inside a piece of work whose scope that maint
   squash and merge (`gh pr merge <n> --squash --delete-branch`) when the required checks are green, once the message
   passes `check_commit.py` and the pull request `check_pr.py`. When a test or a CI run on `main` fails, the agent runs
   the full fix loop automatically without waiting for a new approval: open a labeled `bug` issue, create a `fix-…`
-  branch from `main`, find and prove the root cause locally, fix it with a test, verify locally, commit, push, open the
-  pull request, get CI green, merge with squash and merge (`gh pr merge <n> --squash --delete-branch`), run
-  `after_merge.py --pr <n>`, and see the run on `main` turn green before anything else is merged or released; a failure
-  on an already open branch is fixed directly on that branch. The owner's confirmation is still required if the fix
-  would touch a gated area below (architecture, scope, security, license, release, or an irreversible change).
+  branch from `main`, find and prove the root cause locally, fix it (a new test only [with the maintainer's
+  yes](#tests-few-and-exact)), verify locally, commit, push, open the pull request, get CI green, merge with squash and
+  merge (`gh pr merge <n> --squash --delete-branch`), run `after_merge.py --pr <n>`, and see the run on `main` turn
+  green before anything else is merged or released; a failure on an already open branch is fixed directly on that
+  branch. The owner's confirmation is still required if the fix would touch a gated area below (architecture, scope,
+  security, license, release, or an irreversible change).
 - **With the owner's confirmation, each one by itself:** every release and every release candidate (before the tag,
   before `scripts/update_toolchain release --confirm`, and before publishing; the owner may confirm the whole way of
   one release at once); files staged for the CI (`scripts/update_toolchain stage --confirm`); repository settings,
@@ -79,23 +80,22 @@ An agent works for one maintainer, inside a piece of work whose scope that maint
 Runs on GitHub and further agents cost the maintainer's account, and too many runs can get it blocked. So the agent
 deals with them sparingly:
 
-- **Pushed is only what is green locally.** Every check that a computer can run for the change has ended green before
-  the push: the gates, the tests of what changed, and before a release the test projects and the rehearsal of the
-  attachments too. A check that is still running is not green. Haste is no reason, and a confirmation for the whole way
-  is no exception. Only what these rules leave to the CI waits for GitHub: ARM64, and on the pull request of a release
-  `scripts/gates full` with the whole mutation suite. [Locks](#locks) refuse a push that does not keep this.
+- **Before a push, only the short check runs here:** the fast gates and the tests of what changed, at most 5 minutes
+  ([Tests](#tests-few-and-exact)); before a release also its one test project and the rehearsal of the attachments. All
+  of it has ended green before the push: a check that is still running is not green. Everything else runs on GitHub,
+  while the computer is free. [Locks](#locks) refuse a push that does not keep this.
 - **Bundle before every push:** what else is ready or known to be missing goes along, so that one run checks it all.
   Several commits are pushed at once, never one by one. When a run is red, everything it found is fixed and green
   locally before the one push that follows.
-- **Sparing never means less.** No check is dropped, and the work does not stop: while the local checks run, the agent
-  goes on with whatever needs no run.
+- **The work does not stop for a run:** while one goes on, here or on GitHub, the agent goes on with whatever needs
+  none.
 - **CI runs:** it never cancels a running run without the maintainer's consent, and never starts a second one beside a
   run that is going. A push to a branch whose pull request is being checked cancels that run, since the new one replaces
   it: wait for its end first.
 - **A red job does not end a run.** When a job turns red while others still run, the run goes on to its end: nobody
   cancels it, and nothing is pushed meanwhile. Only the finished run shows whether something else is red too or all the
-  rest is green. Then every cause is found and fixed locally, with a test, and committed, and one push starts the run
-  again. No job of a matrix stops the others (`fail-fast: false`; a test keeps it so).
+  rest is green. Then every cause is found, fixed locally and committed, and one push starts the run again. No job of a
+  matrix stops the others (`fail-fast: false`; a test keeps it so).
 - **Before every step that starts a run** the agent says which run starts and how long it takes
   ([the three stages](#the-three-stages-of-the-ci)): opening a pull request, a push to a branch with an open one, a
   merge (the run on `main`) and a run started by hand.
@@ -112,8 +112,8 @@ CLI):
 
 | Lock | What it does |
 | --- | --- |
-| before a push, `scripts/maintain/check_push.py` | refuses a branch whose exact state `scripts/gates check`, `verify` or `full` did not end green here, a release branch without its proof, `main`, a tag that is no release or stands on a commit of `main` without a green run, and a push that starts tests while a run is going. When GitHub does not answer, it refuses too |
-| the proof of a release branch, `scripts/maintain/release_proof.py` | written only when the test projects, the attachments and the checks of the branch are green ([maintaining/release.md](maintaining/release.md#3-the-release-branch)) |
+| before a push, `scripts/maintain/check_push.py` | refuses a branch whose exact state `python3 scripts/maintain/check_push.py ready TEST ...` did not find green here (the fast gates and the test files of what changed; a green `scripts/gates check`, `verify` or `full` counts too), a release branch without its proof, `main`, a tag that is no release or stands on a commit of `main` without a green run, and a push that starts tests while a run is going. When GitHub does not answer, it refuses too |
+| the proof of a release branch, `scripts/maintain/release_proof.py` | written only when the test project, the attachments and the short check of the branch are green ([maintaining/release.md](maintaining/release.md#3-the-release-branch)) |
 | before a command, `scripts/maintain/guard_command.py` | refuses what goes past the checks: `--no-verify`, `git commit -n`, another `core.hooksPath`, `git push --tags`, `--all`, `--mirror` or `--follow-tags`, `gh release create`, `edit` or `upload`, and the same through `gh api`. Asks the maintainer before a run is canceled, deleted or repeated, a release is deleted, a workflow is switched on or off, or `gh api` deletes something. Lets `gh pr create` and `gh workflow run` through only when the check before a push does |
 
 A refusal says what is missing and which command brings it. **A lock is never bypassed;** one that is wrong is fixed by
@@ -178,14 +178,13 @@ Claude Code also lists the skills of the repository to the agent. A maintainer t
 3. **Branch.** One branch per piece of work, from `main`, named in lowercase English words with hyphens that say what
    is done (`issue-forms`, `fix-test-ports`); never a milestone or a step of a plan. A run that turns red on `main`
    gets a branch `fix-…` of its own ([the fix loop](#what-an-agent-may-do-for-a-maintainer)).
-4. **Work.** Tests first: a bug is shown by a test that fails without the fix. Documentation, rules and their
-   generated files change in the same pull request as the code. What a variant has for itself lies below `variants/`; a
-   change there reaches every variant it concerns, and the register stops the gates until it does
-   ([docs/development.md](docs/development.md#variants)). Which tests run meanwhile, before the push and after it, is
-   in [Tests](#tests-few-and-exact).
-5. **Review.** Every branch gets one independent review, before its whole check and its push, so that both see the
-   reviewed state: an agent in a fresh context that sees only the change, started with the maintainer's consent, or a
-   second person.
+4. **Work.** Tests first: a bug is shown by a test that fails without the fix, a new one only [with the maintainer's
+   yes](#tests-few-and-exact). Documentation, rules and their generated files change in the same pull request as the
+   code. What a variant has for itself lies below `variants/`; a change there reaches every variant it concerns, and the
+   register stops the gates until it does ([docs/development.md](docs/development.md#variants)). Which tests run
+   meanwhile, before the push and after it, is in [Tests](#tests-few-and-exact).
+5. **Review.** Every branch gets one independent review, before its push, so that GitHub tests the reviewed state: an
+   agent in a fresh context that sees only the change, started with the maintainer's consent, or a second person.
 6. **Commit.** One commit per piece of work, unless the maintainer sets otherwise (a fix found on an open branch adds
    its own clean commit there, and so does [unfinished work](#handing-over-unfinished-work) at the end of a session).
    The message is English, in the form of every project (GIT-08: Conventional Commits, a subject of at most 72
@@ -210,7 +209,7 @@ Claude Code also lists the skills of the repository to the agent. A maintainer t
    a test keeps it so. Run the failed part locally with `scripts/gates`, read the job's artifact `logs-*` (containers,
    the runner, the failed tests), and only for a failure on GitHub's runner alone start the CI by hand with `debug`:
    a failed job then opens a terminal for 15 minutes (`docs/development.md`). Every run on GitHub counts against the
-   account: a push is made once every local check is green, with everything that belongs to it
+   account: a push is made once the short check is green, with everything that belongs to it
    ([runs on GitHub](#what-an-agent-may-do-for-a-maintainer)).
 8. **Merge.** Always with "Squash and merge" (`gh pr merge <n> --squash --delete-branch`), never a merge commit or
    rebase: `main` stays linear, every commit carries the clickable `(#<n>)` pull request number in its subject
@@ -232,29 +231,30 @@ the release branch comes last, with its own commit, pull request and merge
 
 ## Tests, few and exact
 
-A change runs exactly the tests it needs, and no test is ever left out for good: what a branch does not need runs on
-`main` after its merge and before every release. `scripts/gates check` makes the choice; the table in
-[docs/development.md](docs/development.md#the-gates) says for every part when it runs. The rest is up to whoever works,
-with these limits:
+A change runs exactly the tests it needs, here for minutes only; everything runs on `main` after the merge, on GitHub.
+Decided by the maintainer:
 
-1. **While working, only the tests of what changed:** the test files at hand (`scripts/dev pytest <file>`,
+1. **No test comes in without the maintainer's yes:** no test, no check, no test project, no run and no duty in these
+   rules to test something. Before it writes one, the agent says in a sentence what it proves and how long it takes; a
+   yes to the scope of a piece of work covers the tests named there. A test that a change makes wrong is corrected
+   without asking.
+2. **While working, only the tests of what changed:** the test files at hand (`scripts/dev pytest <file>`,
    `scripts/dev scripts/vue.py related <file>`), never a whole level in between.
-2. **For each branch exactly one review, one whole check and one run on GitHub.** The review comes first, then
-   `scripts/gates check` on the state it left, then the push. After a red part and its fix the same command runs again,
-   and with it only what the fix concerns.
-3. **No test project for a branch.** Test projects are for a release
+3. **Before the push, only the short check,** at most 5 minutes: `python3 scripts/maintain/check_push.py ready TEST ...`
+   runs the fast gates, which the commit has mostly run already, and the test files of what changed. Nobody runs
+   `scripts/gates check`, `verify` or `full` here for a branch.
+4. **For each branch exactly one review, one short check and one run on GitHub.** After a red part and its fix, only
+   what the fix concerns runs again here.
+5. **No test project for a branch.** Only a release has one, and only one
    ([maintaining/release.md](maintaining/release.md#3-the-release-branch)). A change to the setup, the prune step or
    the update proves itself with their tests.
-4. **Nothing twice without a reason.** What was green on the same files is not run again, neither by hand nor to be
-   sure. A reason is a test that turned red by chance, or a new test that has to prove itself under load
-   ([maintaining/pitfalls.md](maintaining/pitfalls.md#tests)).
-5. **A text alone** (Markdown, the README) runs only the parts that read texts: at most 3 minutes before the push, about
-   10 with the run on GitHub. An ordinary change of code takes at most 10 minutes before the push, on a computer with 16
-   threads; one that reaches everything, such as a change to `scripts/gates`, may take longer, once.
-6. **Nobody waits for the run on `main` after a merge.** The next piece of work starts; only its push waits while a run
-   is going ([Locks](#locks)). When the run turns red, it comes first: it is fixed or its merge reverted before the next
-   merge.
-7. **The time is named before the work starts,** together with the scope, and again before a long run. When it does not
+6. **Nothing twice.** What was green on the same files is not run again, neither by hand nor to be sure; a run is
+   started only when nothing that comes after it makes it worthless. A reason to repeat one is a test that turned red by
+   chance ([maintaining/pitfalls.md](maintaining/pitfalls.md#tests)).
+7. **Nobody waits for the run on `main` after a merge.** The next piece of work starts; only its push waits while a run
+   is going ([Locks](#locks)). What the short check leaves out can turn red there. Then it comes first: it is fixed or
+   its merge reverted before the next merge.
+8. **The time is named before the work starts,** together with the scope, and again before a long run. When it does not
    hold, the agent says so at once, with the reason and a way to shorten it.
 
 ### The three stages of the CI
@@ -353,7 +353,7 @@ Each pull request keeps them whole:
   not take it) gets its record in `docs/decisions/`, with a row in the index. A record is never rewritten; a changed
   decision gets a new one that supersedes it.
 - A new name for a thing gets its entry in `docs/terms.md`, and is used only in that meaning.
-- Every bug or failure whose cause was found leaves its lesson: as a test where a test can hold it, otherwise as an
-  entry in `maintaining/pitfalls.md`.
+- Every bug or failure whose cause was found leaves its lesson: as a test where the maintainer agrees to one, otherwise
+  as an entry in `maintaining/pitfalls.md`.
 - A place where Aquarium Core keeps facts in code instead of the database gets its row, with its reason, in
   [ADR 0004](docs/decisions/0004-exceptions-of-aquarium-core-to-database-first.md).
