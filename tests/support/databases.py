@@ -12,6 +12,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import cast
 
+# aquarium:without rack-cache from django.core.cache import caches
 from app.bootstrap import django_core
 from app.platform import django_setup, reference
 from app.platform.database import Database, reading
@@ -119,6 +120,7 @@ def core_database(
     """
     schema_copy(path)
     django_setup.setup(_settings(path, waits, reference_file))
+    # aquarium:without rack-cache caches["default"].clear()  # it lives in the test's process
     return Database(path, locks or path.parent, waits=waits)
 
 

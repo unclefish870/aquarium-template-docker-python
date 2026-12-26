@@ -17,7 +17,7 @@ import signal
 import sqlite3
 import sys
 import threading
-from collections.abc import Mapping
+from collections.abc import Mapping  # aquarium:part worker-limit
 from contextlib import closing
 from pathlib import Path
 from types import FrameType
@@ -30,20 +30,22 @@ from app.entrypoints.web.steward_state import (
     places_of,
     watcher_spool,
 )
-from app.kernel.errors import SettingsError
-from app.kernel.paths import AppPaths
+from app.kernel.errors import SettingsError  # aquarium:part worker-limit
+from app.kernel.paths import AppPaths  # aquarium:part worker-limit
 from app.platform import database_engine, watched
-from app.platform.capacity import MIN_WORKERS, ceiling
+from app.platform.capacity import MIN_WORKERS, ceiling  # aquarium:part worker-limit
 from app.platform.database import reading
 from app.platform.serve_state import state_path
-from app.platform.settings_definition import load_definition
+from app.platform.settings_definition import load_definition  # aquarium:part worker-limit
 from app.platform.watcher_state import state_file
 from app.stewards import children_paths, log_settings, log_to_spool
 
 # The folder of the watcher belongs to the program alone, as the other run folders.
 FOLDER_MODE = 0o770
+# aquarium:begin part worker-limit
 # The setting of the cap on the web workers (`WEB_MAX_WORKERS`).
 MAX_WORKERS = "web.max_workers"
+# aquarium:end part worker-limit
 # How long the probe waits for a lock of SQLite: a database that is busy answers with an error,
 # never with a freeze.
 PROBE_BUSY_SECONDS = 0.2
@@ -76,12 +78,16 @@ def watch() -> int:
         maintenance=paths.locks / "maintenance",
         complaints=tuple(place.complaint for place in every_place(paths)),
         counts=places_of(paths, WEB).counts,
-        rack_cache=paths.rack_cache,
+        rack_cache=paths.rack_cache,  # aquarium:part rack-cache
     )
+    # aquarium:begin part worker-limit
     Watcher(places, probe, max_workers=max_workers(paths, os.environ)).run(stop)
+    # aquarium:end part worker-limit
+    # aquarium:without worker-limit Watcher(places, probe).run(stop)
     return 0
 
 
+# aquarium:begin part worker-limit
 def max_workers(paths: AppPaths, environ: Mapping[str, str]) -> int | None:
     """The cap of `WEB_MAX_WORKERS` on the web workers, as settings.xml defines it (UI-02).
 
@@ -96,6 +102,7 @@ def max_workers(paths: AppPaths, environ: Mapping[str, str]) -> int | None:
     return ceiling(str(value), least=MIN_WORKERS, most=sys.maxsize)
 
 
+# aquarium:end part worker-limit
 def probe() -> int:
     """The probe: one answer per line the watcher writes, until its standard input ends."""
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl+C belongs to the watcher, which ends it

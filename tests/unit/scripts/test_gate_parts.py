@@ -16,9 +16,12 @@ import pytest
 
 import blocks
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
+
 GATES = blocks.ROOT / "scripts" / "gates"
 SOURCE = GATES.read_text(encoding="utf-8")
-_WITH_COVERAGE = ("quick", "integration", "programs", "browser", "serial")
+_WITH_COVERAGE = ("quick", "texts", "integration", "programs", "browser", "serial")
 PARTS = (
     "static",
     *_WITH_COVERAGE,
@@ -296,7 +299,9 @@ def _lists(function: str, part: str) -> list[str]:
 
 def test_every_part_is_known_and_leaves_out_only_files_there_are() -> None:
     """QUA-14: a list that no longer fits the files would quietly say less than it means."""
-    called = set(re.findall(r"^\s*(?:LEVEL_RANK=1 )?(?:part|group) ([a-z-]+)", SOURCE, re.M))
+    called = set(
+        re.findall(r"^\s*(?:LEVEL_RANK=1 )?(?:part|group|part_of_change) ([a-z-]+)", SOURCE, re.M)
+    )
     steps = {step for line in re.findall(r"steps='([^']+)'", SOURCE) for step in line.split()}
     # `pruned` reads everything the template has; a project has no such part.
     assert (called | steps) - {"pruned"} == set(PARTS)
@@ -314,6 +319,36 @@ def test_every_part_is_known_and_leaves_out_only_files_there_are() -> None:
     assert missing <= may_miss
     if blocks.TEMPLATE:
         assert missing == set()
+
+
+def _tables_of_the_parts(document: str) -> list[list[str]]:
+    """The first column of every table of the document that has a row for the part `static`."""
+    tables = re.findall(r"(?:^\|.*\n)+", document + "\n", re.M)
+    rows = [re.findall(r"^\| `([a-z-]+)` \|(?=.*\S.*\|.*\S.*\|)", table, re.M) for table in tables]
+    return [names for names in rows if "static" in names]
+
+
+def test_the_document_says_of_every_part_when_it_runs() -> None:
+    """QUA-14: a part without a row in docs/development.md would be a test without a place."""
+    document = (blocks.ROOT / "docs" / "development.md").read_text(encoding="utf-8")
+    parts = [part for part in PARTS if part != "image-database" or _has_databases()]
+    tables = _tables_of_the_parts(document)
+    assert tables  # one, or one for each language of the documents
+    for names in tables:
+        assert sorted(names) == sorted([*parts, *(["pruned"] if blocks.TEMPLATE else [])])
+
+
+def _has_databases() -> bool:
+    return (blocks.ROOT / "tests" / "e2e" / "database").is_file()
+
+
+def test_a_part_without_a_place_in_the_table_is_found() -> None:
+    """QUA-14: neither a part nobody names nor a row that says nothing counts."""
+    table = "| Part | Holds | When |\n| --- | --- | --- |\n| `static` | the hooks | always |\n"
+    assert _tables_of_the_parts(f"text\n\n{table}| `quick` | |\n\n| `fast` | a | b |\n") == [
+        ["static"]
+    ]
+    assert _tables_of_the_parts("| `quick` | the tests | always |\n") == []
 
 
 def test_a_test_that_reads_a_file_its_part_leaves_out_fails(tmp_path: Path) -> None:

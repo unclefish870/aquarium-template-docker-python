@@ -13,14 +13,20 @@ from app.kernel.errors import AppError
 from app.kernel.files import FileArea, Reach, StorageCapabilities
 from app.modules.system.adapters.django_settings import peek_system_values
 from app.modules.system.domain.status import ServerStatus
-from app.platform import cache_store, capacity, host, system
+from app.platform import (
+    cache_store,  # aquarium:part rack-cache
+    capacity,
+    host,
+    system,
+)
 from app.platform.data_volume import is_in_place
 from app.platform.database import reading
 from app.platform.document_writer import read_scribe_counts  # aquarium:variant reef
-from app.platform.memory_regulator import RACK
+from app.platform.memory_regulator import RACK  # aquarium:part rack-cache
 from app.platform.serve_state import STEWARD, read_state
 from app.platform.watcher_state import read_watcher_state
 
+# aquarium:begin part rack-cache
 # How long the process keeps the count of the rack cache's entries: counting opens every shard,
 # and `status` is asked often (DAT-18).
 ENTRIES_SECONDS = 2.0
@@ -40,6 +46,7 @@ def kept_entries(folder: Path) -> int | None:
     return found
 
 
+# aquarium:end part rack-cache
 class LocalVolumes:
     """Volume facts from the local file system, and what the file gateway's areas can do.
 
@@ -101,12 +108,12 @@ class ServerFiles:
     Attributes:
         watcher_state: The watcher's state file.
         scribe_counts: The scribe's counts.  # aquarium:variant reef
-        rack_cache: The folder of the rack cache on its tmpfs.
+        rack_cache: The folder of the rack cache on its tmpfs.  # aquarium:part rack-cache
     """
 
     watcher_state: Path | None = None
     scribe_counts: Path | None = None  # aquarium:variant reef
-    rack_cache: Path | None = None
+    rack_cache: Path | None = None  # aquarium:part rack-cache
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,12 +121,12 @@ class Ceilings:
     """The optional caps of the environment, as this process read them (`capacity.ceiling`).
 
     Attributes:
-        workers: `WEB_MAX_WORKERS`, `None` without one.
+        workers: `WEB_MAX_WORKERS`, `None` without one.  # aquarium:part worker-limit
         jobs: The most jobs at a time, with `JOBS_MAX_PARALLEL` or without.
         jobs_capped: Whether `JOBS_MAX_PARALLEL` set `jobs`.
     """
 
-    workers: int | None = None
+    workers: int | None = None  # aquarium:part worker-limit
     jobs: int | None = None
     jobs_capped: bool = False
 
@@ -134,7 +141,7 @@ class ServeStateServer:
         files: Where the watcher and the others leave what they counted.
         ceilings: The caps of the environment.
         shared_memory: Measures `/dev/shm`.
-        entries: Counts the entries of the rack cache.
+        entries: Counts the entries of the rack cache.  # aquarium:part rack-cache
     """
 
     def __init__(  # noqa: PLR0913 - the parts tests replace
@@ -146,9 +153,9 @@ class ServeStateServer:
         files: ServerFiles | None = None,
         ceilings: Ceilings | None = None,
         shared_memory: Callable[[], host.SharedMemory] = host.shared_memory,
-        entries: Callable[[Path], int | None] = cache_store.entries,
+        entries: Callable[[Path], int | None] = cache_store.entries,  # aquarium:part rack-cache
     ) -> None:
-        self._entries = entries
+        self._entries = entries  # aquarium:part rack-cache
         self._state_file = state_file
         self._cores = cores
         self._memory = memory
@@ -181,8 +188,10 @@ class ServeStateServer:
                 regulator_why=state.regulator_why or None,
                 caches_used=state.caches_used,
                 caches_budget=state.caches_budget,
+                # aquarium:begin part rack-cache
                 rack_most=state.rack_most,
                 cache_tmpfs=state.cache_tmpfs,
+                # aquarium:end part rack-cache
                 draining=len(state.draining),
                 steward_requests=state.steward_requests or None,
                 # aquarium:begin block external-access
@@ -209,11 +218,13 @@ class ServeStateServer:
         return self._operation(found)
 
     def _operation(self, found: ServerStatus) -> ServerStatus:
-        """Adds the caps, `/dev/shm`, the rack cache, the watcher and the others."""
+        """Adds the caps, `/dev/shm`, the caches, the watcher and the others."""
         ceilings = self._ceilings
         most = found.workers_by_cores
+        # aquarium:begin part worker-limit
         if ceilings.workers is not None:
             most = min(most, ceilings.workers)
+        # aquarium:end part worker-limit
         try:
             shm: host.SharedMemory | None = self._shared_memory()
         except OSError:
@@ -223,18 +234,22 @@ class ServeStateServer:
         # aquarium:begin variant reef
         scribe = None if files.scribe_counts is None else read_scribe_counts(files.scribe_counts)
         # aquarium:end variant reef
+        # aquarium:begin part rack-cache
         shared = None if watcher is None else watcher.memory.caches.get(RACK, {}).get("used")
         entries = None if files.rack_cache is None else self._entries(files.rack_cache)
+        # aquarium:end part rack-cache
         return replace(
             found,
             workers_most=most,
-            workers_ceiling=ceilings.workers,
+            workers_ceiling=ceilings.workers,  # aquarium:part worker-limit
             jobs_most=ceilings.jobs,
             jobs_ceiling=ceilings.jobs if ceilings.jobs_capped else None,
             shm_size=None if shm is None else shm.size,
             shm_used=None if shm is None else shm.ours,
+            # aquarium:begin part rack-cache
             cache_rack=shared,
             cache_entries=entries,
+            # aquarium:end part rack-cache
             scribe_queue=None if scribe is None else scribe.queue,  # aquarium:variant reef
             scribe_failed=None if scribe is None else scribe.failed,  # aquarium:variant reef
             watched=None if watcher is None else watcher.watched,

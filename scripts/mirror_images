@@ -68,11 +68,13 @@ images() {
   echo "uv $(value uv image):$(value uv version)@$digest $mirror:$(value uv version) $digest" \
     "uv-$(value uv version)-${digest:7:12}"
   # aquarium:begin block external-db
+  # aquarium:begin part database-servers
   digest=$(value postgres index_digest)
   mirror=$(value postgres mirror)
   [[ -z ${MIRROR_PREFIX:-} ]] || mirror=$MIRROR_PREFIX/${mirror##*/}
   echo "postgres $(value postgres image):$(value postgres version)@$digest $mirror:$(value postgres version) $digest" \
     "postgres-$(value postgres version)-${digest:7:12}"
+  # aquarium:end part database-servers
   # aquarium:end block external-db
 }
 

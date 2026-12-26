@@ -82,7 +82,7 @@ message explains what to change, without an ID.
 | `secret_from_environment` | warning | a secret was read from a plain environment variable instead of a file |
 | `migration_applied` | info | a database migration was applied: `database`, and `migration` (Django's, `<app>.<name>`; the external database's revision, `0001`) or `version` (the reference database's) | |
 | `external_db_not_migrated` | warning | the start could not migrate the external database (`database`), which is `unavailable` or `too_new`; the program goes on, the commands that need it fail | <!-- aquarium:block external-db --> |
-| `external_db_old_tables` | warning | a restore of the external database on MariaDB or MySQL is complete, but the old tables it keeps meanwhile could not be removed (`tables`: how many); they take room until the next restore removes them | <!-- aquarium:block external-db --> |
+| `external_db_old_tables` | warning | a restore of the external database on MariaDB or MySQL is complete, but the old tables it keeps meanwhile could not be removed (`tables`: how many); they take room until the next restore removes them | <!-- aquarium:block external-db --> <!-- aquarium:part database-servers --> |
 | `account_deleted` | info | a user was deleted with `del user`: `user`, `signed_out` | |
 | `account_cleanup_failed` | error | a module's cleanup hook failed after `del user` deleted an account and retired its name; the remaining cleanups still ran, and this one stays due: the worker's upkeep runs it again until it ran (logged once per process), and `status` shows it until then; notifies by default: `user`, `cleanup`, `detail` | |
 | `account_role_changed` | info | a user got another role with `edit user`: `user`, the old role `before`, the new `role`; it runs what the new role grants from its next request on | |
@@ -110,7 +110,7 @@ message explains what to change, without an ID.
 | `data_capped` | warning | the clean-up removed the oldest rows of a table beyond its number bound (`log.events_keep_max`, `log.audit_keep_max`, `jobs.keep_max`), before their days were over, because a flood filled it: `table` (`event`, `audit` or `job`), `removed` and `most`; for `audit` it is the notice that entries of the security trail went | |
 | `audit_failed` | error | the core database refused an audit entry outside the transaction of its change (the command line, a job, a call that failed, a change outside both databases, or moving the entry of a change of the program database out of `program_audit`); the process keeps the entry, or leaves it in `program_audit`, and writes it again every five seconds. Logged once, until every entry is written; notifies by default: `command` (the first), `detail`. In a request that changed the core database the entry is part of the change: the request fails and changes nothing | |
 | `audit_lost` | error | an audit entry the core database refused could not be written before its process ended, did not fit among the 1 000 a process keeps, or was refused for itself (a constraint it breaks, so it would be refused every time): the whole entry is here instead, `at`, `actor`, `way`, `command`, `arguments` (secrets masked), `exit_code`, `error`, `changes`, `access`, and for one refused for itself `detail`; a staged entry of a change of the program database that can no longer be read is logged with its text as `entry` and `detail` `unreadable`, and removed; notifies by default | |
-| `event_spool_dropped` | warning | a process that writes no database (`serve`, the Watcher, the Scribe, a Steward) kept its events in a spool file in memory, and nobody took them for a long time (a restore that lasts, a database that stays locked): the file is full at 2 MiB, the newer events were dropped, `dropped` says how many and `spool` which file; the process also wrote `event_spool_full` on its error output when it began; the same event with `spool` `queue` comes from a process with a database that held more than 2 000 events in memory, during a restore or while the database refused them, and dropped the newer ones; a refusal it writes as `event_table_failed` on its error output, once until a write succeeds again | |
+| `event_spool_dropped` | warning | a process that writes no database (such as `serve`, the Watcher or a Steward) kept its events in a spool file in memory, and nobody took them for a long time (a restore that lasts, a database that stays locked): the file is full at 2 MiB, the newer events were dropped, `dropped` says how many and `spool` which file; the process also wrote `event_spool_full` on its error output when it began; the same event with `spool` `queue` comes from a process with a database that held more than 2 000 events in memory, during a restore or while the database refused them, and dropped the newer ones; a refusal it writes as `event_table_failed` on its error output, once until a write succeeds again | |
 | `followup_failed` | warning | a write that follows the commit of a request (such as when an access was last used) failed; the change itself stands: `detail` | |
 | `request_repeated` | info | the Steward sent a request again that had already committed; it got its stored answer and changed nothing twice: `request_id` | |
 | `request_conflict` | info | the commit of a request or an MCP tool call lost against another writer; it was rolled back and answered 503, the Steward sends it again with the same request ID: `call` (such as `POST /api/v1/…` or `mcp <tool>`), `tables` (what it wrote, `database.table`) | |
@@ -118,10 +118,10 @@ message explains what to change, without an ID.
 | `upkeep_failed` | warning | the regular upkeep of the databases failed; the worker process tries again later: `detail` | |
 | `executor_failed` | error | a round of the job executor failed, for example on a database that stayed locked; the next round tries again, with the traceback under the error ID | |
 | `metrics_failed` | warning | a process could not write its counters for `/metrics`; it keeps them and writes them with the next ones, five seconds later. Logged once, until a write succeeds again: `detail` | |
-| `call_counts_failed` | warning | a process could not write the counts of the API calls into the core database; it tries again in five seconds, and the counts stay in Halo 2, the rack cache, meanwhile. Logged once, until a write succeeds again: `detail` | |
-| `cache_failed` | error | the cache the processes share (`/run/aquarium/cache`) could not be read or written; the request or command fails, the program never works without it: `file`, `detail` | |
-| `cache_nearly_full` | warning | the rack cache holds `used` bytes, at least 80% of the `most` it may hold (half its tmpfs `tmpfs`); once full, it drops the entries used least long ago. Logged once, again after it fell below 70%. Give `/run/aquarium` more room if it stays there (`size=33%` is a third of the host's memory) | |
-| `cache_entry_refused` | warning | the rack cache held an entry the program never writes, such as a pickled one; it was removed without being read, and the value is built anew from the database. Someone with write access to the cache folder put it there: `file`, `detail` | |
+| `call_counts_failed` | warning | a process could not write the counts of the API calls into the core database; it tries again in five seconds, and keeps the counts meanwhile. Logged once, until a write succeeds again: `detail` | |
+| `cache_failed` | error | the cache the processes share (`/run/aquarium/cache`) could not be read or written; the request or command fails, the program never works without it: `file`, `detail` | | <!-- aquarium:part rack-cache -->
+| `cache_nearly_full` | warning | the rack cache holds `used` bytes, at least 80% of the `most` it may hold (half its tmpfs `tmpfs`); once full, it drops the entries used least long ago. Logged once, again after it fell below 70%. Give `/run/aquarium` more room if it stays there (`size=33%` is a third of the host's memory) | | <!-- aquarium:part rack-cache -->
+| `cache_entry_refused` | warning | the rack cache held an entry the program never writes, such as a pickled one; it was removed without being read, and the value is built anew from the database. Someone with write access to the cache folder put it there: `file`, `detail` | | <!-- aquarium:part rack-cache -->
 | `reference_built` | info | the reference database was built from its seeds: `rows` | |
 | `reference_kept` | warning | the dev container kept a reference database changed since its last build, although a seed is newer; `scripts/reference.py dump` saves the changes | |
 | `job_queued` | info | a long-running command became a job in the queue, or `cont job`/`retry job` put one back: `job`, `command`, `way` or `continued`, `retried` | |
@@ -148,9 +148,9 @@ message explains what to change, without an ID.
 | `tool_failed` | warning | an external program failed: `tool`, `returncode`, shortened `stderr`, `item` | |
 | `tools_recorded` | info | the start found other tools or another system than the last one and replaced the tool directory: `tools` (how many) | |
 | `tool_unusable` | warning | the start that replaced the tool directory found an external program it cannot use; jobs that need it do not start: `tool`, `path`, `state` (`missing`, `failed`: it did not answer as expected, `unfit`: its version does not fit) | |
-| `tools_not_recorded` | warning | the tool directory could not be written, for example because `/config/documents/system.tinydb` is damaged; `status` shows the last record: `error` | |
-| `documents_not_written` | warning | the Scribe could not write a file of documents, for example because it is damaged or `/config` is full; the processes whose changes it held get the error; an error of the Scribe itself is logged as error with its stack: `group`, `error`, `changes` | |
-| `scribe_started` | info | the Scribe, the one writer of the program's documents, takes changes on its socket: `socket` | |
+| `tools_not_recorded` | warning | the tool directory could not be written, for example because its file in `/config/documents/` is damaged; `status` shows the last record: `error` | |
+| `documents_not_written` | warning | the writer of the documents could not write a file, for example because it is damaged or `/config` is full; the processes whose changes it held get the error; an error of the writer itself is logged as error with its stack: `group`, `error`, `changes` | |
+| `scribe_started` | info | the Scribe, the one writer of the program's documents, takes changes on its socket: `socket` | | <!-- aquarium:variant reef -->
 | `backup_created` | info | a backup was created: `backup`, `reason`, `files`, `size`, `removed`, `waiting` (it waits on `/config` for `/data`) | |
 | `backup_failed` | error | a backup failed: `backup`, `reason`, `error` | |
 | `backup_dropped` | warning | a backup that waited on `/config` for `/data` was removed, because more than `backup.keep` waited and it was the oldest: `backup`, `keep` | |
@@ -167,7 +167,7 @@ message explains what to change, without an ID.
 | `list_exported` | info | `export <object>` wrote a list as a CSV file to download: `list`, `rows`, `file`, `user` (empty in the terminal) | |
 | `notification_failed` | warning | a notification could not be sent: `title` | |
 | `password_changed` | info | the password of the user `user` was set, wherever it was set; `signed_out` other sessions of the user ended | |
-| `web_started` | info | `serve` answers on `port` (and with access from outside MCP on `mcp_port`); `cores` and `quota` as measured, `workers` started (2), `most_workers` the cores allow (one per core), `threads` per worker at most, `steward_requests` the web's Steward holds at once by the memory (a tenth of it, 8 MiB each, 32 to 256; with access from outside `mcp_steward_requests` for MCP's, a fortieth, 8 to 64; the memory regulator keeps what they may hold free), `cache_tmpfs` the size of the rack cache's tmpfs and `rack_cache_most` what the cache may hold of it (half) | |
+| `web_started` | info | `serve` answers on `port` (and with access from outside MCP on `mcp_port`); `cores` and `quota` as measured, `workers` started (2), `most_workers` the cores allow (one per core), `threads` per worker at most, `steward_requests` the web's Steward holds at once by the memory (a tenth of it, 8 MiB each, 32 to 256; with access from outside `mcp_steward_requests` for MCP's, a fortieth, 8 to 64; the memory regulator keeps what they may hold free), and, where the processes share a cache, the size of its tmpfs and what it may hold of that (half) | |
 | `web_stopped` | info | `serve` ended after `docker stop` or Ctrl+C | |
 | `process_restarted` | warning | a child of `serve` (`child`: `web-<n>`, `worker`, `mcp`, `steward`, `steward-mcp` or `steward-cli`) ended with `exit_code` and starts again after `pause` seconds | |
 | `steward_gave_up` | error | a Steward found no worker that answered a request within a minute (`why` `deadline`), or the kernel's OOM killer ended its worker three times (`why` `memory`: memory runs short in the container, no fault of the request), and answered it 503 with `Retry-After`; the app says the program is recovering: `request_id`, `method`, `path`, `tries`, `why` | |
@@ -301,17 +301,17 @@ still due (`cleanups_due` in `status --json`): `del user` names the cleanups tha
 fails stays due until the worker's upkeep ran it. Who is no administrator sees the cleanups without the user name. Then
 the web server and the Regulator (Capacity and memory, below):
 
-- the usable cores and the CPU quota; the web workers now and their range (2 to one per core, or fewer with
-  `WEB_MAX_WORKERS`), the threads per worker at most and of all workers now; the jobs at most at a time (the program's
-  limit, or `JOBS_MAX_PARALLEL`),
+- the usable cores and the CPU quota; the web workers now and their range (2 to one per core, or fewer with a cap), the
+  threads per worker at most and of all workers now; the jobs at most at a time (the program's limit, or
+  `JOBS_MAX_PARALLEL`),
 - the state of the capacity regulator (steady, waits for a new web worker, drains one, CPU full …) and its last step
   with the reason,
 - the memory in use against the limit with its pressure, what the caches hold against the budget the memory regulator
-  allows, the ceiling of the tmpfs `/run/aquarium` and what Halo 2, the rack cache, may hold of it, and the stage of
-  the memory emergency mode,
-- how many requests the web's Steward (and MCP's) holds at once by the memory, the shared memory `/dev/shm` in use,
-  the rack cache with its entries, the Scribe's waiting and failed changes, and the processes the Watcher watches with
-  those that ended without a clean exit,
+  allows, and the stage of the memory emergency mode,
+- Halo 2, the rack cache, with its entries, and what it may hold of its tmpfs `/run/aquarium`, <!-- aquarium:part rack-cache -->
+- how many requests the web's Steward (and MCP's) holds at once by the memory, the shared memory `/dev/shm` in use, the
+  waiting and failed changes of the documents, and the processes the Watcher watches with those that ended without a
+  clean exit,
 - the last 24 hours, measured once a minute while `serve` runs: the memory at most, the highest stage of the emergency
   mode, the most jobs at once and the requests; and the jobs that ended in that time.
 
@@ -338,22 +338,23 @@ Every name starts with the program's name (`<program>_`):
 | --- | --- | --- |
 | requests per URL pattern, method and status: count, seconds together and the longest | `requests_*` | `route`, `method`, `status` |
 | write transactions of each database, from their start to the commit with every try, and the tries lost against another writer with the time they cost | `sqlite_commits_*`, `sqlite_retries_*` | `database` |
-| operations of the rack cache that waited for a locked shard, and entries it refused | `cache_waits_*`, `cache_refused_*` | `operation` |
+| operations of the rack cache that waited for a locked shard, and entries it refused | `cache_waits_*`, `cache_refused_*` | `operation` | <!-- aquarium:part rack-cache -->
 | jobs waiting and running, the finished runs per command with their time, the jobs at most and the cores the web leaves them | `jobs`, `job_run*`, `jobs_most`, `jobs_ceiling`, `job_cores` | `state`, `command` |
 | the Stewards: requests taken, sent again, held for a free worker, given up after a minute, poison requests, too large ones, answers continued on another worker, their waits and the places busy | `steward_*` | `door` (`web`, `mcp`) |
 | the Watcher: processes watched, ends without a clean exit, crashes, freezes and recoveries, stuck requests, workers that answered no more or ran 25 hours | `watcher_*` | |
 | the Regulator: cores, CPU quota and throttling, CPU pressure, web workers now, least, most, wanted, draining and capped, threads | `cores`, `cpu_*`, `web_workers*`, `web_threads*`, `regulator_*` | |
 | memory: in use, the limit, the aim, what is kept free for the Stewards, the pressure, the stage of the emergency mode; per kind of cache what it holds, its budget, its hits and misses | `memory_*` | `cache`, and `halo` (`1`, `2`) for Aquarium Halo |
-| the shared memory `/dev/shm`, the tmpfs of the rack cache and its entries | `shm_*`, `cache_tmpfs_bytes`, `cache_rack_*` | |
-| the Scribe: changes taken, bundles and files written, failures, the queue and the time spent writing | `scribe_*` | |
+| the shared memory `/dev/shm` | `shm_*` | |
+| the tmpfs of the rack cache and its entries | `cache_tmpfs_bytes`, `cache_rack_*` | | <!-- aquarium:part rack-cache -->
+| the Scribe: changes taken, bundles and files written, failures, the queue and the time spent writing | `scribe_*` | | <!-- aquarium:variant reef -->
 | what each entry of `/config` takes | `config_bytes` | `part` |
 | the Core Web Vitals the browsers measured of the interface: count, values together in seconds (`CLS` its score) and the largest | `web_vitals_*` | `name`, `rating` |
 
-The counted series, the requests, the write transactions, the waits of the rack cache and the web vitals, are counted
-by every process and added to the table `metric` in the core database every five seconds, so they are the sum over
-all web workers, the worker process and the jobs, and survive a restart; a process that is killed loses the counts of
-its last seconds. The Stewards, the Watcher and the Scribe open no database: their counts come from their state files
-and start again with the container. The rest is what the Watcher measured last. `/metrics` needs a signed-in
+The counted series, such as the requests, the write transactions and the web vitals, are counted by every process and
+added to the table `metric` in the core database every five seconds, so they are the sum over all web workers, the
+worker process and the jobs, and survive a restart; a process that is killed loses the counts of its last seconds. A
+process that opens no database, such as a Steward or the Watcher, keeps its counts in its state file, and they start
+again with the container. The rest is what the Watcher measured last. `/metrics` needs a signed-in
 administrator like every page; a monitoring tool that cannot sign in reads `status --json` instead. `dir metric` lists
 the counted series in a terminal, and the metrics view of the administration shows them with the web vitals first.
 
@@ -372,13 +373,13 @@ through the API, as far as the program keeps it:
 
 | Command | Shows | Level | Kept |
 | --- | --- | --- | --- |
-| `status` | version, free space, web server, Regulator, memory and caches, Stewards, Watcher, Scribe, external programs, the last 24 hours | `read` | now |
+| `status` | version, free space, web server, Regulator, memory and caches, Stewards, Watcher, documents, external programs, the last 24 hours | `read` | now |
 | `health` | the checks of the Docker health check | `read` | now |
 | `dir event` | warnings, errors and job events, newest first | `operate` | `log.events_keep_days` (90 days), at most `log.events_keep_max` (100 000) |
 | `type error <ID>` | one error with its fields and its masked traceback | `operate` | as `dir event` |
 | `dir job`, `type job <n>` | jobs, their failed items, error and output | `read` | `jobs.keep_days` (90 days), at most `jobs.keep_max` (10 000 ended), output `jobs.output_keep_days` (14 days) |
 | `dir audit` | who changed what, before and after | `admin` | `log.audit_keep_days` (365 days), at most `log.audit_keep_max` (1 000 000) |
-| `dir metric` | requests, write transactions and their lost tries, waits of the rack cache, web vitals, summed | `admin` | counts only grow |
+| `dir metric` | the counted series (Measurements, above), such as requests and write transactions, summed | `admin` | counts only grow |
 
 `dir event` filters with `--level` (that level and above), `--event`, `--error-id`, and `--since` and `--until`, which
 take a time such as `2026-10-29T13:00` (local time unless it names a zone) or a span back such as `30m`, `12h` or
@@ -428,27 +429,30 @@ grew beyond 768 MiB, is renewed: a new one first, the old one drained once the n
 job starts beside the running ones while the web wants more workers and the CPU is full.
 
 **Memory.** The memory regulator gives every cache a budget, so that the memory in use stays between 75% and 80% of the
-limit, less what the Stewards may hold at once. Above that it frees at once what lies above, Halo 1, the blade cache,
-first, then the documents' caches, SQLite's page cache and Halo 2, the rack cache, last, each down to its least
-(`memory_budget`); below it, it slowly grows the caches that are full. What the caches hold above their least counts as
+limit, less what the Stewards may hold at once. Above that it frees at once what lies above: Halo 1, the blade cache,
+first, then the documents' caches, then SQLite's page cache, each down to its least (`memory_budget`).
+Halo 2, the rack cache, comes last. <!-- aquarium:part rack-cache -->
+Below that share, it slowly grows the caches that are full. What the caches hold above their least counts as
 room for one more web worker or job. In a small container the caches stay near their least from the start: little
 memory means small caches, as intended. Only when every cache holds its least and the memory is still short does the
 emergency mode follow (Emergency modes, below).
 
-**Two optional caps** lower a limit and change nothing else: `WEB_MAX_WORKERS`, the most web workers (never below 2),
-and `JOBS_MAX_PARALLEL`, the most jobs at a time (never below 1). Both are empty by default; `compose.yaml` passes them
-from `.env`. A value above what the program measured changes nothing, and the regulator goes on up and down within the
-cap. For a smaller share of the host, Docker's own limits come first, `cpus:` and `mem_limit:` in Compose (`--cpus`,
-`--memory`): the program measures them and fits everything to them, the caches included, while a cap only limits the
-one number.
+**An optional cap** lowers a limit and changes nothing else.
+`JOBS_MAX_PARALLEL` is the most jobs at a time (never below 1).
+`WEB_MAX_WORKERS` is the most web workers (never below 2). <!-- aquarium:part worker-limit -->
+A cap is empty by default; `compose.yaml` passes it from `.env`. A value above what the program measured changes
+nothing, and the regulator goes on up and down within the cap. For a smaller share of the host, Docker's own limits come
+first, `cpus:` and `mem_limit:` in Compose (`--cpus`, `--memory`): the program measures them and fits everything to
+them, the caches included, while a cap only limits the one number.
 
 **The sizes in memory.** Two folders lie in memory and count toward the container's memory; their sizes are only
 ceilings and reserve nothing:
 
 | Folder | Size | Holds |
 | --- | --- | --- |
-| `/run/aquarium` (tmpfs) | `size=33%`, a third of the host's memory, at least 64 MiB | the rack cache, which may hold at most half of it, the sockets, the marks of running requests and the state files of `serve` and the Watcher |
-| `/dev/shm` (`shm_size`) | `1g` | the files the processes of a database share (multiwriter); every process checks at its start that those of three databases fit whole |
+| `/run/aquarium` (tmpfs) | `size=33%`, a third of the host's memory, at least 64 MiB | the sockets, the marks of running requests, the state files of `serve` and the Watcher |
+| `/run/aquarium/cache` | at most half of `/run/aquarium` | the cache the processes share | <!-- aquarium:part rack-cache -->
+| `/dev/shm` (`shm_size`) | `1g` | the files the processes of a database share; every process checks at its start that those of three databases fit whole |
 | `/tmp` (tmpfs) | `128m` | the temporary files of the tools, and in `aquarium-work/` the temporary databases of large intermediate data and the local copies of remote files for a tool, which leave three quarters of it free (DAT-08, SEC-02) |
 
 ## Emergency modes

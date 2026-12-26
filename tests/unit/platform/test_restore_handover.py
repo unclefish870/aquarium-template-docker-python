@@ -6,6 +6,8 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
+import pytest
+
 from app.platform import locks, restore_handover
 from app.platform.restore_handover import CALLER, SERVE, Handover
 
@@ -42,6 +44,7 @@ def test_a_damaged_handover_is_none(tmp_path: Path) -> None:
     assert restore_handover.read(tmp_path) is None
 
 
+@pytest.mark.texts
 def test_a_handover_whose_caller_ended_is_left_over(tmp_path: Path) -> None:
     """A recovery then removes its staging folders; the maintenance mode ends."""
     ended = subprocess.Popen([sys.executable, "-c", "pass"])

@@ -1,9 +1,9 @@
 """The column types that behave the same on every external database (DAT-13).
 
-PostgreSQL, MariaDB, MySQL and SQLite hold text, times and numbers differently: one refuses a text
-that is too long, another cuts it or keeps it; one knows time zones, the others do not. A model
-and a revision use only the types named here, so that a program moves from one database to another
-without a change, and a value comes back as it was written:
+Databases hold text, times and numbers differently: one refuses a text that is too long, another
+cuts it or keeps it; one knows time zones, the others do not. A model and a revision use only the
+types named here, so that a program moves from one database to another without a change, and a
+value comes back as it was written:
 
 | Content | Type |
 | --- | --- |
@@ -21,14 +21,13 @@ without a change, and a value comes back as it was written:
 A value that does not fit is refused before it reaches the database (`external_db_value`), with
 the same error on every one. What a single database adds (arrays, `JSONB`, its own enums) stays
 out; a list is a table of its own or a `JsonValue`, which keeps its values, not the order of its
-keys. SQLAlchemy's `Integer` stays out as well: it ends at two billion on the servers and not on
+keys. SQLAlchemy's `Integer` stays out as well: it ends at two billion on a server and not on
 SQLite. An `Enum` compares by code point everywhere, like the texts.
 
-The order of texts is each database's own: PostgreSQL sorts by the language of the database, the
-others by code point. A sum of `Exact` is `exact_sum(column)`, exact on every database; SQL's
-`func.sum` adds with 15 digits on SQLite and loses cents behind large amounts. The order of a
-`Uuid` is each database's own too (MariaDB sorts its native UUIDs by other bytes than Python): an
-identifier is never a key to sort, page or compare by.
+The order of texts is each database's own, by code point or by a language. A sum of `Exact` is
+`exact_sum(column)`, exact on every database; SQL's `func.sum` adds with 15 digits on SQLite and
+loses cents behind large amounts. The order of a `Uuid` is each database's own too: an identifier
+is never a key to sort, page or compare by.
 
 A SQLite file says too little about its columns: `Exact` and `JsonValue` have names of their own
 there, so that a table read from the file, as a migration that copies it and the backup do, has the
@@ -52,7 +51,7 @@ from sqlalchemy import (
     DateTime,
     Dialect,
     Double,
-    Enum,
+    Enum,  # aquarium:part database-servers
     Integer,
     LargeBinary,
     Numeric,
@@ -62,7 +61,10 @@ from sqlalchemy import (
     TypeDecorator,
     event,
 )
-from sqlalchemy.dialects import mysql, sqlite
+from sqlalchemy.dialects import (
+    mysql,  # aquarium:part database-servers
+    sqlite,
+)
 from sqlalchemy.dialects.sqlite.base import ischema_names
 from sqlalchemy.exc import DontWrapMixin
 from sqlalchemy.ext.compiler import compiles
@@ -74,15 +76,17 @@ from sqlalchemy.types import TypeEngine
 
 from app.kernel.errors import RefusedError
 from app.platform.gateways.relational_gateway.dialects import (
-    CHARSET,
-    COLLATIONS,
+    CHARSET,  # aquarium:part database-servers
+    COLLATIONS,  # aquarium:part database-servers
     DECIMAL_COLLATION,
     DECIMAL_SUM,
+    WITH_TIME_ZONES,
 )
 
-MOST_DIGITS = 65  # MariaDB and MySQL hold no more in an exact number
-MOST_FRACTION = 30  # ... and no more after the point
-MOST_LEVELS = 30  # of a nested value: MariaDB 10.11 holds 31, MySQL 100
+# The most every database of the family of programs holds, so that a model fits each of them.
+MOST_DIGITS = 65  # of an exact number
+MOST_FRACTION = 30  # ... after the point
+MOST_LEVELS = 30  # of a nested value
 WHOLE = range(-(2**63), 2**63)  # the whole numbers every database keeps digit by digit
 # The names of two kinds of columns in a SQLite file; the TEXT in them makes SQLite keep the text.
 SQLITE_EXACT = "DECIMAL_TEXT"
@@ -98,7 +102,7 @@ def _unfit(reason: str) -> UnfitValueError:
 
 
 def _text(value: str) -> str:
-    if "\0" in value:  # PostgreSQL holds none
+    if "\0" in value:  # not every database holds one
         raise _unfit("text with a null character")
     try:
         value.encode()
@@ -110,8 +114,10 @@ def _text(value: str) -> str:
 class ShortText(TypeDecorator[str]):
     """Text of at most `length` characters; a longer one is refused, never cut.
 
+    # aquarium:begin part database-servers
     An index holds at most 768 characters on MariaDB and MySQL, all its columns together.
 
+    # aquarium:end part database-servers
     Args:
         length: The most characters.
     """
@@ -123,6 +129,7 @@ class ShortText(TypeDecorator[str]):
         super().__init__(length)
         self.length = length
 
+    # aquarium:begin part database-servers
     def load_dialect_impl(self, dialect: Dialect) -> TypeEngine[str]:
         """A column by code point on MariaDB and MySQL, whatever the server's own collation."""
         if dialect.name in COLLATIONS:
@@ -131,6 +138,7 @@ class ShortText(TypeDecorator[str]):
             )
         return self.impl_instance
 
+    # aquarium:end part database-servers
     def process_bind_param(self, value: str | None, dialect: Dialect) -> str | None:  # noqa: ARG002 - SQLAlchemy's signature
         """Refuses a longer text; SQLite would keep it."""
         if value is not None and len(value) > self.length:
@@ -155,6 +163,7 @@ class LongText(TypeDecorator[str]):
     impl = Text
     cache_ok = True
 
+    # aquarium:begin part database-servers
     def load_dialect_impl(self, dialect: Dialect) -> TypeEngine[str]:
         """`LONGTEXT` on MariaDB and MySQL, whose `TEXT` ends at 64 KiB."""
         if dialect.name in COLLATIONS:
@@ -163,6 +172,7 @@ class LongText(TypeDecorator[str]):
             )
         return self.impl_instance  # not `type_descriptor`, which makes it a VARCHAR for psycopg
 
+    # aquarium:end part database-servers
     def process_bind_param(self, value: str | None, dialect: Dialect) -> str | None:  # noqa: ARG002 - SQLAlchemy's signature
         """Refuses a null character."""
         return None if value is None else _text(value)
@@ -178,12 +188,14 @@ class Bytes(TypeDecorator[bytes]):
     impl = LargeBinary
     cache_ok = True
 
+    # aquarium:begin part database-servers
     def load_dialect_impl(self, dialect: Dialect) -> TypeEngine[bytes]:
         """`LONGBLOB` on MariaDB and MySQL, whose `BLOB` ends at 64 KiB."""
         if dialect.name in COLLATIONS:
             return dialect.type_descriptor(mysql.LONGBLOB())
         return self.impl_instance
 
+    # aquarium:end part database-servers
     def __repr__(self) -> str:
         """As a revision writes it."""
         return "Bytes()"
@@ -199,10 +211,12 @@ class UtcMoment(TypeDecorator[datetime]):
         super().__init__(timezone=True)
 
     def load_dialect_impl(self, dialect: Dialect) -> TypeEngine[datetime]:
-        """`timestamptz` on PostgreSQL; the others hold the time in UTC without saying so."""
+        """A database that knows no time zones holds the time in UTC without saying so."""
+        # aquarium:begin part database-servers
         if dialect.name in COLLATIONS:
             return dialect.type_descriptor(mysql.DATETIME(fsp=6))
-        return dialect.type_descriptor(DateTime(timezone=dialect.name == "postgresql"))
+        # aquarium:end part database-servers
+        return dialect.type_descriptor(DateTime(timezone=dialect.name in WITH_TIME_ZONES))
 
     def process_bind_param(self, value: datetime | None, dialect: Dialect) -> datetime | None:
         """Turns any time zone into UTC."""
@@ -211,10 +225,10 @@ class UtcMoment(TypeDecorator[datetime]):
         if value.utcoffset() is None:
             raise _unfit("time without a time zone")
         moment = value.astimezone(UTC)
-        return moment if dialect.name == "postgresql" else moment.replace(tzinfo=None)
+        return moment if dialect.name in WITH_TIME_ZONES else moment.replace(tzinfo=None)
 
     def process_result_value(self, value: datetime | None, dialect: Dialect) -> datetime | None:  # noqa: ARG002 - SQLAlchemy's signature
-        """Gives it back in UTC; PostgreSQL tells it in the session's time zone."""
+        """Gives it back in UTC, also when the database tells it in the session's time zone."""
         if value is None:
             return None
         return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
@@ -375,8 +389,8 @@ class BigNumber(TypeDecorator[int]):
 class FloatNumber(TypeDecorator[float]):
     """A number with a fraction in 64 bits, such as a measurement; for money there is `Exact`.
 
-    What is no number and the infinite ones are refused: MariaDB and MySQL hold none of them, and
-    SQLite would keep nothing in their place.
+    What is no number and the infinite ones are refused: not every database holds them, and SQLite
+    would keep nothing in their place.
     """
 
     impl = Double
@@ -490,6 +504,7 @@ def _name_json(_element: _SqliteJson, _compiler: object, **_options: object) -> 
     return SQLITE_JSON
 
 
+# aquarium:begin part database-servers
 # Any (QUA-02): SQLAlchemy's compiler of types, which has no type of its own to name here.
 def _name_choice(element: Enum, compiler: Any, **options: object) -> str:
     """The texts of a choice by code point on MariaDB and MySQL, as `ShortText` has them."""
@@ -499,7 +514,8 @@ def _name_choice(element: Enum, compiler: Any, **options: object) -> str:
     return f"{named} CHARACTER SET {CHARSET} COLLATE {COLLATIONS[compiler.dialect.name]}"
 
 
-compiles(Enum, *COLLATIONS)(_name_choice)
+# aquarium:end part database-servers
+compiles(Enum, *COLLATIONS)(_name_choice)  # aquarium:part database-servers
 compiles(_SqliteExact, "sqlite")(_name_exact)
 compiles(_SqliteJson, "sqlite")(_name_json)
 # What a column of these names is when SQLAlchemy reads it from a SQLite file.
@@ -508,7 +524,7 @@ ischema_names[SQLITE_JSON] = JsonValue
 
 
 def _never_twice(table: Table, connection: Connection, **_options: object) -> None:
-    """A primary key that counts up gives no number twice on SQLite either, as on the servers.
+    """A primary key that counts up gives no number twice on SQLite either.
 
     Without it SQLite gives the number of a removed last row again.
     """

@@ -33,8 +33,7 @@ from app.entrypoints.web.wsgi import SITE, site
 from app.kernel.events import Event
 from app.kernel.settings import McpSettings
 from app.modules.accounts.accesses import Refusal
-from app.platform.cache_backend import counted
-from app.platform.cache_store import COUNT
+from app.platform.counting import COUNT, counted
 from app.platform.files import parse_json, parse_received_json
 
 logger = logging.getLogger(__name__)

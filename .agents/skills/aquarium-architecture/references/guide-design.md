@@ -33,9 +33,9 @@ Both are shared by every module, and a program adds almost nothing to them.
   `Settings`, `AppPaths`, `Requester`, paging (`position`, `cut`), `Change` for the audit, `FileArea` with its
   capabilities, `DatabaseCapabilities`. Standard library only (ARC-05). A program's own values stay in its modules,
   even when two modules use them: one owns them, the other declares the dependency or gets them through a port.
-- **The platform** is the program's machinery: loaders, logging, i18n, secrets, `ConfigFiles`, the Scribe and the
-  documents, the database with multiwriter and `orm.py`, Halo, the gateways, the tool runner, `outgoing`, `notify`,
-  the regulators. A module uses it only in its adapters. Before writing anything that loads, caches, retries, writes
+- **The platform** is the program's machinery: loaders, logging, i18n, secrets, `ConfigFiles`, the documents and
+  their writer, the databases with `orm.py`, Halo, the gateways, the tool runner, `outgoing`, `notify`, the
+  regulators. A module uses it only in its adapters. Before writing anything that loads, caches, retries, writes
   a file, starts a process or calls out, look for it there: the second implementation is a finding (ARC-08).
 - **A program never puts business into either.** A helper used by two modules belongs to the module whose concept it
   is; a tool both need is wrapped once, in the adapters of the module that owns the work, and the other asks that

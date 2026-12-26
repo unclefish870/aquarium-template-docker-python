@@ -183,10 +183,12 @@ export const STATUS: StatusReport = {
     regulator_why: "cpu",
     caches_used: 64_000_000,
     caches_budget: 128_000_000,
+    // aquarium:begin part rack-cache
     rack_most: 512_000_000,
     cache_tmpfs: 1_024_000_000,
+    // aquarium:end part rack-cache
     workers_most: 3,
-    workers_ceiling: 3,
+    workers_ceiling: 3, // aquarium:part worker-limit
     draining: 0,
     jobs_most: 8,
     jobs_ceiling: null,
@@ -194,8 +196,10 @@ export const STATUS: StatusReport = {
     mcp_steward_requests: 12,
     shm_size: 1_073_741_824,
     shm_used: 2_000_000,
+    // aquarium:begin part rack-cache
     cache_rack: 8_000_000,
     cache_entries: 120,
+    // aquarium:end part rack-cache
     // aquarium:begin variant reef
     scribe_queue: 0,
     scribe_failed: 0,

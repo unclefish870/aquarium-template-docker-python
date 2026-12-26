@@ -187,7 +187,7 @@
     },
     "migrate_external": {
       "summary": "migrate the external database",
-      "description": "Applies the revisions of this version that the program's external database lacks, after a backup; --dry-run names them. PostgreSQL and SQLite take a failed run back as a whole; MariaDB and MySQL keep what was done before the failure. The start does this itself on PostgreSQL and SQLite unless external_db.migrate is command."
+      "description": "Applies the revisions of this version that the program's external database lacks, after a backup; --dry-run names them. Where the database takes a failed run back as a whole, the start does this itself, unless external_db.migrate is command. Any other database always waits for this command and keeps what was done before a failure."
     },
     "dir_job": {
       "summary": "list the jobs",
@@ -840,10 +840,10 @@
       "external_db": {
         "host": "Host name of the server of the program's own external database, for example db; empty when the program has none, and with SQLite. Only its environment variable sets it; the password is the Docker secret db_password.",
         "port": "The port the database server listens on; 0 takes the usual one, 5432 for PostgreSQL and 3306 for MariaDB and MySQL.",
-        "name": "The program's database on the server; with SQLite the absolute path of its file, on a local disk.",
+        "name": "The name of the program's database; with SQLite the absolute path of its file, on a local disk.",
         "user": "The database user the program connects as; it owns the program's tables, never a superuser.",
         "dialect": "Which database the program speaks to: postgresql+psycopg for PostgreSQL, mariadb+pymysql for MariaDB, mysql+pymysql for MySQL, or sqlite for a SQLite file.",
-        "migrate": "start migrates the program's tables at every start, in one transaction that a failure rolls back (PostgreSQL and SQLite; MariaDB and MySQL always wait for the command); command leaves it to an administrator's migrate external."
+        "migrate": "start migrates the program's tables at every start, in one transaction that a failure rolls back; a database that cannot do this always waits for the command. command leaves it to an administrator's migrate external."
       },
       "mcp": {
         "schedule_changes": "AI agents may create, change and delete schedules through MCP. They always see them. Only an administrator changes this, never an agent.",
@@ -1138,7 +1138,7 @@
     "restore_replaced": "It replaces or removes {count, plural, one {# file} other {# files}} on /config. A backup of the current state is made first.",
     "restore_external": "It replaces the external database {database}: {count, plural, one {# table} other {# tables}}, and if that fails, its old state comes back; a backup of its current state is made first.",
     "restore_external_kept": "It leaves the external database as it is (--internal-only).",
-    "restore_external_missing": "It holds the external database, but none is set up here: DB_HOST is empty and DB_DIALECT names no SQLite file. A yes restores only the data on /config (--internal-only).",
+    "restore_external_missing": "It holds the external database, but none is set up here (the variables that begin with DB_). A yes restores only the data on /config (--internal-only).",
     "restore_other_key": "Warning: it was signed by another key than this installation's, fingerprint {fingerprint}. Restore it only if this is the fingerprint you noted down; a yes confirms it.",
     "restore_other_key_soft": "Warning: another key than this installation's signed it, fingerprint {fingerprint}. If you did not set up this installation anew, someone may have changed it; the state before is kept in a backup.",
     "other_key": "another key",
@@ -1247,6 +1247,7 @@
     "cache_folder_foreign": "The rack cache {folder} belongs to user {owner}, and this process runs as {user}, which is neither its owner nor in its group. Run the command as the container's user, for example docker exec without --user. The program works with this cache or not at all.",
     "cache_folder_unsafe": "The rack cache {folder} is no plain folder with the rights 0770 ({mode}). Restart the container; its tmpfs starts empty.",
     "cache_unusable": "The rack cache {folder} cannot be used ({detail}). Restart the container; its tmpfs starts empty. The program works with this cache or not at all.",
+    "count_failed": "The counter {count} was lost while it was counted. Try again.",
     "cache_failed": "The rack cache {folder} could not be read or written ({detail}); the request or command was stopped. Restart the container if it happens again; its tmpfs starts empty.",
     "multiwriter_missing": "The SQLite extension {file} is missing from the image. The program writes its databases only through it; build the image again with the Dockerfile of this version.",
     "kernel_too_old": "The kernel of the host is {found}; the program needs at least {needed}, because its watcher learns of ended processes through a pidfd. Update the host's operating system.",
@@ -1388,10 +1389,10 @@
     "upload_length_missing": "The upload needs its size in Upload-Length.",
     "upload_offset_missing": "A piece of an upload needs Upload-Offset and Content-Length.",
     "external_db_incomplete": "The external database needs {missing} besides DB_HOST.",
-    "external_db_missing": "This needs the external database, but none is set up: DB_HOST is empty and DB_DIALECT names no SQLite file.",
+    "external_db_missing": "This needs the external database, but none is set up. The variables that begin with DB_ name it.",
     "external_db_unavailable": "The external database {database} on {host} cannot be reached. The program goes on; try again once it is back.",
     "external_db_file_unavailable": "The external database {file} cannot be opened: its folder is missing, the program may not write there, or the file is no SQLite database. The program goes on.",
-    "external_db_file_network": "The external database {file} is on a network or FUSE file system ({type}), where SQLite's locks do not hold. Put the file on a local disk of this machine, or use a database server.",
+    "external_db_file_network": "The external database {file} is on a network or FUSE file system ({type}), where SQLite's locks do not hold. Put the file on a local disk of this machine, or use a database server when the program supports one.",
     "external_db_path": "With SQLite, DB_NAME is the absolute path of the database file, such as /external-db/photos.sqlite, not {path}.",
     "external_db_other_server": "DB_DIALECT names {expected}, but the server is {found}. Set DB_DIALECT to the database that runs there.",
     "external_db_server_old": "The server runs {database} {found}; the program needs {database} {least} or newer.",
@@ -1399,8 +1400,8 @@
     "external_db_keys_broken": "The migration of the external database would leave rows of the table {table} without the row they refer to; it was taken back.",
     "external_db_value": "The external database cannot hold this value: {detail}.",
     "external_db_refused": "The external database {database} refused a statement ({detail}).",
-    "external_db_outdated": "The external database {database} lacks {pending, plural, one {# migration} other {# migrations}} of this version. An administrator applies {pending, plural, one {it} other {them}} with migrate external, or the next start does on PostgreSQL and SQLite.",
-    "backup_external_missing": "The backup {name} holds the external database, but none is set up here: DB_HOST is empty and DB_DIALECT names no SQLite file. Set it up, or restore only the data on /config: restore {name} --internal-only",
+    "external_db_outdated": "The external database {database} lacks {pending, plural, one {# migration} other {# migrations}} of this version. An administrator applies {pending, plural, one {it} other {them}} with migrate external, or the next start does, unless the database waits for the command.",
+    "backup_external_missing": "The backup {name} holds the external database, but none is set up here (the variables that begin with DB_). Set it up, or restore only the data on /config: restore {name} --internal-only",
     "external_db_interrupted": "A restore of the external database {database} ended halfway, and its tables are incomplete. Restore a backup to use it again; its state from before the restore is in {backup}.",
     "external_backup_type": "The external database {database} cannot be backed up: {column} has the type {type}, which only this kind of database has. A migration has to change it to a type every database has.",
     "external_backup_value": "The external database {database} cannot be backed up: the column {column} of the table {table} holds a value no other database can hold, such as an infinite number or NaN.",
@@ -1608,7 +1609,7 @@
         "restore_submit": "Restore the backup",
         "restore_other_key": "This installation is new and has a new signing key. The backup was signed by the key with this fingerprint; compare it with the fingerprint you noted down from the status page:",
         "restore_confirm_key": "This is the fingerprint of my installation's key",
-        "restore_without_database": "This backup holds the external database too, but none is set up here: DB_HOST is empty. Only the data on /config is restored. To get the database back as well, set it up first and load this page again.",
+        "restore_without_database": "This backup holds the external database too, but none is set up here (the variables that begin with DB_). Only the data on /config is restored. To get the database back as well, set it up first and load this page again.",
         "restoring": "The backup is being restored (job {job}). This page goes on to the sign-in when it is done.",
         "restore_failed": "The restore failed: {error}. Choose another backup or create a new user.",
         "terminal_restore": "Or restore a backup in a terminal of the container:",
@@ -2293,7 +2294,6 @@
       "version": "Version",
       "license": "License",
       "no_license": "none named",
-      "aquarium": "Aquarium",
       "python": "Python",
       "architecture": "Architecture",
       "repository": "Repository",

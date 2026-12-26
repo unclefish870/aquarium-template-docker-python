@@ -205,7 +205,8 @@ def transfer(probe: Path, files: list[str], *, write: bool) -> None:
     """Prune changed files of the template the way the probe was pruned."""
     prune = _prune()
     variant = prune.project_variant(probe)
-    removed = markers(ROOT) - markers(probe) - {("variant", variant), prune.LAYOUT_MARKER}
+    own = {("variant", variant), *(("part", name) for name in prune.load_manifest(probe)["part"])}
+    removed = markers(ROOT) - markers(probe) - own - {prune.LAYOUT_MARKER}
     _say(f"removed in the probe: {', '.join(f'{kind} {name}' for kind, name in sorted(removed))}")
     settings = prune.template_settings(prune.load_manifest(ROOT))
     target = probe if write else Path(tempfile.mkdtemp(prefix="probe-pruned-"))

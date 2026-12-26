@@ -34,9 +34,9 @@ The loop is in `aquarium-testing` §3; in short:
 - **The vertical slice:** a step that adds a function goes through every layer it needs in the same slice (domain,
   use case, catalog command, the API and the view when the plan asks for them), so that the first green test already
   runs end to end at its seam.
-- **Run what you touch while you work:** `scripts/dev pytest tests/unit/modules/<module>` or one file,
-  `scripts/dev scripts/vue.py related <file>`; the type check with `scripts/gates fast` now and then. These are for
-  the loop; `scripts/gates check` decides at the end.
+- **Run what you touch while you work, and only that:** `scripts/dev pytest tests/unit/modules/<module>` or one file,
+  `scripts/dev scripts/vue.py related <file>`; the types with `scripts/dev mypy`. These are for the loop, never
+  a whole level; `scripts/gates check` decides once, at the end (QUA-14).
 - **Tidy while green,** inside the step: a name, a duplicate, a long function you just wrote (`aquarium-code-quality`).
   A restructuring of code the step did not write is a separate `refactor:` commit before the step or after it, never
   in it (QUA-15).
@@ -70,8 +70,8 @@ proves that no copy was missed.
 
 ## 5. The proof and the stop
 
-1. **The focused tests** of the step, then `scripts/gates check` (QUA-14). On the host when it exits with 3 in the dev
-   container.
+1. **The focused tests** of the step, then `scripts/gates check` (QUA-14), once everything of the step is in place: its
+   code, its tests, its documents. On the host when it exits with 3 in the dev container.
 2. **Every criterion has its test,** found by its ID: `git grep -n "M2-S3-AC1" tests frontend/tests`.
 3. **Stop when it is proven.** No polish, no extra tests for cases the step does not have, no "while I am here". What
    still seems worth doing goes into the report.

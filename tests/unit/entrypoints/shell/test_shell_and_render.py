@@ -242,8 +242,10 @@ SERVING = ServerStatus(
     regulator_why="cpu",
     caches_used=40_000_000,
     caches_budget=60_000_000,
+    # aquarium:begin part rack-cache
     rack_most=2_500_000_000,
     cache_tmpfs=5_000_000_000,
+    # aquarium:end part rack-cache
 )
 
 
@@ -316,7 +318,7 @@ def test_status_lists_the_volumes() -> None:
         "Last step of the capacity regulator: one more web worker (the web workers kept the CPU "
         "busy)",
         "Caches: 40.0 MB of 60.0 MB the memory regulator allows",
-        "Cache ceiling: 5.0 GB (tmpfs), rack cache at most 2.5 GB",
+        "Cache ceiling: 5.0 GB (tmpfs), rack cache at most 2.5 GB",  # aquarium:part rack-cache
         "Last 24 hours: 812 minutes measured, memory at most 63.2%, emergency mode at most "
         "stage 1, at most 3 jobs at once, 12400 requests",
         "Jobs ended in the last 24 hours: 40 finished, 2 failed, 1 stopped",
@@ -359,25 +361,25 @@ def test_status_names_the_external_database_and_whether_it_answers() -> None:
     report = StatusReport(
         "myprog", "1.2.3", "3.14.8", "aarch64", "en", False, (), False, SERVING, (), QUIET_DAY, None
     )
-    postgresql = DatabaseCapabilities("postgresql", True, True, backup=True, alter_in_place=True)
-    sqlite = DatabaseCapabilities("sqlite", True, False, backup=False, alter_in_place=False)
+    every = DatabaseCapabilities("sqlite", True, True, backup=True, alter_in_place=True)
+    one = DatabaseCapabilities("sqlite", True, False, backup=False, alter_in_place=False)
     connections = (
         ConnectionStatus("external_db", None, configured=False, reachable=None, seconds=None),
-        ConnectionStatus("external_db", "app on db:5432", True, reachable=True, seconds=0.0042),
-        ConnectionStatus("external_db", "app on db:5432", True, reachable=False, seconds=None),
-        ConnectionStatus("external_db", "app on db:5432", True, True, 0.002, None, postgresql),
-        ConnectionStatus("external_db", "app on db:5432", True, False, None, None, sqlite),
+        ConnectionStatus("external_db", "/db/app.sqlite", True, reachable=True, seconds=0.0042),
+        ConnectionStatus("external_db", "/db/app.sqlite", True, reachable=False, seconds=None),
+        ConnectionStatus("external_db", "/db/app.sqlite", True, True, 0.002, None, every),
+        ConnectionStatus("external_db", "/db/app.sqlite", True, False, None, None, one),
     )
     lines = render.render_status(replace(report, connections=connections), T)
     dot = "\N{MIDDLE DOT}"
     assert [line for line in lines if "External database" in line] == [
-        f"\N{HEAVY CHECK MARK} External database  ONLINE   app on db:5432 {dot} answered in 4 ms",
+        f"\N{HEAVY CHECK MARK} External database  ONLINE   /db/app.sqlite {dot} answered in 4 ms",
         "\N{HEAVY BALLOT X} External database  OFFLINE  "
-        f"app on db:5432 {dot} only the commands that need it fail",
-        f"\N{HEAVY CHECK MARK} External database  ONLINE   app on db:5432 {dot} answered in 2 ms "
-        f"{dot} postgresql: transactional DDL, migration lock, backup, columns altered in place",
+        f"/db/app.sqlite {dot} only the commands that need it fail",
+        f"\N{HEAVY CHECK MARK} External database  ONLINE   /db/app.sqlite {dot} answered in 2 ms "
+        f"{dot} sqlite: transactional DDL, migration lock, backup, columns altered in place",
         "\N{HEAVY BALLOT X} External database  OFFLINE  "
-        f"app on db:5432 {dot} only the commands that need it fail {dot} sqlite: transactional DDL",
+        f"/db/app.sqlite {dot} only the commands that need it fail {dot} sqlite: transactional DDL",
         "External database: none set up",
     ]
     instance = ConnectionStatus(
@@ -408,8 +410,8 @@ def test_status_without_serve_shows_what_the_cores_allow() -> None:
         regulator=None,
         caches_used=None,
         caches_budget=None,
-        rack_most=None,
-        cache_tmpfs=None,
+        rack_most=None,  # aquarium:part rack-cache
+        cache_tmpfs=None,  # aquarium:part rack-cache
     )
     report = StatusReport(
         "myprog", "1.2.3", "3.14.8", "aarch64", "en", False, (), False, server, (), QUIET_DAY, None
@@ -424,9 +426,12 @@ def test_status_without_serve_shows_what_the_cores_allow() -> None:
 
 
 def test_status_shows_no_placeholder_for_what_is_not_counted_or_measured_yet() -> None:
-    """Right after the start: no threads counted, the rack cache's entries not countable, a
-    day without a memory limit; what is missing stays out of the line, never a `?`."""
-    server = replace(SERVING, threads=None, cache_rack=8_000_000, cache_entries=None)
+    """Right after the start: no threads counted, no entries of a cache countable, a day without
+    a memory limit; what is missing stays out of the line, never a `?`."""
+    server = replace(SERVING, threads=None)
+    # aquarium:begin part rack-cache
+    server = replace(server, cache_rack=8_000_000, cache_entries=None)
+    # aquarium:end part rack-cache
     day = replace(BUSY_DAY, memory_peak=None, stage_peak=None)
     report = StatusReport(
         "myprog", "1.2.3", "3.14.8", "aarch64", "en", False, (), False, server, (), day, None
@@ -434,12 +439,14 @@ def test_status_shows_no_placeholder_for_what_is_not_counted_or_measured_yet() -
     lines = render.render_status(report, T)
     assert not [line for line in lines if "?" in line]
     assert "2 workers (2 to 3 by the load), up to 32 threads each" in lines[4]
-    assert "Rack cache: 8.0 MB in use" in lines
+    assert "Rack cache: 8.0 MB in use" in lines  # aquarium:part rack-cache
     assert "Last 24 hours: 812 minutes measured, at most 3 jobs at once, 12400 requests" in lines
+    # aquarium:begin part rack-cache
     counted = render.render_status(replace(report, server=replace(server, cache_entries=5)), T)
     assert "Rack cache: 8.0 MB in use, 5 entries" in counted
     one = render.render_status(replace(report, server=replace(server, cache_entries=1)), T)
     assert "Rack cache: 8.0 MB in use, 1 entry" in one
+    # aquarium:end part rack-cache
 
 
 def test_status_and_del_user_name_the_cleanups_of_deleted_accounts() -> None:

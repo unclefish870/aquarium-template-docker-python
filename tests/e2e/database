@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
-# End-to-end tests of the relational database gateway (DAT-13) against a real server of each kind, PostgreSQL, MariaDB
-# and MySQL, and with a SQLite file: the image as it ships, then the tests of the suite that need a server (the
-# contracts of the gateway and of the external backup, tests/integration/test_external_db_backup.py) in the dev image.
+# End-to-end tests of the relational database gateway (DAT-13) with the image as it ships, with a SQLite file.
 # It takes nothing for granted that a project may not have: its own tables, encrypted backups or none, the example.
+# aquarium:begin part database-servers
+# Then with a real server of each kind, PostgreSQL, MariaDB and MySQL, and the tests of the suite that need a server
+# (the contracts of the gateway and of the external backup, tests/integration/test_external_db_*.py) in the dev image.
+# aquarium:end part database-servers
 #
 #   tests/e2e/database <image>    on the host; scripts/gates verify and full run it after tests/e2e/serve
 #
+# aquarium:begin part database-servers
 # The servers are the pinned images of compose.database.yaml (config/build/targets.toml [postgres], [mariadb] and
-# [mysql]), hardened like there, in an internal network of their own without a way out. A user name of its own and a
-# fresh random password let the checks find them if they leak. Containers, network, volumes and the password file are
-# removed at the end.
+# [mysql]), hardened like there, in an internal network of their own without a way out.
+# aquarium:end part database-servers
+# A user name of its own and a fresh random password let the checks find them if they leak. Containers, network, volumes
+# and the password file are removed at the end.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 . tests/e2e/network
@@ -17,7 +21,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 image=${1:?usage: tests/e2e/database <image>}
 run_id=aquarium-e2e-db-$$
 network=$run_id
-kinds=(postgres mariadb mysql sqlite)
+kinds=(postgres mariadb mysql sqlite)  # aquarium:part database-servers
+# aquarium:without database-servers kinds=(sqlite)
 secrets=$(mktemp -d)
 results=$(mktemp -d)  # what each side by side run printed; `failed` has a line for every check that failed
 cleanup() {
@@ -32,22 +37,27 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# aquarium:begin part database-servers
 value() {  # $1 = section, $2 = key of config/build/targets.toml
   awk -v section="[$1]" -v key="$2" '/^\[/ { inside = ($0 == section) }
     inside && $1 == key { gsub(/"/, "", $3); print $3; exit }' config/build/targets.toml
 }
+# aquarium:end part database-servers
 
 user=e2e_owner_$$
 password=$(head -c 24 /dev/urandom | base64 | tr -d '/+=')
+# aquarium:begin part database-servers
 printf '%s\n' "$password" >"$secrets/db_password"
 chmod 644 "$secrets/db_password"  # readable for the containers' users, the folder is the host user's alone
+# aquarium:end part database-servers
 backup_secret=()  # the program's password of encrypted backups
 # aquarium:begin block backup-encryption
 printf '%s\n' "$password" >"$secrets/backup_password"  # BAK-07: a project may encrypt its backups
-chmod 644 "$secrets/backup_password"
+chmod 644 "$secrets/backup_password"  # readable for the container's user
 backup_secret=(-v "$secrets/backup_password:/run/secrets/backup_password:ro,z")
 # aquarium:end block backup-encryption
 
+# aquarium:begin part database-servers
 server() {  # $1 = postgres, mariadb or mysql, then its own options of `docker run`
   local kind=$1
   shift
@@ -64,8 +74,10 @@ answers() {  # $1 = postgres, mariadb or mysql; over TCP: while it sets the data
     mysql) docker exec "$run_id-$1" mysqladmin ping --silent --host=127.0.0.1 ;;
   esac >/dev/null 2>&1
 }
+# aquarium:end part database-servers
 
 internal_network "$network"
+# aquarium:begin part database-servers
 server postgres --tmpfs /var/run/postgresql:size=1m -v "$run_id-postgres-database:/var/lib/postgresql" \
   -e POSTGRES_DB=aquarium -e POSTGRES_USER="$user" -e POSTGRES_PASSWORD_FILE=/run/secrets/db_password
 server mariadb --tmpfs /run/mysqld:size=1m,uid=999,gid=999 -v "$run_id-mariadb-database:/var/lib/mysql" \
@@ -87,18 +99,20 @@ for kind in mariadb mysql; do
   docker exec -e GRANT="GRANT ALL ON \`contract\\_%\`.* TO '$user'@'%'" "$run_id-$kind" sh -c \
     'MYSQL_PWD=$(cat /run/secrets/db_password) "$0" --user=root --execute="$GRANT"' "$kind"
 done
+# aquarium:end part database-servers
 
 app() {  # command…: the program with the database of $kind; on a server with the password as Docker secret
-  local options=()
+  local options=(-e DB_NAME=/external-db/aquarium.sqlite -v "$run_id-sqlite-database:/external-db")
+  # aquarium:begin part database-servers
   case $kind in
     postgres) options=(-e DB_HOST=postgres) ;;
     mariadb) options=(-e DB_HOST=mariadb -e DB_DIALECT=mariadb+pymysql) ;;
     mysql) options=(-e DB_HOST=mysql -e DB_DIALECT=mysql+pymysql) ;;
-    sqlite) options=(-e DB_DIALECT=sqlite -e DB_NAME=/external-db/aquarium.sqlite
-      -v "$run_id-sqlite-database:/external-db") ;;
+    sqlite) options+=(-e DB_DIALECT=sqlite) ;;
   esac
   [[ $kind == sqlite ]] || options+=(-e DB_NAME=aquarium -e DB_USER="$user"
     -v "$secrets/db_password:/run/secrets/db_password:ro,z")
+  # aquarium:end part database-servers
   docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g \
     --network "$network" --cap-drop ALL --security-opt no-new-privileges:true \
     -v "$run_id-$kind-config:/config" -v "$run_id-$kind-data:/data" ${backup_secret[@]+"${backup_secret[@]}"} \
@@ -139,14 +153,16 @@ checksum_kept() {  # the run of `run checksum` lands in the external database
 }
 # aquarium:end block example-db
 
-program_with() {  # $1 = postgres, mariadb, mysql or sqlite
+program_with() {  # $1 = one of the kinds
   local kind=$1
   check "$kind: log files on" 0 "" app set log.files true
   case $kind in
-    postgres | sqlite)
-      check "$kind: the start migrates the external database" 0 "External database" app status --lang en
+    # aquarium:begin part database-servers
+    mariadb | mysql)
+      check "$kind: the command migrates the external database" 0 "" app migrate external --yes --lang en
       ;;
-    *) check "$kind: the command migrates the external database" 0 "" app migrate external --yes --lang en ;;
+    # aquarium:end part database-servers
+    *) check "$kind: the start migrates the external database" 0 "External database" app status --lang en ;;
   esac
   # aquarium:begin block example-db
   check "$kind: run checksum keeps its run in the external database" 0 "/data/few" checksum_kept
@@ -165,6 +181,7 @@ nothing_in_the_log() {  # LOG-11: the log files were written and name neither pa
     'test -s /config/logs/app.log && ! grep -rqF -e "$1" -e "$2" /config/logs' check "$password" "$user"
 }
 
+# aquarium:begin part database-servers
 suite() {  # the tests of the suite against the three servers, none skipped; each makes a database of its own
   # What runs on a SQLite file alone is in the other gates too and stays out; a backup that moves between a file and a
   # server runs only here.
@@ -173,7 +190,7 @@ suite() {  # the tests of the suite against the three servers, none skipped; eac
     # aquarium:begin block example-db
     tests/contract/test_foreign_catalog_contract.py
     # aquarium:end block example-db
-    tests/integration/test_external_db_backup.py
+    tests/integration/test_external_db_backup.py tests/integration/test_external_db_servers.py
   )
   output=$(docker run --rm --network "$network" --user "$(id -u):$(id -g)" -e AQUARIUM_DEV_CONTAINER=1 \
     -e HOME=/home/dev -e AQUARIUM_TEST_POSTGRES="postgresql+psycopg://$user:$password@postgres/postgres" \
@@ -189,11 +206,12 @@ suite() {  # the tests of the suite against the three servers, none skipped; eac
   echo "$output" | tail -1
   ! grep -q SKIPPED <<<"$output"
 }
+# aquarium:end part database-servers
 
 # A folder of the host's for the file belongs to the program's user, as docs/installation.md says.
 docker run --rm --network none --user 0:0 -v "$run_id-sqlite-database:/database" --entrypoint sh "$image" -c \
   'chown "$(stat -c %u:%g /data)" /database'
-# One run for each kind of database, side by side: each has volumes of its own and its own server.
+# One run for each kind of database, side by side: each has volumes of its own.
 for kind in "${kinds[@]}"; do
   { program_with "$kind"; : >"$results/$kind.ended"; } >"$results/$kind" 2>&1 &  # no `&&`: it would switch `set -e` off
 done
@@ -202,9 +220,11 @@ for kind in "${kinds[@]}"; do
   cat "$results/$kind"
   [[ -e $results/$kind.ended ]] || echo "$kind: stopped before its last check" >>"$results/failed"
 done
+# aquarium:begin part database-servers
 threads=$(docker info --format '{{.NCPU}}')
 workers=$((threads < 8 ? (threads + 1) / 2 : 4))
 check "the tests of the suite pass against the three servers" 0 "[0-9]+ passed" suite
+# aquarium:end part database-servers
 
 if [[ -s $results/failed ]]; then
   echo "e2e database: not all passed:" >&2

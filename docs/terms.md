@@ -10,11 +10,11 @@ in the same pull request. Why the things exist is in [why.md](why.md).
 
 | Term | Meaning |
 | --- | --- |
-| **Aquarium** | the template: Aquarium Core, the rule set for agents, and the tools to build, check, update and release a program on it |
-| **variant** | one of the sizes Aquarium comes in: Cove, Reef or Atoll, all of equal rank. A program is made from exactly one, chosen in the setup. Not to be confused with an Aquarium Edition, which is a package |
-| **Reef** | the variant this template holds today: the middle size, one container with many processes |
-| **Cove** | the planned light size, for small programs that need less than this stack |
-| **Atoll** | the planned large size, with several containers and room for more load and for a GPU |
+| **Aquarium** | the family and the template it comes from: Aquarium Core, the rule set for agents, and the tools to build, check, update and release a program on it |
+| **variant** | one member of the family: Aquarium Cove, Aquarium Reef or Aquarium Atoll, each for another size of program, all of equal rank. A program is made from exactly one, chosen in the setup. Beside each other in a sentence, Cove, Reef and Atoll are enough. Not to be confused with an Aquarium Edition, which is a package |
+| **Aquarium Reef** | the middle variant and the one the template offers today: one container with many processes |
+| **Aquarium Cove** | the light variant, in development: for small programs, with fewer functions and the same security and quality |
+| **Aquarium Atoll** | the large variant, planned: several containers, with room for more load and for a GPU |
 | **program** | what a user builds with Aquarium, in a repository made with "Use this template"; it carries its own name everywhere |
 | **Aquarium Edition** | a package with Aquarium's own code around it that closes a gap for this kind of program, tested together; the package is as its authors publish it, unless [build.md](build.md#self-provided-packages) lists a change |
 
@@ -22,7 +22,7 @@ in the same pull request. Why the things exist is in [why.md](why.md).
 
 | Term | Meaning |
 | --- | --- |
-| **Aquarium Core** | the base every Aquarium program runs on, one package under one name: the parts below, the platform code and the modules every program has |
+| **Aquarium Core** | the base every Aquarium program runs on, in every variant, one package under one name: the parts below, the platform code and the modules every program has |
 | **serve** | the first process of the container (PID 1): holds the instance lock, starts every other process and starts it again when it ends |
 | **the Steward** | takes every request, gives it an ID, hands it to a free worker and holds it while none is free; sends it again when a worker dies mid-request. The web and the command line each have one |
 | **the Watcher** | watches every process, notices within seconds when one ends or hangs, logs its stack traces and ends it; runs the Regulator and the emergency modes |
@@ -95,7 +95,7 @@ in the same pull request. Why the things exist is in [why.md](why.md).
 | **contributor** | anyone without write access; works in a fork and opens pull requests |
 | **maintainer** | an account with write access; reviews and merges pull requests and works on branches of the repository |
 | **owner** | the owner of the repository; confirms every release, sets release tags and changes repository settings |
-| **part** | what every variant has for itself, such as the access to the database, with its files per variant and the reason in `variants/parts.toml` |
+| **part** | a function or an adapter not every variant has, such as the rack cache; `config/build/blocks.toml` names its variants, its files and its lines, and it comes with the variant, never by choice. An entry of `variants/parts.toml` is one of the other kind: what every variant has in files of its own, such as the access to the database |
 | **piece of work** | one issue, one branch, one commit and one pull request |
 
 ## See also

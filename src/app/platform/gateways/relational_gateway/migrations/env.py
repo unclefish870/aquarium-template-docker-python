@@ -2,10 +2,10 @@
 
 The program never lets Alembic connect by itself. `migration.py` opens the connection, begins the
 one transaction of every pending revision and takes the lock, then hands the connection over as
-`connection`; Alembic joins that transaction and leaves its end to the program. On MariaDB and
-MySQL there is none to join, and Alembic commits after each revision. `metadata` holds
-the models' tables, which only a new revision made by autogenerate compares. The gateway's types are
-loaded for every revision: they tell SQLAlchemy what a SQLite file holds.
+`connection`; Alembic joins that transaction and leaves its end to the program. Without one, on a
+database that commits every change of a table at once, Alembic commits after each revision.
+`metadata` holds the models' tables, which only a new revision made by autogenerate compares. The
+gateway's types are loaded for every revision: they tell SQLAlchemy what a SQLite file holds.
 """
 
 from alembic import context

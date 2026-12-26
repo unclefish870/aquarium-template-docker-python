@@ -60,8 +60,7 @@ class StartOptions:
             settings without changing them.
         check_volume: Check that the data volume is mounted (CTR-13). Off for `--help`,
             `--version`, `health` and the children of `serve`, which checked it before it started
-            them. The config volume and the rack cache are checked by every process but
-            `--help` and `--version` (DAT-18).
+            them. The config volume is checked by every process but `--help` and `--version`.
         job: The job this process runs, in a job process (DAT-10); its own lock does not count
             as a running job, so that a restore can run as one.
         web_worker: The process is one of Granian's web workers: `health` leaves out the request

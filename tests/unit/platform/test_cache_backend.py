@@ -17,7 +17,7 @@ import pytest
 
 from app.kernel.events import Event
 from app.platform import cache_backend, cache_shards, cache_store, locks, memory_share
-from app.platform.cache_backend import COMPUTED, LOCK_FILE, RackCache, counted
+from app.platform.cache_backend import COMPUTED, LOCK_FILE, RackCache
 from app.platform.cache_store import SHARDS, WAIT_SECONDS, CacheError
 from app.platform.memory_regulator import RACK
 from app.platform.meter import Meter
@@ -222,11 +222,6 @@ def test_the_cache_takes_the_memory_regulators_budget_and_culls_at_once(tmp_path
         share.set_limit(before)
 
 
-def test_a_count_needs_a_key_of_the_counts() -> None:
-    with pytest.raises(ValueError, match="count:"):
-        counted("calls:anna", 60)
-
-
 def test_a_value_is_built_once_and_kept_apart_from_set(tmp_path: Path) -> None:
     cache = _cache(tmp_path / "cache")
     built: list[int] = []
@@ -331,6 +326,7 @@ def _computing(folder: Path, marks: Path, seconds: float) -> subprocess.Popen[st
     return subprocess.Popen(command, stdout=subprocess.PIPE, text=True)  # noqa: S603 - test code
 
 
+@pytest.mark.texts
 def test_many_processes_build_one_value_once(tmp_path: Path) -> None:
     folder, marks = tmp_path / "cache", tmp_path / "marks"
     cache_store.check(folder)
@@ -342,6 +338,7 @@ def test_many_processes_build_one_value_once(tmp_path: Path) -> None:
     assert len(list(marks.iterdir())) == 1
 
 
+@pytest.mark.texts
 def test_a_killed_builder_frees_its_lock_and_the_next_one_builds(tmp_path: Path) -> None:
     """The lock is the kernel's: `kill -9` of the process that builds frees it at once."""
     folder, marks = tmp_path / "cache", tmp_path / "marks"

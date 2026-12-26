@@ -110,10 +110,12 @@ are in the [FAQ](faq.md#the-stack) and in the [decision records](decisions/READM
 
 ## One template, a family
 
-This template is the middle of three sizes. **Cove** is planned as the light one, for small programs where this stack
-is more than they need. **Atoll** is planned as the large one, with several containers and room for more load and for
-a GPU. Once they exist, this template carries the name **Reef**. Each size follows the same principles; what changes is
-how much of the machine a program may assume.
+No single stack suits every size of program, so Aquarium is a family of three variants. **Aquarium Reef** is the middle
+one and the one the template offers today. **Aquarium Cove**, in development, is the light one, for small programs that
+need fewer functions, with the same security and quality. **Aquarium Atoll**, planned, is the large one, with several
+containers and room for more load and for a GPU. All of them follow the same principles and the same rules; what changes
+is how much of the machine a program may assume. How they live side by side in one repository is in
+[ADR 0020](decisions/0020-three-variants-side-by-side.md).
 
 ## See also
 

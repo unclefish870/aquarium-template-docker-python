@@ -11,6 +11,9 @@ import pytest
 from app.kernel.errors import BlockedError
 from app.platform import database_owner, locks
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
+
 
 def _container(tmp_path: Path, name: str) -> Path:
     """The `/dev/shm` folder of a container: one mark per folder."""

@@ -92,11 +92,12 @@ the SPDX list; a list is never extended to let a stricter license pass as a loos
 
 ## 5. The inventory, the notices and the audit
 
-`scripts/licenses generate` writes, from one inventory, `THIRD_PARTY_NOTICES.md` and the list of the page "About" in
-`reference/seed/reference.tinydb`: every Python and npm package that is shipped, the tools and files of `targets.toml`,
-the Debian runtime packages, what the runtime wheels and CPython compile in, and the Aquarium template. It reads only
-the repository and the dev container, so it gives the same result on every machine. `scripts/licenses audit` (in
-`scripts/gates verify` and `full`, and blocking the release workflow) checks every component against the policy:
+`scripts/licenses generate` writes, from one inventory, `THIRD_PARTY_NOTICES.md` and the list of the page "About" among
+the shipped documents in `reference/seed/`: every Python and npm package that is shipped, the tools and files of
+`targets.toml`, the Debian runtime packages, what the runtime wheels and CPython compile in, and the Aquarium template.
+It reads only the repository and the dev container, so it gives the same result on every machine. `scripts/licenses
+audit` (in `scripts/gates verify` and `full`, and blocking the release workflow) checks every component against the
+policy:
 
 | Message | Meaning | What to do |
 | --- | --- | --- |
@@ -114,7 +115,7 @@ the repository and the dev container, so it gives the same result on every machi
 | `stale [[user_decision]]` | the component is gone or now meets its license | remove the entry |
 | `stale [[native_wheel]]` / `stale [[approved_weak_copyleft]]` | the package is no longer shipped | remove the entry |
 | `[[native_wheel]] … is for A, uv.lock has B; check what the new wheel compiles in` | a compiled wheel was updated | read the new wheel's build (its CI, its bundled libraries), update `version`, the bundles and their text checksums |
-| `THIRD_PARTY_NOTICES.md is out of date`, `reference.tinydb is out of date` | a package changed without a new generate | `scripts/licenses generate` |
+| `THIRD_PARTY_NOTICES.md is out of date`, the same of the shipped documents | a package changed without a new generate | `scripts/licenses generate` |
 
 Published images also get an SBOM (syft) and the base image's source packages (REL-04, `aquarium-release`).
 

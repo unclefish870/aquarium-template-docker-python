@@ -123,6 +123,7 @@ def test_a_server_that_fails_meanwhile_leaves_nothing(tmp_path: Path, served: Pa
     assert list(places[0].folder.iterdir()) == []
 
 
+@pytest.mark.texts
 def test_the_upkeep_removes_the_copies_of_a_killed_process(tmp_path: Path) -> None:
     place = _places(tmp_path)[0]
     code = (

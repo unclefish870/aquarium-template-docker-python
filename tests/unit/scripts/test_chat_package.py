@@ -13,6 +13,9 @@ import chat_package
 import prune  # aquarium:block external-access
 from blocks import ROOT
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
+
 
 def _copy_skill_tree(dst: Path) -> None:
     shutil.copytree(ROOT / ".agents/skills", dst / ".agents/skills")

@@ -45,7 +45,7 @@ area uses its tools is in the area skills (`aquarium-backend`, `aquarium-fronten
 The full table is STK-02 in [rules-stack.md](references/rules-stack.md); load it before any tool is chosen. Each row
 has the purpose, the tool, the rule of use, what it is not for, and the kind:
 
-- **Base**: always there, never asked for, never pruned (Django, Granian, SQLite with sqlite-multiwriter, the catalog,
+- **Base**: always there, never asked for, never pruned (Django, Granian, SQLite, the catalog,
   the job system, Halo, `ConfigFiles`, the file gateway, `stamina`, Apprise, Vue, Pinia Colada, Tabler's Sass with
   BootstrapVueNext, TanStack Table, ECharts, `@lucide/vue`, the test and check tools …).
 - **Building block**: shipped and tested, removed when the program does not use it (`external-access`,

@@ -327,7 +327,7 @@ Total: 302 rules in 30 files of 23 skills.
 | DAT-04 | Migrations: Django's, backup first, automatic at start |
 | DAT-05 | Program data lives on the local `/config` volume |
 | DAT-06 | Every list exports as CSV |
-| DAT-07 | TinyDB for document-like program information, written by the Scribe |
+| DAT-07 | Documents for document-like program information, with one writer |
 | DAT-08 | Stream data that grows with the input |
 | DAT-09 | Seeds as CSV; the reference database is a build artifact |
 | DAT-11 | Many writers at once; parallel work measured |
@@ -606,7 +606,7 @@ Status: <draft / approved on YYYY-MM-DD by …> (`migration`, PLN-05)
 | Architecture & modules | <complies / deviates / n/a> | <…> | <domain/application/adapters, catalog, bootstrap> | <small / medium / large> | ARC-01–ARC-15 |
 | Package & tools | <complies / deviates / n/a> | <…> | <replace overlaps per STK-02; extend only per STK-06> | <…> | STK-01–STK-08 |
 | Data formats & settings | <complies / deviates / n/a> | <…> | <TOML/YAML/JSON/XML/CSV> | <…> | FMT-01–FMT-14 |
-| Persistence, jobs & backup | <complies / deviates / n/a> | <…> | </config SQLite+multiwriter, /data gateways, queue, backup> | <…> | DAT-01–DAT-18, BAK-01–BAK-09 |
+| Persistence, jobs & backup | <complies / deviates / n/a> | <…> | </config databases, /data gateways, queue, backup> | <…> | DAT-01–DAT-18, BAK-01–BAK-09 |
 | CLI & shell | <complies / deviates / n/a> | <…> | <command catalog, fixed verbs, `--json`, shell> | <…> | CLI-01–CLI-12 |
 | Interfaces, API & look | <complies / deviates / n/a> | <…> | <Vue 3 + BootstrapVueNext + Tabler Sass + ui.json + Lucide> | <…> | UI-01–UI-20 |
 | Access from outside: API and MCP | <complies / deviates / n/a> | <…> | <block `external-access`: tokens, OAuth clients, MCP profiles> | <…> | UI-18, MCP-01–MCP-06 |

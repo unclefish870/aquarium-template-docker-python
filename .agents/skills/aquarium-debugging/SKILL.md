@@ -140,7 +140,8 @@ without a loop; a fix that cannot be shown red first cannot be shown to work.
 
 ## 9. A bug in the template's own parts
 
-The Stewards, the Watcher, the Regulator, the Scribe, the multiwriter, the gates and the scripts are the template's.
+The Stewards, the Watcher, the Regulator, the database engine, the document writer, the gates and the scripts are the
+template's.
 When the evidence points there, the agent keeps the loop and the evidence, works around it in the program's code if
 it can, tells the user, and writes it into `records/standards-feedback.md` (sent to Aquarium only with the user's
 consent). Changing those parts in the project is a deviation by PRI-03 and PRI-06, never a quick fix.

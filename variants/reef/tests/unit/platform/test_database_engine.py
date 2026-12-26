@@ -213,6 +213,7 @@ def _waits_for_a_lock(process: subprocess.Popen[bytes]) -> bool:
     return any(lock[1] == "->" and lock[5] == str(process.pid) for lock in locks)
 
 
+@pytest.mark.texts
 @pytest.mark.parametrize("how", ["reading", "database"])
 def test_a_process_that_opens_during_the_switch_works_with_the_file_now_in_place(
     tmp_path: Path, how: str
@@ -235,6 +236,7 @@ def test_a_process_that_opens_during_the_switch_works_with_the_file_now_in_place
         assert connection.execute("SELECT count(*) FROM t").fetchone() == (5001,)
 
 
+@pytest.mark.texts
 def test_a_process_that_opens_while_the_file_is_away_makes_no_new_one(tmp_path: Path) -> None:
     """BAK-04: the switch moves the old file aside first, multiwriter's files after it."""
     database_engine.load()
@@ -271,6 +273,7 @@ def test_the_switch_waits_for_a_process_that_opens_the_database(tmp_path: Path) 
         pass
 
 
+@pytest.mark.texts
 def test_a_database_can_be_opened_while_the_switch_waits_for_another_connection(
     tmp_path: Path,
 ) -> None:
@@ -289,6 +292,7 @@ def test_a_database_can_be_opened_while_the_switch_waits_for_another_connection(
         assert seen == [b"2\n"]
 
 
+@pytest.mark.texts
 def test_the_switch_holds_no_database_while_it_waits_for_another(tmp_path: Path) -> None:
     """BAK-04: a process with one of them open may need the other one to come to its end."""
     database_engine.load()
@@ -321,6 +325,7 @@ def _said_by_six(how: str, path: Path, held: contextlib.AbstractContextManager[N
             opener.kill()
 
 
+@pytest.mark.texts
 @pytest.mark.parametrize("how", ["reading", "database"])
 def test_several_processes_open_a_restored_database_at_once(tmp_path: Path, how: str) -> None:
     """BAK-04, DAT-11: a backup's copy is not in WAL mode. The first process that opens it switches
@@ -340,6 +345,7 @@ def test_several_processes_open_a_restored_database_at_once(tmp_path: Path, how:
     assert _said_by_six(how, path, restored())[-1] == 7
 
 
+@pytest.mark.texts
 def test_the_first_process_opens_a_restored_database_alone(tmp_path: Path) -> None:
     """BAK-04, DAT-11: only the first one; afterward any number opens it at the same time."""
     database_engine.load()
@@ -356,6 +362,7 @@ def test_the_first_process_opens_a_restored_database_alone(tmp_path: Path) -> No
             pass
 
 
+@pytest.mark.texts
 def test_a_new_database_is_made_by_one_process_at_a_time(tmp_path: Path) -> None:
     """DAT-11: SQLite refuses a new database to the second of two processes that make it at once,
     as locked and whatever its timeout, while the first one switches it to WAL.
@@ -441,6 +448,7 @@ def test_every_user_of_the_group_takes_the_lock_whatever_the_umask(tmp_path: Pat
     assert stat.S_IMODE(mode) == 0o660
 
 
+@pytest.mark.texts
 def test_a_process_that_waited_for_the_last_one_reads_the_file_as_it_is_now(
     tmp_path: Path,
 ) -> None:
@@ -625,6 +633,7 @@ db.close()
 """
 
 
+@pytest.mark.texts
 def test_the_segments_of_the_log_are_filled_in_small_pieces(tmp_path: Path) -> None:
     """STK-08: Linux keeps what one write brings as one piece in its page cache, and a commit that
     changes a few pages of it sends the whole piece to the disk. The original extension filled a
@@ -654,6 +663,7 @@ def test_the_segments_of_the_log_are_filled_in_small_pieces(tmp_path: Path) -> N
         assert size / calls < 32 * 1024
 
 
+@pytest.mark.texts
 def test_no_process_keeps_the_segments_that_another_one_folded(tmp_path: Path) -> None:
     """STK-08: a folded segment is deleted, and its disk space is free once no process has it.
 

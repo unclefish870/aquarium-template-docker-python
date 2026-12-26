@@ -24,11 +24,11 @@ from app.platform.gateways.relational_gateway.migration import STAMP, ExternalMi
 from fakes.external_tables import InMemoryRunHistory
 
 SETTINGS = ExternalDbSettings(
-    host="db",
-    port=5432,
+    host="db",  # aquarium:part database-servers
+    port=5432,  # aquarium:part database-servers
     name="aquarium",
-    user="app",
-    dialect="postgresql+psycopg",
+    user="app",  # aquarium:part database-servers
+    dialect="postgresql+psycopg",  # aquarium:part database-servers
     migrate="start",
     pool_size=2,
     max_overflow=1,
@@ -49,7 +49,12 @@ def _migrated(tmp_path: Path) -> ExternalDatabase:
     def ready(connection: object) -> None:
         migrations.require_current(connection)  # type: ignore[arg-type]  # a SQLAlchemy connection, as the gateway hands it
 
-    database = ExternalDatabase(SETTINGS, lambda: None, engine=lambda: engine, ready=ready)
+    database = ExternalDatabase(
+        SETTINGS,
+        lambda: None,  # aquarium:part database-servers
+        engine=lambda: engine,
+        ready=ready,
+    )
     files = ConfigFiles(tmp_path, reserve=0)
     migrations = ExternalMigrations(database, stamp=tmp_path / STAMP, files=files)
     migrations.upgrade()

@@ -59,13 +59,15 @@ def test_the_shipped_configuration_loads(shipped: AppConfig) -> None:
         "web.base_path": "WEB_BASE_PATH",
         "jobs.executor": "JOBS_EXECUTOR",
         "jobs.max_parallel": "JOBS_MAX_PARALLEL",
-        "web.max_workers": "WEB_MAX_WORKERS",
-        "external_db.host": "DB_HOST",  # aquarium:block external-db
-        "external_db.port": "DB_PORT",  # aquarium:block external-db
-        "external_db.name": "DB_NAME",  # aquarium:block external-db
-        "external_db.user": "DB_USER",  # aquarium:block external-db
-        "external_db.dialect": "DB_DIALECT",  # aquarium:block external-db
-        "external_db.migrate": "DB_MIGRATE",  # aquarium:block external-db
+        "web.max_workers": "WEB_MAX_WORKERS",  # aquarium:part worker-limit
+        # aquarium:begin block external-db
+        "external_db.host": "DB_HOST",  # aquarium:part database-servers
+        "external_db.port": "DB_PORT",  # aquarium:part database-servers
+        "external_db.name": "DB_NAME",
+        "external_db.user": "DB_USER",  # aquarium:part database-servers
+        "external_db.dialect": "DB_DIALECT",  # aquarium:part database-servers
+        "external_db.migrate": "DB_MIGRATE",
+        # aquarium:end block external-db
     }
 
 
@@ -104,21 +106,23 @@ def test_every_key_of_a_single_value_or_a_list_is_known() -> None:
         "tools.timeout_seconds",
         "notifications.events",
         "notifications.timeout_seconds",
-        "external_db.host",  # aquarium:block external-db
-        "external_db.port",  # aquarium:block external-db
-        "external_db.name",  # aquarium:block external-db
-        "external_db.user",  # aquarium:block external-db
-        "external_db.dialect",  # aquarium:block external-db
-        "external_db.migrate",  # aquarium:block external-db
-        "external_db.pool_size",  # aquarium:block external-db
-        "external_db.max_overflow",  # aquarium:block external-db
+        # aquarium:begin block external-db
+        "external_db.host",  # aquarium:part database-servers
+        "external_db.port",  # aquarium:part database-servers
+        "external_db.name",
+        "external_db.user",  # aquarium:part database-servers
+        "external_db.dialect",  # aquarium:part database-servers
+        "external_db.migrate",
+        "external_db.pool_size",
+        "external_db.max_overflow",
+        # aquarium:end block external-db
         "web.password_setup",
         "web.allowed_hosts",
         "web.trusted_proxies",
         "web.base_path",
         "web.max_request_bytes",
         "web.backup_key",
-        "web.max_workers",
+        "web.max_workers",  # aquarium:part worker-limit
         "web.two_factor_admins",  # aquarium:block two-factor
         # aquarium:begin block external-access
         "mcp.schedule_changes",

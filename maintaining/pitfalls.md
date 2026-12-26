@@ -8,9 +8,8 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
 
 - **Template values.** A test never takes for granted what a project may not have: the language `de`, a building block
   (`installable-app`, `example`), the name "aquarium" (cookies, screenshots). Such places sit between block markers,
-  or take the value from the project (`CSRF_COOKIE`, `PROGRAM_NAME`). Only a real probe project with its full gates
-  shows these bugs, and the pruned copies of the template's tests do not
-  ([release.md](release.md#3-the-release-branch)): build one before runs on GitHub too.
+  or take the value from the project (`CSRF_COOKIE`, `PROGRAM_NAME`). The pruned copies of the template's tests do not
+  show every one of these bugs; the test projects of a release do ([release.md](release.md#3-the-release-branch)).
 - **Pruned copies.** `tests/structure/` and `tests/unit/` also run in the pruned copies of `tests/template/`. A test
   against the skills never checks a fixed total, only against the skills that are there; the tests of an optional
   block and their imports sit between its markers. A new test file with block markers runs once in copies with the
@@ -64,23 +63,23 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
   real stalls, and freezing the same worker with a fixed pause shorter than one turn around the writer queue
   phase-locks on slower ARM64 runners. Rotate across live workers, vary the pause between tries, and watch for a
   continuous quiet window (`_writes_stopped`) after the in-flight writes drain.
-- **Small changes.** After a small change only the tests it touches run, once. Before changing a text, search its old
-  wording in `tests/` and `frontend/tests/`. The page's content security policy forbids Playwright's
-  `wait_for_function`; use `page.evaluate`. Stop a run in the background before changing the working tree.
-- **Browser tests.** `get_by_label` with a common word (`Name`) also matches the descriptions of charts: use
-  `exact=True`. A color after a CSS transition is checked with `expect(...).to_have_css`, never read once. When an
-  end-to-end script checks "nothing skipped", new parametrized contract cases with capability skips (SQLite) are
-  deselected there. Screenshots of a view without a test of its own: a throwaway test in `tests/browser/`, removed
-  afterward. Reference pictures after `--update-screenshots` are measured against `HEAD`, and pure noise is reset.
+- **Texts in tests.** Before changing a text, search its old wording in `tests/` and `frontend/tests/`.
+- **Browser tests.** The page's content security policy forbids Playwright's `wait_for_function`; use `page.evaluate`.
+  `get_by_label` with a common word (`Name`) also matches the descriptions of charts: use `exact=True`. A color after a
+  CSS transition is checked with `expect(...).to_have_css`, never read once. When an end-to-end script checks "nothing
+  skipped", new parametrized contract cases with capability skips (SQLite) are deselected there. Screenshots of a view
+  without a test of its own: a throwaway test in `tests/browser/`, removed afterward. Reference pictures after
+  `--update-screenshots` are measured against `HEAD`, and pure noise is reset.
 
 ## Gates and runs
 
-- **After an aborted gate** run the whole level again: an early red hook hides the later ones. After
-  the fix the same command does so: it skips every part that was green on the same files.
+- **After an aborted gate** run the same command again: an early red hook hides the later ones, and every part that was
+  green on the same files is skipped.
 - **A run in the background** reported as failed may still be running: check with `ps` before starting the same run
   by hand (same container names). A script with `exec > >(tee …)` lives on.
 - **One thing at a time in a clone.** While a commit or the gates run, nothing else starts in the same clone, no check
   either: `scripts/vue.py audit` installs `node_modules` again, and a test that reads them at that moment turns red.
+  Before the working tree changes, a run in the background is stopped.
 - **A slow part of the mutation suite** is mostly a few mutants, not many: one that hangs, or that only slow tests
   notice, in code nearly every test runs through (`app/kernel/`). More parts do not shorten it. mutmut starts with the
   fastest test, so a test without threads, waits or processes that kills it does (`test_background_rounds.py`).
@@ -88,7 +87,7 @@ it starts; add the lesson of every bug or failure whose cause was found, unless 
   never show only the last line of a collected run.
 - **An empty list.** `pytest $FILES` with an empty `$FILES` runs the whole suite one by one: check the list first
   (`[ -n "$FILES" ]`).
-- **Durations** are taken from a real run, never estimated, and named before a long run.
+- **Durations** are taken from a real run, never estimated.
 
 ## Commits and hooks
 

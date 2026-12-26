@@ -26,7 +26,7 @@ library, a program or a model file. The binding rules are CTR-02 to CTR-07 and C
 | a Debian package in the image | no Dockerfile change: the group `runtime` of `[debian_packages]` (§3) |
 | a program or model file in the image | `build`: a `RUN --network=none` with a bind mount of `/fetch` |
 | a file of the repository in the image | `build`: `COPY <path> /app/<path>`, and the path into `.dockerignore` |
-| something built from source with the compiler | `native`, on the pattern of sqlite-multiwriter or scratchvfs: only the result, its license and an SBOM go on |
+| something built from source with the compiler | `native`, on the pattern of scratchvfs: only the result, its license and an SBOM go on |
 | a tool for development | `dev`, from `/fetch/tools/` into `/opt/tools/bin/` |
 | a setting of the final image | `runtime`: `ENV`, `LABEL`, `EXPOSE` only |
 
@@ -168,10 +168,10 @@ Never a download at the program's start, never a model hub's client in the progr
 | `sha256sum: WARNING`, `fetch: … checksum` | a file changed at its source, or a download broke | load again; if the vendor replaced the file, the entry is wrong: find out why before changing the checksum |
 | `fetch: no Python archive for <arch>` | `[toolchain] architectures` has an architecture without its entries | `scripts/update_toolchain update` |
 | a missing or damaged file of `toolchain/` | the cache is incomplete, or another machine has not uploaded yet | `scripts/update_toolchain fetch`; for files in no release yet, `update` loads them |
-| `native: multiwriter.so needs <library>`, `native: scratchvfs.so needs <library>` | the extension links more than the C library | the source or the build flags changed; stop and report |
+| `native: <extension>.so needs <library>` | the extension links more than the C library | the source or the build flags changed; stop and report |
 | `native` stops at a warning in `src/native/scratchvfs.c` | a newer compiler or SQLite header finds something in Aquarium's own extension, which builds with `-Werror` | Aquarium Core: stop and report |
 | `ConfigError` `scratch_extension_missing` or `scratch_extension_not_loaded` in `build` | scratchvfs did not reach `/opt/aquarium/lib/`, or it does not load into the bundled SQLite | the stage `native` or the copy into the image changed; stop and report |
-| the multiwriter pair refused in `build` | `[sqlite_multiwriter]` and the bundled SQLite are not the tested pair | an update of Python or the extension without the other; see `aquarium-stack` |
+| the multiwriter pair refused in `build` | `[sqlite_multiwriter]` and the bundled SQLite are not the tested pair | an update of Python or the extension without the other; see `aquarium-stack` | <!-- aquarium:variant reef -->
 | `COPY failed: … not found` | the path is missing from the allow list in `.dockerignore` | add it there; the structural test should have said so |
 | `dev: there is no dev image yet, and after a version change it cannot be built` | a version bump before `update` | as the message says: build once from the last commit, then `scripts/update_toolchain update` |
 | a `uv sync` error about a missing wheel | a package without a wheel for this architecture | §3, the ways out |

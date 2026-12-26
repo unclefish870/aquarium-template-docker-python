@@ -14,10 +14,11 @@ set. This skill is the entry to the Aquarium skill pack: it states the authority
 workflow and which skill holds every area. Every rule has an ID (for example `PLN-06`); the full rules with their
 reasons are in the area skills (map: §7, index: [references/index.md](references/index.md)).
 
-Aquarium is a family of variants of equal rank for programs of different size: Cove (light), Reef (one container with
-many processes) and Atoll (several containers). A program is made from exactly one and holds no code of another;
-`variant` in `[standards]` of `config/build/targets.toml` names it, and a project without that line is Reef. Today the
-template offers Reef; Cove and Atoll follow. The rules hold for every variant unless one says otherwise.
+Aquarium is a family of variants of equal rank for programs of different size: Aquarium Cove (light), Aquarium Reef (one
+container with many processes) and Aquarium Atoll (several containers). A program is made from exactly one and holds no
+code of another; `variant` in `[standards]` of `config/build/targets.toml` names it, and a project without that line is
+Reef. Today the template offers Reef; Cove is in development, Atoll planned, and neither can be chosen yet. The rules
+hold for every variant unless one says otherwise.
 
 ## 1. Authority
 

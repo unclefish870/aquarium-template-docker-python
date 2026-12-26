@@ -39,11 +39,21 @@ def test_the_license_and_the_aquarium_template_come_with_the_program() -> None:
     assert info.aquarium.version == TARGETS["standards"]["version"]
     assert info.aquarium.repository.startswith("https://github.com/")
     assert info.aquarium.copyright.startswith("Copyright (c) ")
-    aquarium = info.aquarium.version
-    assert info.version_line() == f"{program} (Aquarium {aquarium}, Python {info.python})"
+    aquarium = f"{info.aquarium.name} {info.aquarium.version}"
+    assert info.version_line() == f"{program} ({aquarium}, Python {info.python})"
     without = read_program_info(ROOT / "pyproject.toml", ROOT / "missing.toml")
     assert without.aquarium == Standards()
     assert without.version_line() == f"{program} (Python {info.python})"
+
+
+def test_the_variant_of_the_family_is_named_with_the_program(tmp_path: Path) -> None:
+    """REL-12: a project says which variant it is made from; the template and an old one do not."""
+    targets = tmp_path / "targets.toml"
+    targets.write_text('[standards]\nversion = "1.5.0"\nvariant = "reef"\n', encoding="utf-8")
+    info = read_program_info(ROOT / "pyproject.toml", targets)
+    assert (info.aquarium.variant, info.aquarium.name) == ("reef", "Aquarium Reef")
+    assert "(Aquarium Reef 1.5.0, Python " in info.version_line()
+    assert Standards("1.0.0").name == "Aquarium"
 
 
 def test_a_pyproject_without_version_is_rejected(tmp_path: Path) -> None:

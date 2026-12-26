@@ -215,28 +215,34 @@ class ToolSettings:
 class ExternalDbSettings:
     """The program's own external database (DAT-13), behind the relational database gateway.
 
-    The connection comes from the environment only; the password is the Docker secret
-    `db_password` (SEC-05). Without a host, and without a SQLite file, the gateway stays silent:
+    The connection comes from the environment only. Without a database the gateway stays silent:
     nothing connects, and the status says that no external database is set up.
+    # aquarium:begin part database-servers
+    The password of a server is the Docker secret `db_password` (SEC-05).
+    # aquarium:end part database-servers
 
     Attributes:
+        # aquarium:begin part database-servers
         host: The database server; empty when the program has no external database, and with
             SQLite.
         port: Its port; 0 for the database's usual one.
-        name: The database on the server; with SQLite the absolute path of its file.
         user: The account the program connects as; never a superuser; unused with SQLite.
         dialect: The database: the SQLAlchemy dialect and driver.
-        migrate: When the program migrates it: at every `start` (PostgreSQL and SQLite, where a
-            failed run is taken back), or only on `command` (`migrate external`).
+        # aquarium:end part database-servers
+        name: The database on a server; with SQLite the absolute path of its file.
+        migrate: When the program migrates it: at every `start` (where a failed run is taken
+            back), or only on `command` (`migrate external`).
         pool_size: The connections each process keeps open.
         max_overflow: The connections a process may open on top for a moment.
     """
 
-    host: str
-    port: Annotated[int, AtLeast(0), AtMost(65535)]
+    host: str  # aquarium:part database-servers
+    port: Annotated[int, AtLeast(0), AtMost(65535)]  # aquarium:part database-servers
     name: str
-    user: str
+    user: str  # aquarium:part database-servers
+    # aquarium:begin part database-servers
     dialect: Literal["postgresql+psycopg", "mariadb+pymysql", "mysql+pymysql", "sqlite"]
+    # aquarium:end part database-servers
     migrate: Literal["start", "command"]
     pool_size: Positive
     max_overflow: Count
@@ -282,8 +288,10 @@ class WebSettings:
             the steward takes.
         backup_key: Whether backups hold the secret key that signs the logins (`backup_key`,
             PLN-05); whoever can read such a backup could forge a login.
+        # aquarium:begin part worker-limit
         max_workers: Caps the web workers the regulator starts (`WEB_MAX_WORKERS`, UI-02): empty
             for no cap, otherwise at least 2 and at most one per core (`capacity.ceiling`).
+        # aquarium:end part worker-limit
     """
 
     password_setup: Literal["code", "terminal", "first_visit"]
@@ -292,7 +300,7 @@ class WebSettings:
     base_path: str
     max_request_bytes: Annotated[int, AtLeast(1), AtMost(STEWARD_BODY_MB * 1024 * 1024)]
     backup_key: bool
-    max_workers: str
+    max_workers: str  # aquarium:part worker-limit
     two_factor_admins: bool  # aquarium:block two-factor
 
 

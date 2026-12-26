@@ -16,12 +16,24 @@ from pathlib import Path
 # Any (QUA-02): YAML as PyYAML reads it.
 from typing import Any
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+import pytest
 import yaml
+
+pytestmark = pytest.mark.texts
 
 ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = ROOT / ".agents/skills/aquarium-main/assets/templates/compose.companion.yaml"
 # The Compose files that are no companion's: the program's own, the dev container's, the database's.
-NOT_COMPANIONS = frozenset({"compose.yaml", "compose.dev.yaml", "compose.database.yaml"})
+NOT_COMPANIONS = frozenset(
+    {
+        "compose.yaml",
+        "compose.dev.yaml",
+        # aquarium:begin block external-db
+        "compose.database.yaml",  # aquarium:part database-servers
+        # aquarium:end block external-db
+    }
+)
 PINNED = re.compile(r"^(?P<image>[^@\s:]+):(?P<version>[^@\s]+)@(?P<digest>sha256:[0-9a-f]{64})$")
 PLACEHOLDER = "sha256:" + "0" * 64
 

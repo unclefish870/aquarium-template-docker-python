@@ -32,9 +32,8 @@ from app.platform.volumes import MOUNTS, file_system
 SHARDS = 16
 # How long SQLite waits for a lock before diskcache tries again.
 WAIT_SECONDS = 0.1
-# The counts, such as those of the API calls, have shards of their own that never drop an entry
-# to make room: only its time ends it. Their keys start with `COUNT`.
-COUNT = "count:"
+# The counts (platform/counting.py), such as those of the API calls, have shards of their own that
+# never drop an entry to make room: only its time ends it.
 COUNT_SHARDS = 4
 # The tmpfs the container gives the cache at least; smaller, the program refuses to start,
 # instead of running full later. compose.yaml gives it a third of the host's memory, as a ceiling:

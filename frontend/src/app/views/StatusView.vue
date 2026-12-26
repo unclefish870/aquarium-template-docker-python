@@ -197,7 +197,10 @@ const operation = computed(() => {
     or(found.workers_most, (most) =>
       t("vue.status.op_workers_value", {
         most,
+        // aquarium:begin part worker-limit
         source: t(`status.workers_source.${found.workers_ceiling === null ? "cores" : "environment"}`),
+        // aquarium:end part worker-limit
+        // aquarium:without worker-limit source: t("status.workers_source.cores"),
       }),
     ),
   );
@@ -234,6 +237,7 @@ const operation = computed(() => {
     "op_caches",
     budget === null ? null : or(found.caches_used, (used) => t("vue.status.op_caches_value", { used: size(used), budget: size(budget) })),
   );
+  // aquarium:begin part rack-cache
   add(
     "op_rack_cache",
     or(found.cache_rack, (used) =>
@@ -246,6 +250,7 @@ const operation = computed(() => {
         .join(", "),
     ),
   );
+  // aquarium:end part rack-cache
   const shm = found.shm_size;
   add(
     "op_shm",

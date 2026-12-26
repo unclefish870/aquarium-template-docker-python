@@ -1,13 +1,13 @@
 """What a process keeps in its memory, and the versions that keep every process current (DAT-18).
 
-Every request needs the stored settings, its session and the signed-in account. A process keeps
-the settings and the accounts in its own cache (Halo 1, the blade cache: Django's cache `blade`,
-platform/cache_blade.py), the sessions in the cache of the container (Halo 2, the rack cache,
-platform/cache_backend.py), each under the version that was current when it was read. The blade
-cache keeps JSON, never objects: each caller turns its value into JSON and back (`cached`). The
-table `version` holds one counter per kind; every change raises the counter of its kind in the
-same transaction, so that the next look in any process misses the cache and reads anew.
-Nothing has to tell the other processes, and nothing in the cache is ever the only copy.
+Every request needs the stored settings, its session and the signed-in account. A process keeps the
+settings and the accounts in its own cache (Halo 1, the blade cache: Django's cache `blade`,
+platform/cache_blade.py), the sessions in the cache `default` (platform/sessions.py), each under the
+version that was current when it was read. The blade cache keeps JSON, never objects: each caller
+turns its value into JSON and back (`cached`). The table `version` holds one counter per kind; every
+change raises the counter of its kind in the same transaction, so that the next look in any process
+misses the cache and reads anew. Nothing has to tell the other processes, and nothing in the cache
+is ever the only copy.
 
 Within one web request the counters are read once, in one query; outside a request at every
 look. Inside a transaction nothing is taken from the cache or put into it: what the transaction

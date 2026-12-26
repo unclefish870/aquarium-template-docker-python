@@ -51,7 +51,8 @@ from app.kernel.events import Event
 from app.platform import cache_shards, locks, memory_share
 from app.platform.cache_disk import UnsafeEntry
 from app.platform.cache_shards import Shards, shards_of
-from app.platform.cache_store import COUNT, WAIT_SECONDS, CacheError
+from app.platform.cache_store import WAIT_SECONDS, CacheError
+from app.platform.counting import COUNT
 from app.platform.files import parse_json
 from app.platform.memory_regulator import RACK
 from app.platform.meter import Meter, labels
@@ -60,8 +61,6 @@ logger = logging.getLogger(__name__)
 
 # SQLite's codes for a lock another connection holds.
 _BUSY = {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}
-# How often a count is tried again when its entry went between `add` and `incr`.
-_COUNT_TRIES = 3
 # How long a process waits for another that builds the same value before it builds it itself.
 COMPUTE_WAIT_SECONDS = 5.0
 # How early a value is built anew before it ends: 1 is the paper's optimum, more is earlier.
@@ -350,33 +349,3 @@ def _due(took: float, ends: float | None, beta: float) -> bool:
         return False
     draw = 1.0 - random.random()  # noqa: S311 - a draw for timing, not for security
     return -took * beta * math.log(draw) >= ends - time.time()
-
-
-def counted(key: str, seconds: int, first: Callable[[], int] = lambda: 0) -> int:
-    """Counts one up in the rack cache and returns the sum, atomic over every process.
-
-    Args:
-        key: The count's name, starting with `COUNT`: in the shards that never drop an entry.
-        seconds: How long a new count is kept.
-        first: What a count the cache does not hold yet starts from, such as a saved one.
-
-    Returns:
-        The sum with this one.
-
-    Raises:
-        CacheError: The cache failed, or the count went again and again before it was counted.
-    """
-    from django.core.cache import caches  # noqa: PLC0415 - Django is set up
-
-    if not key.startswith(COUNT):
-        raise ValueError(f"a count's key starts with {COUNT!r}: {key}")
-    cache = caches["default"]
-    for _ in range(_COUNT_TRIES):
-        if cache.add(key, 0, seconds) and (start := first()):
-            cache.incr(key, start)
-        try:
-            return int(cache.incr(key))
-        except ValueError:  # it expired or made room between `add` and `incr`: once more
-            continue
-    folder = str(getattr(cache, "folder", "default"))
-    raise CacheError("cache_failed", folder=folder, detail=f"{key} could not be counted")

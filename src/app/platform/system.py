@@ -125,7 +125,7 @@ def _standards(targets: Path | None) -> Standards:
     return Standards(
         **{
             name: value
-            for name in ("version", "repository", "license", "copyright")
+            for name in ("version", "repository", "license", "copyright", "variant")
             if isinstance(value := found.get(name), str)
         }
     )

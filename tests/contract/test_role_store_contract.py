@@ -13,6 +13,9 @@ from app.modules.accounts.adapters.django_accounts import DjangoAccountStore
 from app.modules.accounts.adapters.django_roles import DjangoRoleStore
 from fakes.accounts import InMemoryAccountStore, InMemoryRoleStore
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
+
 GRANTABLE = ("dir_job", "dir_audit", "backup")
 
 

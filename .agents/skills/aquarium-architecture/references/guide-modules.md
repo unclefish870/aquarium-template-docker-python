@@ -226,8 +226,8 @@ A change of the module cut is a plan change (ARC-03), agreed with the user like 
 3. **Keep the outside stable.** Command keys, objects, options and the `--json` fields are the program's interface
    (CLI-08, UI-18); a move inside the program changes none of them. Texts keep their keys.
 4. **Tables move with a migration**, in a step of their own: the model moves to the new module's app with its
-   `db_table`, and the migrations of both apps record the move (`aquarium-data`). Documents move to the new group with
-   the Scribe.
+   `db_table`, and the migrations of both apps record the move (`aquarium-data`). Documents move to the new group
+   through their writer (DAT-07).
 5. **Tests move with the code** (`tests/unit/modules/<new>/`, the fakes, the contract tests); old tests of the old
    pieces go once the tests at the new interface cover the same behavior. A test that has to change because code
    moved, while the behavior stayed, tested the inside.

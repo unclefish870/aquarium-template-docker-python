@@ -107,7 +107,7 @@ Which changes must hold together, and what holds them together?
   inside it happens once per try. It belongs after the loop or in `transaction.on_commit()` (`platform/orm.py`).
 - **A cache entry or an event before the commit** describes a change that may roll back: after the commit only.
 - **The database and a file, a document, a service:** no transaction spans them. Name the order and what a failure
-  between them leaves (pass 4); a document written through the Scribe and a table of the same change are two writes.
+  between them leaves (pass 4); a written document and a table of the same change are two writes.
 - **A call outside inside a transaction** holds the write lock of the database for every other writer while it waits
   (DAT-11): the call before the transaction, the transaction only the writes.
 - **Read, then write later** (a version read in one request and compared in another, a count checked before an

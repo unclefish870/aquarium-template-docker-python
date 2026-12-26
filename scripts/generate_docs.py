@@ -48,7 +48,6 @@ _DATA_REGIONS: dict[str, Callable[[data_map.Place], bool]] = {
     "config": lambda place: place.where == "/config",
     "volumes": lambda place: place.where != "/config",
 }
-_BLOCK = re.compile(r"aquarium:(begin|end) block ([\w-]+)")
 
 ERROR_EXAMPLE = (
     '{"schema_version": 1, "error": {"message": "...", "exit_code": 4, "error_id": "E-3F9A", '
@@ -129,7 +128,7 @@ def render_settings() -> str:
     """Returns docs/configuration.md with the table of the settings users change (FMT-10)."""
     definition = load_definition(SETTINGS / "settings.xml", load_schema(SETTINGS / "settings.xsd"))
     texts = Translator(load_texts(ROOT / "config" / "frontend" / "i18n"), "en")
-    blocks = _blocks(SETTINGS / "settings.xml")
+    regions = _regions(SETTINGS / "settings.xml")
     lines = [
         "Generated from `config/settings/settings.xml` (`scripts/generate_docs.py`); do not edit.",
         "",
@@ -137,8 +136,6 @@ def render_settings() -> str:
         "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for setting in definition.settings.values():
-        block = blocks.get(setting.key)
-        marker = f"<!-- aquarium:block {block} -->" if block else ""
         cells = (
             f"`{setting.key}`",
             _values(setting, texts),
@@ -147,7 +144,7 @@ def render_settings() -> str:
             f"`{setting.environment}`" if setting.environment else "\N{EN DASH}",
             "at the next start" if setting.restart else "at once",
             _plain(texts.text(setting.help)),
-            marker,
+            " ".join(data_map.line_markers(regions[setting.key])),
         )
         lines.append(("| " + " | ".join(cells) + " |").replace("|  |", "| |"))
     current = CONFIGURATION.read_text(encoding="utf-8")
@@ -229,16 +226,13 @@ def _kind(setting: SettingDefinition) -> str:
     return f"text matching `{setting.pattern.replace('|', '\\|')}`"
 
 
-def _blocks(path: Path) -> dict[str, str]:
-    """The building block of every setting inside a block's region of the definition."""
-    found, inside = {}, None
-    for line in path.read_text(encoding="utf-8").splitlines():
-        marker = _BLOCK.search(line)
-        if marker is not None:
-            inside = marker[2] if marker[1] == "begin" else None
-        elif inside is not None and (key := re.search(r'key="([^"]+)"', line)):
-            found[key[1]] = inside
-    return found
+def _regions(path: Path) -> dict[str, tuple[str, ...]]:
+    """The regions of blocks.toml around every setting of the definition."""
+    return {
+        key[1]: around
+        for line, around in data_map.lines_with_regions(path.read_text(encoding="utf-8"))
+        if (key := re.search(r'key="([^"]+)"', line))
+    }
 
 
 def render_openapi() -> str:

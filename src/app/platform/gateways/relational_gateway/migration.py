@@ -1,18 +1,20 @@
 """The migrations of the external database with Alembic (DAT-13, DAT-04).
 
 One chain of revisions in `migrations/versions/` for the program's own database; a foreign
-database is never migrated. Only forward: a revision has no way back. On PostgreSQL and SQLite,
-whose changes of tables belong to a transaction, all pending revisions run in one, and a failed
-one takes the whole run back. MariaDB and MySQL commit every change of a table at once: each
-revision is recorded as soon as it is done, and one that fails halfway leaves its first changes
-behind, so a revision for them changes one table.
+database is never migrated. Only forward: a revision has no way back. Where changes of tables
+belong to a transaction, all pending revisions run in one, and a failed one takes the whole run
+back.
 
+# aquarium:begin part database-servers
+- MariaDB and MySQL commit every change of a table at once: each revision is recorded as soon as
+  it is done, and one that fails halfway leaves its first changes behind, so a revision for them
+  changes one table. An administrator runs `migrate external`.
+# aquarium:end part database-servers
 - At the start: after the migrations of the SQLite files, guarded by the same update (a failed
   migration puts the SQLite files back too). Only where a failed run is taken back as a whole, and
   only with `external_db.migrate` at `start`; a lock lets one process migrate at a time
-  (`dialects.migration_lock`). On MariaDB and MySQL an administrator runs `migrate external`.
-  A database that is away or newer than this version does not stop the start: the status names it,
-  and only the commands that need the database fail.
+  (`dialects.migration_lock`). A database that is away or newer than this version does not stop the
+  start: the status names it, and only the commands that need the database fail.
 - The stamp `/config/external_db.revision` records the database and the revisions it was last
   found up to date with, so that a start costs nothing while nothing changed: no connection, no
   import of SQLAlchemy or Alembic.
@@ -31,16 +33,16 @@ from typing import TYPE_CHECKING, Literal
 
 from app.kernel.errors import AppError, RefusedError, UnsupportedVersionError
 from app.kernel.events import Event
-from app.platform import retries
+from app.platform import retries  # aquarium:part database-servers
 from app.platform.config_files import ConfigFiles
 from app.platform.gateways.relational_gateway.connection import (
-    RETRY_SECONDS,
+    RETRY_SECONDS,  # aquarium:part database-servers
     ExternalDatabase,
     ExternalDatabaseOutdatedError,
     ExternalDatabaseUnavailableError,
 )
 from app.platform.gateways.relational_gateway.dialects import (
-    being_changed,
+    being_changed,  # aquarium:part database-servers
     kept_counters,
     migration_lock,
 )
@@ -171,7 +173,7 @@ def unknown_revisions(revisions: Sequence[str], versions: Path = VERSIONS) -> tu
 def upgrade_on(connection: Connection, target: str, versions: Path = VERSIONS) -> None:
     """Runs the revisions up to `target`.
 
-    Inside the transaction the connection has begun; without one, as on MariaDB and MySQL, each
+    Inside the transaction the connection has begun; where the database has none for it, each
     revision is committed with its record.
     """
     from alembic import command  # noqa: PLC0415 - only with a database
@@ -227,8 +229,9 @@ class ExternalMigrations:
             RefusedError: `external_db_interrupted`, a restore of it ended halfway.
         """
         with self._database.connection(retry=retry) as connection, self._database.refusing():
-
+            # aquarium:begin part database-servers
             @retries.retry(on=being_changed, attempts=10, timeout=RETRY_SECONDS)
+            # aquarium:end part database-servers
             def read() -> Schema:
                 connection.rollback()  # what an earlier try began
                 require_whole(connection, self.shown)

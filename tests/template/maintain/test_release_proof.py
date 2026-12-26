@@ -11,6 +11,9 @@ import pytest
 import standards_release
 from maintain import release_proof
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
+
 VERSION = "1.5.0"
 
 

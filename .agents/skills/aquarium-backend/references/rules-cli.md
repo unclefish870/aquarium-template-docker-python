@@ -276,7 +276,7 @@ Only these options have short forms. There are no commands `help` or `ver` and n
 exception to "also after the command" is `manage` (UI-04): every word after it goes to Django unchanged, so the
 program's own options stand before it.
 
-`--version` prints the version line `myprog 1.4.2 (Aquarium 1.0.0, Python 3.15.3)`, the Aquarium version from
+`--version` prints the version line `myprog 1.4.2 (Aquarium Reef 1.0.0, Python 3.15.3)`, the Aquarium version from
 `[standards]` (REL-12). In a terminal the program's banner `src/app/banner.txt` stands above it, and the line speaks
 in the Aquarium tone (`myprog Version 1.4.2 (…)`, CLI-12); never with `--json` or `-q`, in a pipe or in a log. The banner is printable ASCII, LF, no tabs or trailing spaces, at most 60 columns and
 10 lines: a picture or the program's name, no other words, and below it the line `><(((o> built with Aquarium`,
@@ -403,11 +403,11 @@ it always ends up in the form of every other command.
      verb where English writes it so (`unlink`), otherwise the common opposite (`reopen`).
    - **The check for doubles,** complete, every time: the word is none of the verbs of CLI-04, of the program's own
      verbs and of the forbidden words. It means nothing one of them means: for each verb of near meaning one sentence
-     names the difference, and where no difference can be named, that verb is taken instead and the new word is
-     dropped. It is no object type, no argument or option name, no global option (CLI-05), no shell command (`cls`,
-     `exit`) and no name of a part of Aquarium (Steward, Watcher, Scribe, Regulator, Halo, Sanctum, gateway,
-     Deputy). It has no second common meaning in the program's own field that would read differently there (`post`
-     is the ledger, never a message on a board).
+     names the difference, and where no difference can be named, that verb is taken instead and the new word is dropped.
+     It is no object type, no argument or option name, no global option (CLI-05), no shell command (`cls`, `exit`) and
+     no name of a part of Aquarium (Steward, Watcher, Regulator, Halo, Sanctum, gateway, Deputy and the names of the
+     variant's own processes). It has no second common meaning in the program's own field that would read differently
+     there (`post` is the ledger, never a message on a board).
    - **Record:** the verb goes into `OWN` in `app/catalog/verbs.py` with the sentences of the check, and its meaning
      into i18n as `verb.<name>` in every UI language (UI-15). From then on it means the same for every object type,
      and its meaning is never changed or widened. The catalog refuses a verb that is neither in CLI-04 nor in `OWN`,

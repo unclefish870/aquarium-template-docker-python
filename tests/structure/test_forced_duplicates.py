@@ -36,6 +36,7 @@ def test_dockerfile_uv_image_is_the_pinned_one() -> None:
 
 
 # aquarium:begin block external-db
+# aquarium:begin part database-servers
 def test_the_database_images_of_compose_are_the_pinned_ones() -> None:
     targets = _toml("config/build/targets.toml")
     compose = (ROOT / "compose.database.yaml").read_text(encoding="utf-8")
@@ -46,6 +47,7 @@ def test_the_database_images_of_compose_are_the_pinned_ones() -> None:
     ]
 
 
+# aquarium:end part database-servers
 # aquarium:end block external-db
 def test_the_lock_file_covers_exactly_the_architectures_of_targets() -> None:
     """PLN-02: uv.lock is resolved, with wheels, for exactly the architectures the build makes."""

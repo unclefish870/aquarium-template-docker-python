@@ -382,6 +382,7 @@ def _hook_commands() -> dict[str, tuple[str, float]]:
     return found
 
 
+@pytest.mark.texts
 def test_each_hook_leaves_the_tool_time_for_the_deadline_and_the_removal() -> None:
     """CTR-11: the tool never ends the hook before it removed a container that ran late."""
     commands = _hook_commands()
@@ -390,6 +391,7 @@ def test_each_hook_leaves_the_tool_time_for_the_deadline_and_the_removal() -> No
     assert [tool for tool, (_command, limit) in commands.items() if limit < late + 3] == []
 
 
+@pytest.mark.texts
 def test_each_hook_skips_silently_without_a_python3_of_3_9_or_newer(tmp_path: Path) -> None:
     """CTR-01: a python3 on the host is optional; without one the edit stands as it is."""
     old = tmp_path / "old"

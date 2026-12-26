@@ -1,6 +1,6 @@
 # Guide: documents, reference data and mirrors
 
-The three ways program information that is no ordinary table reaches the internal databases: documents in TinyDB,
+The three ways program information that is no ordinary table reaches the internal databases: documents,
 shipped reference data, and mirrors of files that stay in Git. Not binding by itself; the rules are DAT-03, DAT-07,
 DAT-09 and DAT-15 in `rules-persistence.md`. References in the template: `modules/dashboard/adapters/document_layouts.py`
 (documents per account), `modules/system/adapters/document_tool_directory.py` (a record of the start),
@@ -21,9 +21,9 @@ refers to, working data (DAT-01, DAT-07).
 
 ## 2. A document group of a module
 
-1. **The place:** `documents/<module>.tinydb`, its entry in `config/build/data_map.toml` (kind `config-file`, `kept`
-   says what bounds it, `backup = true`), between the markers of the block if a block owns it.
-2. **The adapter** `adapters/tinydb_<thing>.py`:
+1. **The place:** the group `<module>` in `/config/documents/`, its entry in `config/build/data_map.toml` (kind
+   `config-file`, `kept` says what bounds it, `backup = true`), between the markers of the block if a block owns it.
+2. **The adapter** `adapters/document_<thing>.py`:
 
 ```python
 GROUP = "invoices"
@@ -35,10 +35,10 @@ def document_id(account: str) -> int:
     return int.from_bytes(hashlib.sha256(account.encode()).digest()[:7], "big") + 1
 
 
-class TinyDbDesigns:
+class DocumentDesigns:
     def __init__(self, folder: Path, write: Write) -> None:
         self._documents = Documents.of(group_file(folder, GROUP))   # the one reader of this file in this process
-        self._write = write                                         # the Scribe, or this process under the lock
+        self._write = write                                         # the one writer of the documents
 
     def design(self, account: str) -> Design:
         found = self._documents.get(TABLE, document_id(account))
@@ -52,7 +52,7 @@ class TinyDbDesigns:
         return design.at(version + 1)
 ```
 
-3. **The wiring** in `wiring.py`: `TinyDbDesigns(parts.paths.documents, parts.write_documents)`. A document per
+3. **The wiring** in `wiring.py`: `DocumentDesigns(parts.paths.documents, parts.write_documents)`. A document per
    account is also registered in `parts.account_documents` (an `AccountDocuments`), so that `export preference` and `import
    preference` carry it and deleting the account removes it.
 4. **Tests:** a fake, the contract test against both, the conditional write that loses (`ChangedMeanwhileError`), a
@@ -61,13 +61,13 @@ class TinyDbDesigns:
 **What every change obeys** (DAT-07, `test_documents_writer.py`):
 
 - It sets a whole document under its ID (`put`) or deletes it (`delete`); never `insert` (it counts an ID up), never
-  `update` with a function, never `increment`. So a change sent again after the Scribe ended changes nothing more.
+  `update` with a function, never `increment`. So a change sent again after the writer ended changes nothing more.
 - The ID comes from what the document is about, never from a counter.
-- A document several may change carries `version`; the change names the version it read, and the Scribe writes it
+- A document several may change carries `version`; the change names the version it read, and the writer writes it
   only while the document still has it. The loser alone gets `ChangedMeanwhileError` (412 through the API).
 - Table names that begin with `_` are the platform's.
-- TinyDB is imported only in `platform/documents.py`; a module never opens a file, never writes JSON to
-  `documents/` itself.
+- Only the platform opens a file of `documents/`; a module never reads or writes one itself
+  (`platform/documents.py`, `platform/document_writer.py`).
 
 **Reading:** `get(table, id)`, `all(table)`, `equal(table, field, value)`, `between(...)`, `ordered(table, field)`;
 the last three keep an index per field. A reader sees a change at its next access (it compares inode, time and size).
@@ -91,7 +91,7 @@ default lists. They replace every constant table in the code (DAT-15).
    `scripts/dev scripts/reference.py dump`; commit the CSV files. The dev container rebuilds the database when a seed
    is newer, and warns (`reference_kept`) instead when the database was changed since its last build.
 
-Shipped **documents** (nested, read only) go into `reference/seed/reference.tinydb` and are read with
+Shipped **documents** (nested, read only) go into the one file of documents in `reference/seed/` and are read with
 `Documents.of(paths.reference_documents, shipped=True)`; the license inventory of the build is the reference.
 
 On update, the reference data is replaced whole; nothing the user created lives there. A list that starts shipped but

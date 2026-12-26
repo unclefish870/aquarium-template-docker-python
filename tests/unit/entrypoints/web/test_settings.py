@@ -19,6 +19,9 @@ from app.kernel.paths import AppPaths
 from app.platform import django_setup
 from app.platform.meter import Meter
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
+
 
 def _program(paths: AppPaths) -> Application:
     return Bootstrap(paths, {}).start(StartOptions(None, logging.WARNING))

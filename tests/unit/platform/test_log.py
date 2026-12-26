@@ -285,6 +285,7 @@ for number in range(400):
 """
 
 
+@pytest.mark.texts
 def test_several_processes_share_one_rotating_log_without_losing_a_line(tmp_path: Path) -> None:
     """The web workers, the worker process and the jobs write the same files (LOG-08, UI-02)."""
     log = tmp_path / "app.log"

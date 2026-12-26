@@ -28,6 +28,18 @@ def _function(name: str) -> str:
     return found.group(0)
 
 
+def _choice() -> str:
+    """What decides in scripts/gates which parts a change reaches: lists of files and functions."""
+    source = GATES.read_text(encoding="utf-8")
+    lists = source.split("# What a part does not read, as globs.", 1)[1]
+    lists = "#" + lists.split("# The state of everything the part $1", 1)[0]
+    patterns = source.split("# What a change makes due beyond the fast gates", 1)[1]
+    return lists + "#" + patterns.split("# Runs the tests of the part $1", 1)[0]
+
+
+_CHOICE = _choice()
+
+
 def _bash(script: str, *args: str, cwd: Path, env: dict[str, str]) -> str:
     """The output of `script` in bash with the options of scripts/gates; fails on its error."""
     done = subprocess.run(  # noqa: S603 - bash with a fixed script, a list without shell
@@ -192,9 +204,8 @@ def test_every_path_core_changed_names_browser_tests_for_starts_them_in_check(
 
     Otherwise a new page in tests/support/project_pages.py alone would pass `check` unvisited.
     """
-    web = "\n".join(re.findall(r"^WEB\+?=.*$", GATES.read_text(encoding="utf-8"), re.M))
     samples = {glob: glob.replace("**", "invoices/InvoicesView.vue") for glob, _tests in TARGETED}
-    script = f'{_function("touches")}\n{web}\ntouches "$1" "$WEB" && echo starts || echo never'
+    script = f'{_CHOICE}\n[[ -n $(reaching browser "$1" "$WEB") ]] && echo starts || echo never'
     started = {
         glob: _bash(script, path, cwd=tmp_path, env=GIT_ENV).strip()
         for glob, path in samples.items()
@@ -233,6 +244,7 @@ def test_only_a_green_verify_or_full_records_the_last_green_state_of_aquarium_co
     assert [name for name, body in branches.items() if "CORE_GREEN" in body] == ["record-core"]
 
 
+@pytest.mark.texts
 @pytest.mark.parametrize(
     ("args", "expected_error"),
     [
@@ -240,7 +252,7 @@ def test_only_a_green_verify_or_full_records_the_last_green_state_of_aquarium_co
         (
             ["check", "--part", "tests"],
             "part tests of check is not unit, integration, pruned, image, image-app, "
-            "image-gateways, static, heavy, serial, unit-K/N or int-K/N",
+            "image-gateways, static, heavy, serial, audits, unit-K/N, int-K/N or pruned-K/N",
         ),
         (["full", "--part", "unknown"], "part unknown is not checks, tests, browser or image"),
         (["verify", "--part", "unit"], "part unit is not checks, tests, browser or image"),
@@ -282,7 +294,7 @@ def test_full_parts_cover_every_part_of_full_and_never_record_green(tmp_path: Pa
     cases = gates.split("\ncase ${1:-} in\n", 1)[1]
     branches = dict(re.findall(r"^  ([a-z-]+)\)(.*?);;$", cases, re.M | re.S))
     names = ["choose_core_tests", "all_quick_tests", "parallel_groups", "browser_group"]
-    names += ["full_side", "full_code", "full_last", "full_part_inside"]
+    names += ["fast_tests", "full_side", "full_code", "full_last", "full_part_inside"]
     stubs = "part() { echo $1; }\ngroup() { echo $1; }\ncoverage_limit() { :; }\nrecord() { :; }\n"
     stubs += "core_tests_needed() { return $WITHOUT_CORE; }\nCORE_RAN=1\nLEVEL_RANK=2\n"
     script = stubs + "\n".join(_function(name) for name in names)
@@ -360,7 +372,7 @@ tests/e2e/database() { echo "step: database"; }
     (tmp_path / "tests" / "e2e" / "database").touch()
     names = ("load_seconds", "image_step", "image_gates")
     functions = "\n".join(_function(name) for name in names)
-    script = f'{stubs}\n{functions}\nimage_gates check "$1"'
+    script = f'{stubs}\n{functions}\n{_CHOICE}\nIMAGE_CHANGE="*"\nimage_gates check "$1"'
     env = {**GIT_ENV, "AQUARIUM_APP_NO_BUILD": "1", "PACKAGE": "complete"}
 
     def steps(scope: str) -> list[str]:
@@ -385,43 +397,103 @@ def test_every_merge_part_of_the_ci_is_a_part_the_gates_take() -> None:
     workflow_text = (blocks.ROOT / "scripts" / "workflow.py").read_text(encoding="utf-8")
     merge_block = workflow_text.split("_MERGE_PARTS = (", 1)[1].split(")", 1)[0]
     parts = re.findall(r'"([^"]+)"', merge_block)
-    assert len(parts) == 10
-    assert [part for part in parts if not re.fullmatch(pattern, part)] == []
+    once = workflow_text.split("_MERGE_PARTS_ONCE = (", 1)[1].split(")", 1)[0]
+    single = re.findall(r'"([^"]+)"', once)
+    copies = [f"pruned-{index}/3" for index in (1, 2, 3)]
+    assert (len(parts), single) == (10, [*copies, "audits"])
+    assert [part for part in parts + single if not re.fullmatch(pattern, part)] == []
 
 
-def test_the_code_parts_of_check_run_every_step_of_it_exactly_once(tmp_path: Path) -> None:
+# `check` without what it runs: each part says its name.
+_CHECK = "\n".join(
+    [
+        'part() { echo "part: $1"; }',
+        "core_tests_needed() { return 0; }",
+        "recorded_base() { echo ''; }",
+        "tests_in() { printf 'tests/%s\\n' \"$@\"; }",
+        'deep() { echo "$1"; }',
+        _CHOICE,
+        *(
+            _function(name)
+            for name in ("part_of_change", "fast_tests", "check_code", "check_serial")
+        ),
+        *([_function("copies_of_change")] if blocks.TEMPLATE else []),
+        next(
+            line for line in GATES.read_text(encoding="utf-8").splitlines() if "in_part() {" in line
+        ),
+        "GREEN=x HEAVY_WORKERS=8 TEST_WORKERS=16 SERIAL_LATER=0",
+    ]
+)
+
+
+def _parts_of(changed: str, part: str = "", run: str = 'check_code "$1" HEAD') -> list[str]:
+    """The parts `check` runs for these changed paths, one per line, in this repository."""
+    out = _bash(f"PART={part}\n{_CHECK}\n{run}", changed, cwd=blocks.ROOT, env=GIT_ENV)
+    return [line.removeprefix("part: ") for line in out.splitlines() if line.startswith("part: ")]
+
+
+@pytest.mark.texts
+def test_the_code_parts_of_check_run_every_step_of_it_exactly_once() -> None:
     """REL-06: unit, integration and pruned together run what `check` runs without a part."""
-    (tmp_path / "tests" / "template").mkdir(parents=True)
-    in_part = re.search(r"^in_part\(\) .*$", GATES.read_text(encoding="utf-8"), re.M)
-    assert in_part
-    stubs = """
-part() { if [[ $1 == static || $1 == quick ]]; then echo "== $1"; fi; }
-core_tests_needed() { return 0; }
-touches() { return 0; }
-marked() { return 0; }
-matching() { echo frontend/src/a.ts; }
-deep() { echo "$1"; }
-selected_tests() { :; }
-python3() { :; }
-"""
-    functions = f"{_function('check_code')}\n{_function('check_serial')}"
-    script = f"{stubs}\n{in_part.group(0)}\n{functions}\nPART=$1\n"
-    names = ["PYTHON", "FRONTEND", "WEB", "BUNDLES", "PRUNE", "SCRATCH", "WORKERS"]
-    names += ["HEAVY_WORKERS", "TEST_WORKERS"]
-    env = {**GIT_ENV, **dict.fromkeys(names, "x")}
-
-    def steps(part: str, run: str = 'SERIAL_LATER=0; check_code "*" tree') -> list[str]:
-        out = _bash(script + run, part, cwd=tmp_path, env=env)
-        return [line for line in out.splitlines() if line.startswith("==")]
-
-    whole = steps("")
-    beside, later = steps("", 'SERIAL_LATER=1; check_code "*" tree'), steps("", 'check_serial "*"')
-    assert len(later) == 1 and "for themselves" in later[0]
+    whole = _parts_of("*")
+    beside = _parts_of("*", run='SERIAL_LATER=1; check_code "$1" HEAD')
+    later = _parts_of("*", run='check_serial "$1"')
+    assert len(later) == 1 and later[0].startswith("serial:")
     assert beside + later == whole
-    parts = {part: steps(part) for part in ("unit", "integration", "pruned")}
-    assert all(parts.values())
+    parts = {part: _parts_of("*", part) for part in ("unit", "integration", "pruned")}
+    assert bool(parts["pruned"]) is blocks.TEMPLATE
     assert sorted(step for found in parts.values() for step in found) == sorted(whole)
-    assert {"== static", "== quick"} <= set(parts["unit"])
+    assert {"static", "quick", "texts"} <= set(parts["unit"])
+
+
+_FAST = ["static", "quick", "texts"]
+_SERVE = "serial:tests/integration/test_web_workers.py"
+
+
+@pytest.mark.texts
+@pytest.mark.parametrize(
+    ("changed", "expected"),
+    [
+        # Texts and the tools of the repository: what the fast gates hold, nothing more.
+        ("docs/faq.md", []),
+        ("README.md", []),
+        (".agents/skills/aquarium-ui/SKILL.md", []),
+        (".github/workflows/ci.yml", []),
+        ("scripts/workflow.py", []),
+        ("tests/unit/kernel/test_paths.py", []),
+        # The program: its tests; what else depends on where the file lies.
+        ("src/app/modules/system/domain/status.py", ["integration", "programs"]),
+        ("src/app/entrypoints/web/api.py", ["integration", "programs", "browser", "serial"]),
+        ("src/app/platform/locks.py", ["integration", "programs", "serial"]),
+        ("variants/reef/src/app/platform/writer.py", ["integration", "programs", "serial"]),
+        ("src/app/kernel/paths.py", ["integration", "programs", "browser", "serial"]),
+        ("config/backend/app_config.yaml", ["integration", "programs"]),
+        ("docs/openapi.json", ["integration", "programs"]),
+        # The interface.
+        ("frontend/src/app/router.ts", ["vitest", "browser", "serial"]),
+        # A test alone: itself.
+        ("tests/integration/test_api_program.py", ["integration:"]),
+        ("tests/integration/test_crashes_program.py", ["integration:", "serial:"]),
+        ("tests/browser/test_journeys.py", ["browser:"]),
+        # What the interface's own tests read of the program.
+        (
+            "src/app/entrypoints/web/templates/pages/base.html",
+            ["integration", "programs", "vitest", "browser", "serial"],
+        ),
+        # In doubt all.
+        ("tests/conftest.py", ["integration", "programs", "browser", "serial"]),
+        ("a_new_kind.file", ["integration", "programs", "vitest", "browser", "serial"]),
+    ],
+)
+def test_a_change_runs_the_parts_it_can_reach(changed: str, expected: list[str]) -> None:
+    """QUA-14: for each kind of file the parts of `check` beyond the fast gates; a new kind all."""
+    found = [part for part in _parts_of(changed) if not part.startswith("pruned")]
+    assert found[:3] == _FAST
+    names = [part.partition(":")[0] for part in found[3:]]
+    assert names == [part.partition(":")[0] for part in expected]
+    for part, wanted in zip(found[3:], expected, strict=True):
+        if wanted.endswith(":"):  # only this test, not the part
+            assert changed in part
 
 
 @pytest.mark.parametrize(
@@ -554,16 +626,81 @@ def test_every_package_adds_what_the_settings_say(
     assert _bash(script, cwd=tmp_path, env=env).split()[-3] == expected.rsplit(maxsplit=1)[-1]
 
 
+@pytest.mark.texts
+def test_a_changed_helper_reaches_every_part_whose_tests_take_it() -> None:
+    """QUA-14: also a part whose lists do not name the helper, and there only the tests that do."""
+    parts = _parts_of("tests/support/https_proxy.py")
+    assert parts[:3] == _FAST
+    found = dict(part.split(":", 1) for part in parts[3:] if not part.startswith("pruned"))
+    # each names the helper's users alone, never the folder
+    assert {"browser", "serial"} <= set(found)
+    for part, tests in found.items():
+        for name in tests.split():
+            assert name.endswith(".py"), part
+            assert "https_proxy" in (blocks.ROOT / name).read_text(encoding="utf-8")
+
+
+_STEPS = ("image", "image-run", "image-serve", "image-storage", "image-database")
+
+
+def _reaches(step: str, *changed: str) -> bool:
+    """Whether a change of these files makes the part of the image gates due."""
+    script = f'{_CHOICE}\nif reaches_image "$1" "$2"; then echo due; fi'
+    out = _bash(script, step, "\n".join(changed), cwd=blocks.ROOT, env=GIT_ENV)
+    return out.strip() == "due"
+
+
+@pytest.mark.texts
+def test_every_file_a_test_of_the_image_uses_makes_it_due() -> None:
+    """QUA-14: what tests/e2e/<name> names in its code, the tests of Python it runs among them."""
+    missing: list[str] = []
+    for step in _STEPS[1:]:
+        script = blocks.ROOT / "tests" / "e2e" / step.removeprefix("image-")
+        if not script.is_file():  # a program without that block
+            continue
+        code = re.sub(r"(?m)^\s*#.*$", "", script.read_text(encoding="utf-8"))
+        named = set(
+            re.findall(r"\b(?:tests|scripts|config|src)/[\w./-]+\w|compose[\w.]*yaml", code)
+        )
+        used = {name for name in named if (blocks.ROOT / name).is_file()}
+        used -= {"config/backend/app_config.yaml"}  # the program's own, in the image
+        assert used, step
+        missing += [f"{step}: {name}" for name in sorted(used) if not _reaches(step, name)]
+    assert missing == []
+
+
+@pytest.mark.texts
+def test_every_file_the_image_is_built_with_makes_it_due() -> None:
+    """QUA-14: what the Dockerfile takes besides the program itself, whose build others test."""
+    dockerfile = (blocks.ROOT / "Dockerfile").read_text(encoding="utf-8")
+    sources = set(re.findall(r"type=bind,source=([^,\s]+)", dockerfile))
+    for line in re.findall(r"^COPY (?!--from)(.+)$", dockerfile, re.M):
+        sources |= set(line.split()[:-1])
+    program = (
+        *("src/app/", "frontend/", "config/backend/", "config/frontend/", "config/settings/"),
+        *("reference/", "variants/", "LICENSE", "THIRD_PARTY_NOTICES.md"),
+    )
+    inputs = {name for name in sources if not name.startswith(program)}
+    inputs |= {name for name in sources if name.startswith("frontend/") and name != "frontend/"}
+    assert {"uv.lock", "scripts/vue.py", "frontend/.npmrc"} <= inputs
+    files = {name if (blocks.ROOT / name).is_file() else f"{name}/a.patch" for name in inputs}
+    assert [name for name in sorted(files) if not _reaches("image", name)] == []
+
+
 @pytest.mark.parametrize(
     ("level", "changed", "due"),
     [
         ("full", "docs/faq.md", True),
         ("verify", "docs/faq.md", False),
         ("verify", "config/build/blocks.toml", False),  # no input of the image
+        ("verify", "a_new_kind.file", True),  # in doubt all
         ("verify", "config/build/targets.toml", True),
         ("verify", "config/build/patches/tool-1.0.patch", True),
         ("verify", "uv.lock", True),
         ("verify", "src/app/entrypoints/web/serve.py", True),
+        ("verify", "src/app/entrypoints/web/middleware.py", True),
+        ("verify", "src/app/entrypoints/cli/render.py", True),
+        ("verify", "src/app/modules/system/domain/status.py", False),
         ("verify", "*", True),  # no green verify or full recorded
     ],
 )
@@ -571,10 +708,9 @@ def test_verify_runs_the_image_gates_only_for_a_change_that_reaches_the_image(
     tmp_path: Path, level: str, changed: str, due: bool
 ) -> None:
     """QUA-14: `full` always runs them; `verify` compares with the last green verify or full."""
-    image = "\n".join(re.findall(r"^IMAGE\+?=.*$", GATES.read_text(encoding="utf-8"), re.M))
     stub = f"changed_since() {{ [[ $1 == verify-green ]] && echo '{changed}'; }}"
     stub += "\ntested_with_less() { false; }"
-    functions = f"{_function('touches')}\n{_function('image_due')}\n{image}\n{stub}"
+    functions = f"{_CHOICE}\n{_function('image_due')}\n{stub}"
     script = f"{functions}\nif image_due {level} tree; then echo due; fi"
     env = GIT_ENV | {"VERIFY_GREEN": "verify-green"}
     assert _bash(script, cwd=tmp_path, env=env).endswith("due\n") is due
@@ -728,6 +864,7 @@ def test_full_failed_runs_only_the_tests_that_failed_in_the_groups_of_full(tmp_p
     ]
 
 
+@pytest.mark.texts
 def test_a_second_heavy_run_on_the_machine_waits_for_the_first(tmp_path: Path) -> None:
     """QUA-14: every level but `fast` takes one lock of the machine, shared by every project.
 
@@ -833,6 +970,7 @@ def _collected(*args: str) -> list[str]:
     return [line for line in done.stdout.splitlines() if "::" in line]
 
 
+@pytest.mark.texts
 def test_the_slices_of_the_short_check_hold_every_test_once() -> None:
     """REL-06: the parts unit-K/N of the CI together run every test, none twice."""
     target = "tests/unit/scripts/test_gates.py"

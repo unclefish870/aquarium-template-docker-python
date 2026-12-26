@@ -39,16 +39,15 @@ would otherwise keep a worker for ever. A complaint of a steward
 (a request waits long) has it probe at once. Too many freezes within `FREEZE_WINDOW_SECONDS` end
 `serve` (`failed`), so that Docker's restart policy takes over.
 
-Beside it runs the capacity regulator (platform/regulator.py): every `REGULATE_SECONDS` the
-watcher measures the steward's queue and open requests, the pressure on the CPU, the throttling of
-the quota, the memory and what each web worker uses, and writes what the regulator decided: how
-many web workers `serve` runs, which one it drains, the stage of the memory emergency mode, and the
-cores left to the jobs. The watcher starts and ends no worker for it; `serve` does
+Beside it runs the capacity regulator (platform/regulator.py): every `REGULATE_SECONDS` the watcher
+measures the steward's queue and open requests, the pressure on the CPU, the throttling of the
+quota, the memory and what each web worker uses, and writes what the regulator decided: how many web
+workers `serve` runs, which one it drains, the stage of the memory emergency mode, and the cores
+left to the jobs. The watcher starts and ends no worker for it; `serve` does
 (entrypoints/web/supervisor.py). Before it, the memory regulator (platform/memory_regulator.py)
 reads what the caches of every registered process hold (their reports beside the registrations,
-platform/memory_share.py) and what the rack cache holds on the tmpfs, and writes the budget each
-process applies itself; only once the caches have nothing left to give does the emergency mode
-step down.
+platform/memory_share.py), and writes the budget each process applies itself; only once the caches
+have nothing left to give does the emergency mode step down.
 
 What it ended and why, its counts and the regulator's decision go to its state file
 (platform/watcher_state.py); its warnings and errors to a spool, which the worker process adds to
@@ -68,7 +67,7 @@ import os
 import select
 import signal
 import socket
-import stat
+import stat  # aquarium:part rack-cache
 import subprocess
 import threading
 import time
@@ -94,13 +93,13 @@ from app.platform.capacity import MIN_WORKERS, Cpu, Memory, Usage
 from app.platform.files import parse_json
 from app.platform.memory_regulator import (
     KINDS,
-    RACK,
+    RACK,  # aquarium:part rack-cache
     SHRINK,
     CacheReading,
     MemoryReading,
     MemoryRegulator,
     MemoryStep,
-    rack_most,
+    rack_most,  # aquarium:part rack-cache
 )
 from app.platform.regulator import (
     CPU_FULL,
@@ -202,10 +201,12 @@ READY = "ready"
 OK = "ok"
 # How often the capacity regulator takes a reading.
 REGULATE_SECONDS = 1.0
+# aquarium:begin part rack-cache
 # The share of its ceiling at which the rack cache is reported nearly full, and the share below
 # which a later fill is reported again.
 CACHE_FULL_SHARE = 0.80
 CACHE_RELIEF_SHARE = 0.70
+# aquarium:end part rack-cache
 # The states of the regulator that hold the web back, logged once each time they begin.
 _LIMITED = frozenset({MOST, CPU_FULL, MEMORY_SHORT})
 
@@ -265,7 +266,9 @@ class WatchPlaces:
         maintenance: The flag of a running restore.
         complaints: The complaint files of the stewards.
         counts: The counts of the web's steward: its queue and open requests, for the regulator.
+        # aquarium:begin part rack-cache
         rack_cache: The folder of the rack cache on its tmpfs, for the memory regulator.
+        # aquarium:end part rack-cache
     """
 
     registered: Path
@@ -276,7 +279,7 @@ class WatchPlaces:
     maintenance: Path
     complaints: tuple[Path, ...]
     counts: Path | None = None
-    rack_cache: Path | None = None
+    rack_cache: Path | None = None  # aquarium:part rack-cache
 
 
 class Gauges:
@@ -294,6 +297,7 @@ class Gauges:
         """The pressure on the memory: PSI "some", percent over 10 seconds."""
         return capacity.read_pressure("memory")
 
+    # aquarium:begin part rack-cache
     def folder_bytes(self, folder: Path) -> int:
         """What the shards of the rack cache's entries take on its tmpfs."""
         return _shards_bytes(folder)
@@ -306,6 +310,7 @@ class Gauges:
             return None
         return space.f_blocks * space.f_frsize
 
+    # aquarium:end part rack-cache
     def usage(self, pids: Sequence[int]) -> Usage:
         """What some processes use together."""
         return capacity.process_usage(pids)
@@ -531,7 +536,9 @@ class Watcher:
         sleep: Waits, while the stacks are written.
         parent: The process that started the watcher, never ended by it.
         gauges: What the capacity regulator measures; tests pass their own.
+        # aquarium:begin part worker-limit
         max_workers: The cap of `WEB_MAX_WORKERS` on the web workers, `None` for none.
+        # aquarium:end part worker-limit
     """
 
     def __init__(  # noqa: PLR0913, PLR0915 - the parts tests replace, a line per part of its state
@@ -546,10 +553,10 @@ class Watcher:
         sleep: Callable[[float], None] = time.sleep,
         parent: int | None = None,
         gauges: Gauges | None = None,
-        max_workers: int | None = None,
+        max_workers: int | None = None,  # aquarium:part worker-limit
     ) -> None:
         self.places = places
-        self._max_workers = max_workers
+        self._max_workers = max_workers  # aquarium:part worker-limit
         self.state = WatcherState(pid=os.getpid())
         self._probe = probe
         self._http = http or answers_over
@@ -599,7 +606,9 @@ class Watcher:
         self._memory = MemoryRegulator()
         self._cache_counts: dict[int, dict[str, tuple[int, int]]] = {}
         self._cache_totals: dict[str, tuple[int, int]] = {}
+        # aquarium:begin part rack-cache
         self._cache_full = False  # warned that the rack cache is near its ceiling
+        # aquarium:end part rack-cache
 
     # -- the loop -----------------------------------------------------------------------------
 
@@ -1126,8 +1135,12 @@ class Watcher:
         self._regulated = now
         if self._regulator is None:
             most = max(MIN_WORKERS, serve.workers_by_cores)
+            # aquarium:begin part worker-limit
+            if self._max_workers is not None:
+                most = min(most, self._max_workers)
+            # aquarium:end part worker-limit
             self._regulator = Regulator(
-                most=most if self._max_workers is None else min(most, self._max_workers),
+                most=most,
                 cores=max(1, serve.cores),
                 target=max(MIN_WORKERS, serve.workers),
             )
@@ -1213,11 +1226,13 @@ class Watcher:
                 before[kind] = (hits, misses)
         for pid in [p for p in self._cache_counts if p not in self._watched]:
             del self._cache_counts[pid]
+        # aquarium:begin part rack-cache
         folder = self.places.rack_cache
         tmpfs = None
         if folder is not None:
             used[RACK], units[RACK] = self._gauges.folder_bytes(folder), 1
             tmpfs = self._gauges.file_system_bytes(folder)
+        # aquarium:end part rack-cache
         caches = {
             kind: CacheReading(used.get(kind, 0), *self._cache_totals.get(kind, (0, 0)), count)
             for kind, count in units.items()
@@ -1230,8 +1245,10 @@ class Watcher:
             memory.pressure,
             reserve=serve.steward_reserve,
             caches=caches,
+            # aquarium:begin part rack-cache
             rack_most=rack_most(tmpfs),
             tmpfs=tmpfs,
+            # aquarium:end part rack-cache
         )
 
     def _record_memory(self, step: MemoryStep, reading: MemoryReading) -> None:
@@ -1244,8 +1261,10 @@ class Watcher:
         state.need = reading.need
         state.aim = step.aim
         state.reserve = reading.reserve
+        # aquarium:begin part rack-cache
         state.tmpfs = reading.tmpfs
         state.rack_most = reading.rack_most
+        # aquarium:end part rack-cache
         state.reclaimable = step.reclaimable
         state.exhausted = step.exhausted
         state.caches = {
@@ -1259,7 +1278,7 @@ class Watcher:
             for kind, cache in reading.caches.items()
         }
         state.other = max(0, reading.need - sum(c.used for c in reading.caches.values()))
-        self._watch_cache_fill(reading)
+        self._watch_cache_fill(reading)  # aquarium:part rack-cache
         if not step.change:
             return
         state.steps[step.change] = state.steps.get(step.change, 0) + 1
@@ -1280,6 +1299,7 @@ class Watcher:
             },
         )
 
+    # aquarium:begin part rack-cache
     def _watch_cache_fill(self, reading: MemoryReading) -> None:
         """Warns once when the rack cache reaches `CACHE_FULL_SHARE` of its ceiling (DAT-18).
 
@@ -1298,6 +1318,7 @@ class Watcher:
         elif shared.used < CACHE_RELIEF_SHARE * most:
             self._cache_full = False
 
+    # aquarium:end part rack-cache
     def _web_cores(self, cpu_seconds: dict[int, float], now: float) -> float:
         """The cores the web workers used since the last reading."""
         before, self._cpu_seconds = self._cpu_seconds, (now, cpu_seconds)
@@ -1318,7 +1339,7 @@ class Watcher:
         state.target = step.target
         state.drain = list(step.drain)
         state.most = 0 if regulator is None else regulator.most
-        state.ceiling = self._max_workers or 0
+        state.ceiling = self._max_workers or 0  # aquarium:part worker-limit
         state.cap = 0 if regulator is None else regulator.emergency.cap
         state.status = step.status
         state.stage = step.stage
@@ -1585,6 +1606,7 @@ def _request_overdue(mark: Path, now: float) -> tuple[float, float] | None:
     return seconds, REQUEST_SECONDS
 
 
+# aquarium:begin part rack-cache
 def _shards_bytes(folder: Path) -> int:
     """What the shards of the entries take, on the tmpfs, with their logs; not the counts."""
     try:
@@ -1603,6 +1625,7 @@ def _blocks(path: Path) -> int:
     return info.st_blocks * 512 if stat.S_ISREG(info.st_mode) else 0
 
 
+# aquarium:end part rack-cache
 def _size(path: Path) -> int:
     try:
         return path.stat().st_size

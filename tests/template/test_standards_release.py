@@ -20,6 +20,9 @@ import update_standards as std
 from blocks import BLOCKS, ROOT
 from maintain import check_release_notes
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
+
 _MARK = "aquarium"
 
 

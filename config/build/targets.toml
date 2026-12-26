@@ -63,6 +63,7 @@ mirror = "ghcr.io/unclefish870/aquarium-template-docker-python/uv"
 index_digest = "sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8"
 # aquarium:begin block external-db
 
+# aquarium:begin part database-servers
 [postgres]
 # The PostgreSQL server of compose.database.yaml by digest (CTR-02), from its official image. Forced duplicate of the
 # image of its service `db`, kept equal by a consistency test.
@@ -84,6 +85,7 @@ index_digest = "sha256:b34e1f2b9d369e43e98f3345357ad009bbbe05ccba97c83f1ee616b6f
 image = "mysql"
 version = "9.7.4"
 index_digest = "sha256:b0007ee20ed1ad58819dda860ec0c5959bb649f2bcfaf5f772ba568a7b950afb"
+# aquarium:end part database-servers
 # aquarium:end block external-db
 
 [rclone]

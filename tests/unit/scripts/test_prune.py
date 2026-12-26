@@ -35,7 +35,7 @@ about = "Alpha feature."
 files = ["src/alpha/**"]
 requirements = ["alpha-only", "shared-pkg", "moved-to-dev"]
 requirements_dev = ["alpha-dev", "shared-dev"]
-toolchain = ["oasdiff", "libpq5"]
+toolchain = ["oasdiff", "libzstd1"]
 npm = ["swagger-ui-dist"]
 package_keys = ["scarfSettings"]
 texts = ["alpha", "shared.only_alpha"]
@@ -112,7 +112,7 @@ oasdiff = "1.39.0"
 # {_M}end block alpha
 
 [debian_packages]
-runtime = ["ca-certificates", "libpq5"]
+runtime = ["ca-certificates", "libzstd1"]
 
 [[file]]
 name = "oasdiff_1.39.0_linux_amd64.tar.gz"
@@ -314,6 +314,7 @@ def test_prune_reports_orphan_identifiers_left_in_core(tmp_path: Path) -> None:
     assert any("AlphaThing" in item for item in report.orphans)
 
 
+@pytest.mark.texts
 def test_restore_roundtrip_brings_back_files_markers_packages_targets_and_texts(
     tmp_path: Path,
 ) -> None:
@@ -367,7 +368,7 @@ def test_restore_roundtrip_brings_back_files_markers_packages_targets_and_texts(
 
     targets = tomllib.loads((project / "config/build/targets.toml").read_text(encoding="utf-8"))
     assert targets["tools"]["oasdiff"] == "1.39.0"
-    assert "libpq5" in targets["debian_packages"]["runtime"]
+    assert "libzstd1" in targets["debian_packages"]["runtime"]
     assert any(f["name"] == "oasdiff_1.39.0_linux_amd64.tar.gz" for f in targets["file"])
 
     en = json.loads((project / "config/frontend/i18n/en.json").read_text(encoding="utf-8"))
@@ -398,6 +399,7 @@ def test_restore_refuses_different_template_version(tmp_path: Path) -> None:
         )
 
 
+@pytest.mark.texts
 def test_restore_reports_manual_hunks_when_project_file_diverged(tmp_path: Path) -> None:
     template = _make_repo(tmp_path / "template")
     project = tmp_path / "project"
@@ -426,6 +428,7 @@ def test_cli_returns_expected_exit_codes(tmp_path: Path) -> None:
     assert prune.main(["--root", str(repo), "--dry-run", "--no-lock", "beta"]) == 0
 
 
+@pytest.mark.texts
 def test_restore_leaves_out_a_file_whose_own_block_is_still_removed(tmp_path: Path) -> None:
     """BLK-05: a file of gamma with a marker of alpha stays away while gamma is removed."""
     template = _make_repo(tmp_path / "template")
@@ -455,6 +458,7 @@ def test_restore_leaves_out_a_file_whose_own_block_is_still_removed(tmp_path: Pa
     assert (project / "src/empty_after.py").is_file()  # a core file emptied by the markers
 
 
+@pytest.mark.texts
 def test_restore_is_the_exact_reverse_of_prune(tmp_path: Path) -> None:
     """BLK-05: no package twice, the texts in their place, the JSON as it was."""
     template = _make_repo(tmp_path / "template")
@@ -612,6 +616,7 @@ def test_a_block_s_skill_goes_with_the_block_and_takes_its_pointer_along(tmp_pat
     assert (repo / ".claude/skills/aquarium-main/SKILL.md").is_file()
 
 
+@pytest.mark.texts
 def test_a_restored_block_brings_its_skill_and_its_pointer_only_where_pointers_are(
     tmp_path: Path,
 ) -> None:
@@ -650,6 +655,7 @@ def test_a_restored_block_brings_its_skill_and_its_pointer_only_where_pointers_a
     assert ".claude/skills/aquarium-alpha/SKILL.md" in restored.restored_files
 
 
+@pytest.mark.texts
 def test_a_restored_block_brings_no_pointer_to_a_project_without_claude(tmp_path: Path) -> None:
     template = _with_skills(_make_repo(tmp_path / "template"))
     project = tmp_path / "project"
@@ -671,6 +677,7 @@ def test_a_restored_block_brings_no_pointer_to_a_project_without_claude(tmp_path
     assert not (project / ".claude").exists()
 
 
+@pytest.mark.texts
 def test_path_hints_of_a_block_go_and_come_with_the_block_for_active_tools_only(
     tmp_path: Path,
 ) -> None:
@@ -802,6 +809,7 @@ def test_the_template_s_ci_gets_a_project_s_concurrency_with_template_only(
         prune.project_ci(moved)
 
 
+@pytest.mark.texts
 def test_a_restored_block_brings_nothing_back_that_speaks_only_about_the_template(
     tmp_path: Path,
 ) -> None:
@@ -928,6 +936,7 @@ TAIL = 4
 """
 
 
+@pytest.mark.texts
 def test_a_restored_region_brings_nothing_back_of_a_block_still_removed(tmp_path: Path) -> None:
     """BLK-05: alpha comes back without the line of beta inside it, which stays removed."""
     template = _make_repo(tmp_path / "template")
@@ -951,6 +960,7 @@ def test_a_restored_region_brings_nothing_back_of_a_block_still_removed(tmp_path
     assert '"a",' in shared and '"b"' not in shared
 
 
+@pytest.mark.texts
 def test_a_restored_file_comes_as_the_project_has_its_own(tmp_path: Path) -> None:
     """BLK-05, SET-10: a whole file of alpha comes without the lines of beta and of the language
     the project left out, and with the project's command instead of the template's."""
@@ -990,6 +1000,7 @@ def test_a_restored_file_comes_as_the_project_has_its_own(tmp_path: Path) -> Non
     assert 'aquarium.alpha="demo alpha --now"' in dockerfile
 
 
+@pytest.mark.texts
 def test_a_restore_names_no_file_whose_restored_lines_are_all_the_template_s(
     tmp_path: Path,
 ) -> None:
@@ -1017,6 +1028,7 @@ def test_a_restore_names_no_file_whose_restored_lines_are_all_the_template_s(
     assert (project / "docs/only.md").read_text(encoding="utf-8") == "Keep.\nEnd.\n"
 
 
+@pytest.mark.texts
 def test_the_project_s_registers_are_checked_for_orphans_and_restored(tmp_path: Path) -> None:
     """SET-03, BLK-05: src/app/wiring.py of the project carries marked parts like Core's files."""
     template = _make_repo(tmp_path / "template")

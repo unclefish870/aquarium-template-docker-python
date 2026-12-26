@@ -85,6 +85,7 @@ def _section(rule: str) -> str:
     return RULES.read_text(encoding="utf-8").split(f"## {rule} ")[1].split("\n---\n")[0]
 
 
+@pytest.mark.texts
 def test_the_verb_lists_are_the_ones_of_the_rule() -> None:
     """CLI-04, PRI-13: both lists of app/catalog/verbs.py stand in the rule, none more or less."""
     fixed, added = _section("CLI-04").split("**Verbs for functions a program adds.**")
@@ -93,6 +94,7 @@ def test_the_verb_lists_are_the_ones_of_the_rule() -> None:
     assert not FIXED & FOR_ADDED_FUNCTIONS
 
 
+@pytest.mark.texts
 def test_the_forbidden_words_are_the_ones_of_the_rule() -> None:
     """CLI-10, PRI-13: the table of forbidden words, row by row; each names verbs that exist."""
     table = _section("CLI-10").split("**Forbidden words.**")[1].split("**Why.**")[0]

@@ -91,6 +91,7 @@ def _project(tmp_path: Path) -> Path:
     return repo
 
 
+@pytest.mark.texts
 def test_check_start_asks_for_every_mandatory_item_of_pln_05(tmp_path: Path) -> None:
     """PLN-05, PLN-06: the keys come from the rule's table, not from a list of the script."""
     repo = _project(tmp_path)
@@ -109,6 +110,7 @@ def test_check_start_asks_for_every_mandatory_item_of_pln_05(tmp_path: Path) -> 
     assert any("`external_access` is open" in msg for msg in setup_tool.check_start(repo, plan))
 
 
+@pytest.mark.texts
 def test_the_plan_is_read_by_its_keys_also_in_german(tmp_path: Path) -> None:
     """PLN-10: the plan is written in the working language; rows are found by their keys."""
     repo = _project(tmp_path)
@@ -122,6 +124,7 @@ def test_the_plan_is_read_by_its_keys_also_in_german(tmp_path: Path) -> None:
     assert blocks == {"two-factor"}
 
 
+@pytest.mark.texts
 def test_a_block_table_that_contradicts_its_answer_is_reported(tmp_path: Path) -> None:
     """BLK-02: the asked block follows the answer to its item."""
     repo = _project(tmp_path)
@@ -229,6 +232,7 @@ def test_a_scope_answer_that_names_none_or_two_is_refused() -> None:
             config.validate()
 
 
+@pytest.mark.texts
 def test_apply_reads_the_plan_and_never_falls_back_without_a_word(tmp_path: Path) -> None:
     """Languages, architecture, license and Git variant from the plan; flags win."""
     repo = _project(tmp_path)
@@ -306,6 +310,7 @@ def test_a_setup_it_cannot_carry_out_is_refused(changes: dict[str, object], mess
         dataclasses.replace(config, **changes).validate()  # type: ignore[arg-type]  # keyword arguments from a dict
 
 
+@pytest.mark.texts
 @pytest.mark.parametrize("license_id", setup_tool.LICENSE_CHOICES)
 def test_license_writes_the_full_text_with_the_owners_line(tmp_path: Path, license_id: str) -> None:
     """LIC-01, SET-09: the whole license text, never a pointer to it."""
@@ -382,6 +387,7 @@ def test_a_license_identifier_with_a_version_is_never_mapped(answer: str, expect
     assert setup_tool._plan_license(answer) == expected
 
 
+@pytest.mark.texts
 def test_the_license_file_comes_as_a_flag(tmp_path: Path) -> None:
     repo = _project(tmp_path)
     plan = repo / "records" / "plan.md"
@@ -489,7 +495,9 @@ def _assert_metadata_and_notices(repo: Path) -> None:
     assert "| Aquarium template |" in notices
     assert "Copyright (c) 2026 Andreas Manz [unclefish870]" in notices
     assert "| jwcrypto |" not in notices
-    assert "| psycopg |" not in notices
+    # aquarium:begin block external-db
+    assert "| psycopg |" not in notices  # aquarium:part database-servers
+    # aquarium:end block external-db
     reference = json.loads((repo / license_tool.REFERENCE_PATH).read_text(encoding="utf-8"))
     names = {entry["name"] for entry in reference["components"].values()}
     assert "Aquarium template" in names
@@ -551,6 +559,7 @@ def _assert_the_documents_speak_about_the_project(repo: Path) -> None:
 _LEDGER_CLONE = "git clone https://github.com/janedoe/ledger.git\ncd ledger\n"
 
 
+@pytest.mark.texts
 @pytest.mark.parametrize(
     ("variant", "repository", "expected"),
     [
@@ -615,6 +624,7 @@ def _assert_project_owner_and_core_green(repo: Path, report: setup_tool.SetupRep
     assert "aquarium-template-docker-python" not in security
 
 
+@pytest.mark.texts
 @pytest.mark.skipif(
     not (ROOT / "frontend" / "node_modules").is_dir(), reason="needs the dev container"
 )
@@ -1010,6 +1020,7 @@ def test_a_new_documentation_language_gets_the_english_headings_to_translate(
     assert setup_tool._add_doc_languages(root, config) == []
 
 
+@pytest.mark.texts
 def test_a_ui_language_besides_english_and_german_needs_its_step_in_the_plan(
     tmp_path: Path,
 ) -> None:
@@ -1403,6 +1414,7 @@ def test_the_dry_run_names_the_files_it_would_remove_and_removes_none(tmp_path: 
     assert not (tmp_path / ".github/dependabot.yml").exists()
 
 
+@pytest.mark.texts
 @pytest.mark.parametrize(
     ("ci", "publishes", "badges"),
     [

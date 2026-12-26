@@ -91,8 +91,10 @@ class ServeState:
             the caches.
         caches_used: What the caches hold together, `None` before the memory regulator decided.
         caches_budget: What the memory regulator allows them together.
+        # aquarium:begin part rack-cache
         rack_most: The most the rack cache may hold: half its tmpfs; from the start on.
         cache_tmpfs: The size of the rack cache's tmpfs, its ceiling; from the start on.
+        # aquarium:end part rack-cache
     """
 
     children: list[str] = field(default_factory=list)
@@ -126,8 +128,10 @@ class ServeState:
     steward_reserve: int = 0
     caches_used: int | None = None
     caches_budget: int | None = None
+    # aquarium:begin part rack-cache
     rack_most: int | None = None
     cache_tmpfs: int | None = None
+    # aquarium:end part rack-cache
 
     def write(self, path: Path) -> None:
         """Replaces the file atomically, so that a reader never sees half of it.
@@ -184,8 +188,10 @@ _OPTIONAL_INTEGERS = frozenset(
         "memory_limit",
         "caches_used",
         "caches_budget",
+        # aquarium:begin part rack-cache
         "rack_most",
         "cache_tmpfs",
+        # aquarium:end part rack-cache
     }
 )
 

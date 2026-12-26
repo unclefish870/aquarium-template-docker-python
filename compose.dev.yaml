@@ -22,7 +22,7 @@ services:
       # denied"); Docker gives the folder a label every container may share. Without SELinux, Docker ignores it.
       - .:/app:z
     # The agent's secrets stay out of reach of development packages (SEC-06, CTR-11); scripts/dev creates the folder.
-    # The rack cache of the program's own `serve` (scripts/vue.py dev) on its tmpfs, as in compose.yaml (DAT-18).
+    # What the program's own `serve` (scripts/vue.py dev) shares among its processes on its tmpfs, as in compose.yaml.
     tmpfs:
       - /app/.secrets:mode=0700
       - /run/aquarium:size=33%,mode=1777

@@ -22,7 +22,7 @@ exactly what ships. `compose.dev.yaml` runs it with the source mounted at `/app`
 | oasdiff | `/opt/tools/bin` | <!-- aquarium:block external-access -->
 | Node.js and npm | `/opt/node`; the packages in `node_modules` of `frontend/`, which `scripts/vue.py` installs |
 | the browser of the tests | `/opt/playwright` |
-| the SQLite extensions sqlite-multiwriter and scratchvfs | `/opt/aquarium`, as in the image |
+| the SQLite extensions the program loads | `/opt/aquarium`, as in the image |
 | the user | the host user's ID, so that files written to `/app` keep their owner; home `/home/dev` |
 | `/config`, `/data` | empty folders, so that the program runs here too (`python3 -m app <command>`) |
 | `.secrets/` | covered by an empty folder in memory: development packages never see the agent's secrets |
@@ -136,16 +136,19 @@ things differ from Linux and Windows:
 <!-- aquarium:begin template -->
 ## Variants
 
-Aquarium comes in sizes, the variants ([terms.md](terms.md#aquarium-and-its-family)): Reef today, Cove and Atoll later.
+Aquarium is a family of variants ([terms.md](terms.md#aquarium-and-its-family)): Reef today, Cove and Atoll later.
 None is the base of another ([ADR 0020](decisions/0020-three-variants-side-by-side.md)).
 
 | Where | What |
 | --- | --- |
 | at its normal place | everything the variants share, once |
 | `variants/<name>/` | only what this variant has for itself, under the path it has in a project (`variants/reef/src/app/platform/database.py`) |
-| a marker `aquarium:variant <name>` | lines of a shared file for one variant: at the end of a line, or `aquarium:begin variant <name>` to `aquarium:end variant <name>`; `aquarium:variant layout` marks what only the two source folders need |
+| `[part.<name>]` in `config/build/blocks.toml` | what only some variants have: a function or an adapter, with the variants that have it, its files, packages, tools and texts, and the block it belongs to, if any |
+| `variants = [...]` on a `[block.<name>]` there | the variants that offer the building block; without the line, every one |
+| a marker `aquarium:part <name>` | lines of a shared file for a part: at the end of a line, or `aquarium:begin part <name>` to `aquarium:end part <name>`; the comment `aquarium:without <name> <line>` holds the line a program without the part has instead |
+| a marker `aquarium:variant <name>` | lines of a shared file for one variant, in the same two forms; `aquarium:variant layout` marks what only the two source folders need |
 | `[variant.<name>]` in `config/build/blocks.toml` | the variant's files, its packages, its files of the toolchain, its texts, and the `names` no other variant may show |
-| `variants/parts.toml` | the register: each part the variants have for themselves, why it is not shared, and its files per variant |
+| `variants/parts.toml` | the register of the files below `variants/`: what each is for, why it is not shared, and its files per variant |
 
 **A file lies at exactly one place.** Python reads `src/` and `variants/reef/src/` as one package, since the folders both
 have in common carry no `__init__.py`; so do the tests, mypy, the linters and the image. Nothing is copied or put
@@ -153,6 +156,12 @@ together to work on it: edit the file where it lies, and use `scripts/gates` and
 
 **Shared or per variant?** Shared, as long as that takes little work and little risk: as it is, or with a few marked
 lines. Where files would have to be taken apart for it, each variant has its own.
+
+**A variant without a function.** What a variant does not have is a part: today the rack cache, the cap on the web
+workers and the database servers of `external-db`, which Reef and Atoll have, as they alone offer the building block
+`external-access`. Nobody is asked about a part; it comes and goes with the variant, or with its block. A part ends at
+the files and lines that need it, and what a program without it still needs stays shared, such as a SQLite file as the
+external database or the document at `/api/openapi.json`.
 
 **A change reaches every variant.** `scripts/maintain/variant_parts.py check` runs with the tests of the template, so
 before every push and every merge. As soon as two variants have a part, a change to one of them fails until the others
@@ -165,23 +174,32 @@ scripts/dev python3 scripts/maintain/variant_parts.py confirm "database access" 
 The pull request says the same for its reader in the section `## Variants`, which `check_pr.py` asks for from the second
 variant on.
 
-**A project holds one variant.** The setup moves the files of the chosen variant to their normal place and removes
-`variants/`, every other variant and its lines, packages, texts and tests; it writes `variant` into `[standards]` of
-`config/build/targets.toml`. Then it searches what is left for the `names` of the others and names every finding.
-`tests/template/test_variants.py` does the same with a made-up second variant and fails when a trace of Reef stays in the
-code. `tests/template/variant_texts.json` lists the documents that still speak of Reef alone; the list may only shrink,
-and it must be empty with the second variant.
+**A project holds one variant.** The setup asks only about building blocks the chosen variant offers. It moves the
+variant's files to their normal place and removes exactly what `blocks.toml` gives to others: `variants/`, the other
+variants, and the parts and blocks this one does not have, each with its files, lines, packages, texts and tests. It
+writes `variant` into `[standards]` of `config/build/targets.toml` and the checksums of the skills anew. It searches for
+nothing: that the register is complete, the template proves once for every program.
+
+- `tests/template/test_variants.py` settles a copy on a made-up second variant that has none of the parts and fails when
+  a line of the code, the tests, the documents or the rules still names a part or something of Reef.
+- `tests/template/test_pruned_variant.py` runs the static checks and the tests of a program without the parts, so a part
+  used in shared code without a mark turns red there.
+
+Every document and every rule speaks of every variant or marks its lines. Where the variants differ in how, the shared
+text names what they have in common, such as "the writer of the documents", and the marked lines name how Reef does it.
 
 **Adding a variant:**
 
-1. Add `[variant.<name>]` to `config/build/blocks.toml`, and its files to every part of `variants/parts.toml`; a part it
-   does not have gets an empty list. The tests of the register name what is missing.
+1. Add `[variant.<name>]` to `config/build/blocks.toml`, its name to the `variants` of every part and block it has, and
+   its files to every entry of `variants/parts.toml`; an entry it does not have gets an empty list. The tests of the
+   register name what is missing.
 2. Write its own files below `variants/<name>/`, with the same functions and classes the shared code calls in the others.
 3. Mark the lines of the shared files that are not for it with the variants they are for.
-4. Make the texts of `variant_texts.json` speak of every variant or move them to the skill of one.
-5. Let the gates and the plan of the CI (`scripts/workflow.py`) run for each variant a change touches, each laid out as a
-   project has it (`scripts/prune.py --variant <name>` in a copy); with a single variant there was nothing to choose.
-6. Set up a probe with it (`scripts/maintain/probe_project.py`); its gates are green and nothing of the others is in it.
+4. Where a document or a rule has marked lines of another variant, write its own beside them, with its own marker.
+5. Let the gates and the plan of the CI (`scripts/workflow.py`) run for each variant a change touches, each laid out as
+   a project has it (`scripts/prune.py --variant <name>` in a copy); with a single variant there was nothing to choose.
+6. Before its first release, set up a test project with it (`scripts/maintain/probe_project.py`): its gates are green and
+   nothing of the others is in it.
 <!-- aquarium:end template -->
 
 ## The gates
@@ -192,8 +210,8 @@ it runs everything; a project tests what it changes, with the test package its u
 
 | | The Aquarium template's own repository | A project made from the template |
 | --- | --- | --- |
-| when its CI runs | the short `check` on every pull request (at most 10 minutes); `check` over everything after a merge to `main` (at most 30); `full` with the whole mutation suite on the pull request of a release (at most 60); always both architectures | on every push, pull request and version tag, when the user chose the GitHub CI |
-| `check` | on a pull request four parts side by side on each architecture: the fast gates without their tests and three slices of the unit tests; after a merge ten parts, without the pruned program | three parts side by side in a public repository |
+| when its CI runs | the short `check` on every pull request (at most 10 minutes); `check` over everything after a merge to `main` (at most 30); `full` with the whole mutation suite on the pull request of a release (at most 60), never on that of a candidate; always both architectures | on every push, pull request and version tag, when the user chose the GitHub CI |
+| `check` | on a pull request four parts side by side on each architecture: the fast gates without their tests and three slices of the unit tests; after a merge every part of the gates, in ten slices on each architecture and four on x86-64 alone | three parts side by side in a public repository |
 | after a merge to `main` | `check` over everything | `verify`; `full` on version tags |
 | test package | `light` on a pull request, `complete` after a merge and on the pull request of a release | the user's choice in `config/build/gates.toml` |
 | Aquarium Core's tests | all of them, every run | only when the project changed Aquarium Core |
@@ -230,14 +248,13 @@ container; the image gates need Docker and run on the host.
 
 The budgets are measured on the maintainers' machines; on another machine a level can take more or less time.
 
-**Nothing runs twice on the same files.** Each level consists of parts, which end with a table of their times: the
-hooks, the unit, contract and structural tests, the integration tests, the tests with programs of their own, the browser
-tests, those that run alone, Vitest, the audits, the history, and each test of the image. A green part keeps its state
-in `.git/aquarium/parts/`: a hash of every file it can depend on, with the level and the test package. While these are
-the same, no level and no commit hook runs it again, and a level whose parts are all green on one state is a whole
-green run. Files that a part does not read are named in `leaves_out` in `scripts/gates`, such as `docs/` for the
-integration tests; any other file, also a new one, runs the part again, and a test that reads a file its part leaves out
-fails. pip-audit and npm audit count for a day, as their sources change without the project.
+**Nothing runs twice on the same files.** Each level consists of parts, which the table below names, and ends with
+their times. A green part keeps its state in `.git/aquarium/parts/`: a hash of every file it can depend on, with the
+level and the test package. While these are the same, no level and no commit hook runs it again, and a level whose parts
+are all green on one state is a whole green run. Files that a part does not read are named in `leaves_out` in
+`scripts/gates`, such as `docs/` for the integration tests; any other file, also a new one, runs the part again, and a
+test that reads a file its part leaves out fails. pip-audit and npm audit count for a day, as their sources change
+without the project.
 
 After a red level and its fix, run the same command again: it goes on with the red part, those not reached yet and those
 the fix concerns. While fixing, `scripts/gates verify --failed` runs the fast gates and then only the Python and browser
@@ -311,36 +328,55 @@ own there with the same name (`commit-msg`, `pre-commit`, `pre-push`), executabl
 
 **`scripts/gates check`** runs the fast gates and then only what the change since the last green `check`, `verify` or
 `full` can break. It compares the files Git would commit now with the state that last passed, which it keeps as a Git
-tree in `.git/aquarium/green` (never in the index or a commit); without one it runs everything. `--part` runs one part
-of it, so that the CI of a public repository runs the parts side by side in about the same time; a part records no
-state:
+tree in `.git/aquarium/green` (never in the index or a commit); without one it runs everything. This table has a row for
+every part, with what makes it due:
 
-- `unit`: the fast gates, the tests with processes of their own, Vitest and the tests that need the machine for
-  themselves;
-- `integration`: the integration and browser tests;
-- `image`: the image gates.
+| Part | What it holds | `check` runs it after a change to |
+| --- | --- | --- |
+| `static` | the hooks of `fast` without their tests | anything |
+| `quick` | the unit, contract and structural tests that read no text of the repository | anything but texts: Markdown, `docs/`, the skills and their pointers |
+| `texts` | those that read the texts | anything |
+| `integration` | the integration tests, among them Schemathesis against every operation of the API ([The tests](#the-tests)) | Python code, the tests, `config/`, `reference/`, the Python packages, a script these tests use |
+| `programs` | the unit and integration tests that start processes or a program of their own | the same |
+| `vitest` | the tests of the interface | a file of the interface: the tests that import it; its configuration, packages, texts or tokens, the web templates: all of them |
+| `browser` | the browser tests | the interface, the web entry point, the kernel, the settings, the interface's texts and tokens, the browser tests and their helpers |
+| `serial` | the tests that need the machine for themselves | of the browser tests what `browser` names; the builds of the interface: its packages, `vite.config.ts`, `blocks.toml`, `targets.toml`, its texts and tokens; the workers under load: the web entry point, the platform, the processes of `serve`; the temporary databases: `src/native/`, `scratch.py`; a helper: the tests that use it |
+| `pruned` | the program without each of its parts that can go, and without German | a line one of these copies has, in a file that also holds lines it lacks; the packages; what makes the copies | <!-- aquarium:template -->
+| `image` | the image build and the ldd gate | the Dockerfile, Compose, the packages, the toolchain, `src/native/`, the scripts the build uses, `scripts/gates` |
+| `image-run` | the image as it ships, with every command | the same, how the program starts, every entry point (`src/app/entrypoints/`), `tests/e2e/run` |
+| `image-serve` | `serve` in the image, with the load test (in a project not in `check`) | the same as `image-run`, the capacity and the memory of `serve`, the load test, `tests/e2e/serve` |
+| `image-storage` | the file gateway against real servers | the same as `image`, the file gateway, `tests/e2e/storage` with the tests it runs and their helpers |
+| `image-database` | the relational database gateway against real databases | the same as `image`, the gateway, the Compose files and settings of the databases, `tests/e2e/database` with the tests it runs and their helpers | <!-- aquarium:block external-db -->
+| `audits` | pip-audit and npm audit | nothing: `verify` and `full` run it |
+| `history` | the license audit, the secrets in every commit, the API against the last stable version | nothing: `verify` and `full` run it |
+
+Three rules keep the choice safe (`scripts/gates`, "What a change makes due"):
+
+- **In doubt everything.** A file of a kind the table does not know runs every part, and where the script cannot tell
+  for certain which tests of a part a change reaches, the whole part runs. Only a change of nothing but tests runs less:
+  the changed tests and those that use a changed helper (`scripts/affected.py`).
+- **Nothing is lost.** `verify` runs every part at the end of a milestone, those of the image when the change reaches
+  it, and `full` every one before a release; with GitHub CI, `verify` also runs after every merge to `main`.
+- **The table is tested.** A part without a row turns a structural test red, and so does a test that reads a file its
+  part leaves out.
 <!-- aquarium:begin template -->
 
-In the template, `unit` checks the program without `external-access` as well, and a fourth part, `pruned`, the
-interface without each of its blocks and the program without German.
+In the template, the run on `main` after every merge runs every part of the table, whatever the change
+([the template's CI](../maintaining/release.md#the-ci-of-the-template)).
 <!-- aquarium:end template -->
 
-| A change to | adds |
-| --- | --- |
-| Python code, tests, `config/`, `reference/`, `scripts/`, the Python packages | the integration tests, in parallel, among them Schemathesis against every operation of the API ([The tests](#the-tests)); then those marked `heavy`, a few at a time |
-| `frontend/` | Vitest for the tests that import a changed file; all of Vitest after a change to its configuration or to `config/frontend/` (tokens, texts) |
-| the interface, the web entry point, the kernel, the interface's texts and tokens, the browser tests | the browser tests (`tests/browser/`) |
-| the npm packages, `vite.config.ts`, `config/build/`, `config/frontend/`, or a file of the interface that marks a block | the bundle and prune checks of the interface |
-| `config/build/`, the packages, `tests/support/blocks.py`, the template's own tests, or a file that marks a part of `external-access` | in the template only: the program without `external-access`, which keeps nothing of it, and the unit and structural tests of that copy | <!-- aquarium:block external-access --> <!-- aquarium:template --> |
-| the web entry point, the platform or the processes of `serve` | the web workers under load |
-| the Dockerfile, Compose, the packages, the entry points, the processes of `serve`, `tests/e2e/` | the image build, the ldd gate and the end-to-end tests (on the host) |
+`--part` runs one part of `check`, so that the CI of a public repository runs the parts side by side in about the same
+time; it records no state. `unit` holds `static`, `quick`, `texts`, `programs`, `vitest` and `serial`, `integration`
+holds `integration` and `browser`, and `image` those of the image.
+<!-- aquarium:begin template -->
+In the template, a fourth one, `pruned`, holds the part of that name.
+<!-- aquarium:end template -->
 
-**`scripts/gates verify`**, at the end of a milestone, and **`scripts/gates full`**, before a release and in the
-closing milestone, run the fast gates and the stages below. The image gates, from the image build
-on, always run in `full`; in `verify` they run when the change since the last green `verify` or `full` (a Git tree in
-`.git/aquarium/verify-green`) reaches the image, and without such a state. A `verify` with nothing changed since then
-ends at once. A green `full` also keeps its state in `.git/aquarium/full-green`. `check` runs the image gates without
-the load test.
+**`scripts/gates verify`**, at the end of a milestone, and **`scripts/gates full`**, before a release and in the closing
+milestone, run the fast gates and the stages below. The image gates, from the image build on, always run in `full`; in
+`verify` they run when the change since the last green `verify` or `full` (a Git tree in `.git/aquarium/verify-green`)
+reaches the image, and without such a state. A `verify` with nothing changed since then ends at once. A green `full`
+also keeps its state in `.git/aquarium/full-green`. In a project, `check` runs the image gates without the load test.
 
 | Stage | What it checks |
 | --- | --- |
@@ -348,14 +384,14 @@ the load test.
 | coverage | at least 90% of the kernel and of the domain and application layers (QUA-10), with the package `light` shown only; while Aquarium Core's tests are left out, of the project's modules |
 | Vitest with coverage | the Vue components and modules, with the limits in `vite.config.ts`, except with `light` |
 | pip-audit, npm audit | known vulnerabilities of every locked package (SEC-13, [security.md](security.md)) |
-| `scripts/licenses audit` | license class matrix (LIC-02) for every component, compiled-in ones included, approved weak-copyleft entries, the source archives of copyleft programs from their vendor, `[[native_wheel]]` entries for the locked versions, the user's own decisions (`[[user_decision]]`, reported as warnings, PRI-08), and freshness of `THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb` (LIC-05, QUA-14) |
+| `scripts/licenses audit` | license class matrix (LIC-02) for every component, compiled-in ones included, approved weak-copyleft entries, the source archives of copyleft programs from their vendor, `[[native_wheel]]` entries for the locked versions, the user's own decisions (`[[user_decision]]`, reported as warnings, PRI-08), and freshness of `THIRD_PARTY_NOTICES.md` and the component directory in `reference/seed/` (LIC-05, QUA-14) |
 | gitleaks over the history, `.secrets/` ignored | secrets in any commit (SEC-06) |
 | `scripts/api_stability.py` | with oasdiff, no breaking change of the API against the last stable version before this one ([api.md](api.md), UI-18) | <!-- aquarium:block external-access -->
 | image build and ldd gate | the image builds; every bundled program finds its libraries (CTR-10) |
 | `tests/e2e/run` | the image as it ships: start, volumes, user IDs, read-only, every command |
 | `tests/e2e/serve` | `serve` over HTTP: health, cache headers, a stop during a job, large files, the memory emergency mode and the load test for the seconds of the test package ([operations.md](operations.md#load-test)) |
 | `tests/e2e/storage` | the file gateway against a real WebDAV and a real SFTP server (`rclone serve`, only for this test) |
-| `tests/e2e/database` | the relational database gateway against PostgreSQL, MariaDB, MySQL and a SQLite file | <!-- aquarium:block external-db -->
+| `tests/e2e/database` | the relational database gateway against a real one of every external database the program supports | <!-- aquarium:block external-db -->
 
 **`scripts/gates mutation`** changes the code line by line and checks that a test notices (QUA-11): mutmut for kernel,
 domain and application, Stryker for the TypeScript modules (`frontend/stryker.config.json`), each with at least 80% of

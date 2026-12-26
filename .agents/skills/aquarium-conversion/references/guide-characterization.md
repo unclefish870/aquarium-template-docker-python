@@ -85,8 +85,8 @@ def test_the_total_is_the_old_programs(path: Path, cli: Callable[..., Run]) -> N
 - Before the module exists the test is red: it is the first test of the module's milestone.
 - A behavior the user decided to change: the case file and its test change in the same step, the commit and the test
   name the acceptance criterion ID. A case is never deleted to make a test pass.
-- The characterization tests run in every gate like all tests; they stay after the conversion as the guard of the
-  approved behavior.
+- The characterization tests run in the gates like all tests, in `check` when a change can reach them; they stay after
+  the conversion as the guard of the approved behavior.
 
 ## 5. The look
 

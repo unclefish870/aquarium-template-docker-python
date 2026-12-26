@@ -1,10 +1,11 @@
 """Without the block `external-access` nothing of it is left, and the rest stays green (QUA-13).
 
-The first test builds the copy as scripts/prune leaves it without the block (and without
+The first two tests build the copy as scripts/prune leaves it without the block (and without
 `example`, as every project): the files and marked lines gone, the keys of `package.json` the
-block names, the generated documents written anew. It checks what pruning takes out of the lock
-files, then runs the copy's unit and structural tests and the checks below with
-`AQUARIUM_PRUNED=external-access`.
+block names, the generated documents written anew. One checks what pruning takes out of the lock
+files and the copy's code as a whole; the other runs the copy's unit and structural tests and the
+checks below with `AQUARIUM_PRUNED=external-access`. `scripts/maintain/pruned_copies.py` says which
+of them a change needs before it is pushed.
 
 The checks below run twice: in the template they find every part of the block, in the copy none of
 it. No OAuth table, no `/o/` address, no bearer door, no MCP (command, process, port, settings), no
@@ -15,23 +16,30 @@ import inspect
 import json
 import os
 import re
-import shutil
-import subprocess
 import tomllib
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 import pytest
 
 from app.bootstrap import Bootstrap
 from app.catalog.commands import COMMANDS
-from blocks import ROOT, check_statically, leaving, pruned, with_dependents
+from blocks import (
+    ROOT,
+    as_a_program,
+    check_statically,
+    leaving,
+    passes_its_own_tests,
+    pruned,
+    with_dependents,
+)
 from web_client import WebFactory
+
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
 
 BLOCK = "external-access"
 PRUNED = os.environ.get("AQUARIUM_PRUNED") == BLOCK
-# The cores of the copy's tests: four heavy tests run at a time (scripts/gates).
-_SHARE = max(1, (os.cpu_count() or 4) // 4)
 
 
 def _reach(graph: dict[str, set[str]], roots: Iterable[str]) -> set[str]:
@@ -70,34 +78,33 @@ def _npm_packages(gone: set[str]) -> tuple[set[str], set[str]]:
     return _reach(graph, direct), _reach(graph, direct - leaving(gone, "npm"))
 
 
-# A commit's hooks get `GIT_INDEX_FILE` of the template; the copy keeps its own index.
-_WITHOUT_GIT = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
-
-
-def _run(command: list[str], cwd: Path, **env: str) -> str:
-    done = subprocess.run(  # noqa: S603 - the dev container's own programs, a list without shell
-        command,
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        check=False,
-        env={**_WITHOUT_GIT, **env},
-    )
-    assert done.returncode == 0, (
-        f"{' '.join(command)}:\n{done.stdout[-6000:]}\n{done.stderr[-3000:]}"
-    )
-    return done.stdout
-
-
-@pytest.mark.heavy  # a copy of the repository with its own run of the unit and structural tests
-@pytest.mark.deep  # the template's own matrix: only with the package complete (QUA-14)
-# Beyond the copy's own limit of a test (300 s), so that a test of the copy that hangs is reported
-# by name, and room for the copy's run on a machine busy with the other heavy tests.
-@pytest.mark.timeout(900)
-@pytest.mark.skipif(PRUNED, reason="runs in the template, not in its own copy")
-@pytest.mark.skipif(
-    not (ROOT / "frontend" / "node_modules").is_dir(), reason="needs the dev container"
+# A copy of the repository with checks or a run of its own tests; the template's own matrix: only
+# with the package complete (QUA-14).
+_IN_THE_TEMPLATE = (
+    pytest.mark.heavy,
+    pytest.mark.deep,
+    # Beyond the copy's own limit of a test (300 s), so that a test of the copy that hangs is
+    # reported by name, and room for the copy's run on a machine busy with the other heavy tests.
+    pytest.mark.timeout(900),
+    pytest.mark.skipif(PRUNED, reason="runs in the template, not in its own copy"),
+    pytest.mark.skipif(
+        not (ROOT / "frontend" / "node_modules").is_dir(), reason="needs the dev container"
+    ),
 )
+
+
+def _in_the_template[**P](test: Callable[P, None]) -> Callable[P, None]:
+    for mark in _IN_THE_TEMPLATE:
+        test = mark(test)
+    return test
+
+
+def _copy(tmp_path: Path) -> Path:
+    """The program without the block and without `example`, its generated documents anew."""
+    return as_a_program(pruned(tmp_path / "copy", with_dependents({BLOCK, "example"})))
+
+
+@_in_the_template
 def test_a_program_without_the_block_keeps_nothing_of_it(tmp_path: Path) -> None:
     gone = with_dependents({BLOCK, "example"})
     python, python_left = _python_packages(gone)
@@ -110,7 +117,7 @@ def test_a_program_without_the_block_keeps_nothing_of_it(tmp_path: Path) -> None
     npm, npm_left = _npm_packages(gone)
     assert {"swagger-ui-dist", "@scarf/scarf"} <= npm - npm_left
 
-    root = pruned(tmp_path / "copy", gone)
+    root = _copy(tmp_path)
     project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     assert "override-dependencies" not in project["tool"]["uv"]
     pins = {pin.split("==")[0] for pin in project["project"]["dependencies"]}
@@ -125,32 +132,17 @@ def test_a_program_without_the_block_keeps_nothing_of_it(tmp_path: Path) -> None
     assert not any(e.get("tool") == "oasdiff" for e in targets["file"])
     assert any(e.get("kind") == "source" for e in targets["file"])
     assert any(e.get("kind") == "sbom" for e in targets["file"])
-    # what the copy does not build: the interface, which the template's own build stands for
-    (root / "src" / "app" / "entrypoints" / "web" / "static" / "build" / "vue").mkdir(parents=True)
-    _run(["git", "init", "-q"], root)
-    _run(
-        [shutil.which("python") or "python", "scripts/generate_docs.py"],
-        root,
-        PYTHONPATH=f"{root / 'src'}:{root / 'scripts'}",
-    )
     check_statically(root)
-    _run(
-        [
-            shutil.which("pytest") or "pytest",
-            "-q",
-            "-p",
-            "no:cacheprovider",
-            "-n",
-            str(_SHARE),
-            "-m",
-            "not heavy and not serial",
-            "tests/unit",
-            "tests/structure",
-            "tests/template/test_pruned_outside.py",
-        ],
-        root,
+
+
+@_in_the_template
+def test_a_program_without_the_block_passes_its_own_tests(tmp_path: Path) -> None:
+    passes_its_own_tests(
+        _copy(tmp_path),
+        "tests/unit",
+        "tests/structure",
+        "tests/template/test_pruned_outside.py",
         AQUARIUM_PRUNED=BLOCK,
-        PYTHONPATH=f"{root / 'src'}",  # the dev container's points at the template's sources
     )
 
 

@@ -1,20 +1,31 @@
 """The fake and the reflecting adapter of a foreign database behave the same (QUA-09, DAT-13).
 
 The foreign database is a SQLite file the test makes as another system would; the adapter only
-reads it: no write, no table of its own, no revision. Against each server whose variable is set
-(tests/e2e/database) it reads in a transaction that refuses a write.
+reads it: no write, no table of its own, no revision.
+
+# aquarium:begin part database-servers
+Against each server whose variable is set (tests/e2e/database) it reads in a transaction that
+refuses a write.
+# aquarium:end part database-servers
 """
 
-import os
-import secrets
+import os  # aquarium:part database-servers
+import secrets  # aquarium:part database-servers
 import sqlite3
-from collections.abc import Callable, Iterator
+from collections.abc import (
+    Callable,  # aquarium:part database-servers
+    Iterator,
+)
 from contextlib import closing
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine, event, make_url
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy import (
+    create_engine,
+    event,
+    make_url,  # aquarium:part database-servers
+)
+from sqlalchemy.exc import DBAPIError  # aquarium:part database-servers
 
 from app.kernel.settings import ExternalDbSettings
 from app.modules.example import CatalogEntry, ForeignCatalog, ForeignTableInvalidError
@@ -23,11 +34,11 @@ from app.platform.gateways.relational_gateway.connection import ExternalDatabase
 from fakes.external_tables import InMemoryForeignCatalog
 
 FOREIGN = ExternalDbSettings(
-    host="media",
-    port=5432,
+    host="media",  # aquarium:part database-servers
+    port=5432,  # aquarium:part database-servers
     name="media",
-    user="reader",
-    dialect="postgresql+psycopg",
+    user="reader",  # aquarium:part database-servers
+    dialect="postgresql+psycopg",  # aquarium:part database-servers
     migrate="command",
     pool_size=1,
     max_overflow=0,
@@ -58,7 +69,12 @@ def _foreign(path: Path) -> tuple[ExternalDatabase, list[str]]:
     engine = create_engine(f"sqlite:///{path}")
     sent: list[str] = []
     event.listen(engine, "before_cursor_execute", lambda *a: sent.append(a[2]))
-    return ExternalDatabase(FOREIGN, lambda: None, engine=lambda: engine), sent
+    database = ExternalDatabase(
+        FOREIGN,
+        lambda: None,  # aquarium:part database-servers
+        engine=lambda: engine,
+    )
+    return database, sent
 
 
 @pytest.fixture(params=["fake", "real"])
@@ -97,6 +113,7 @@ def test_the_adapter_only_reads_and_leaves_the_foreign_database_as_it_was(tmp_pa
     assert path.read_bytes() == before  # no table, no revision, no row of its own
 
 
+# aquarium:begin part database-servers
 @pytest.mark.parametrize("server", ["POSTGRES", "MARIADB", "MYSQL"])
 def test_a_server_is_read_in_a_transaction_that_refuses_a_write(server: str) -> None:
     address = os.environ.get(f"AQUARIUM_TEST_{server}", "")
@@ -138,6 +155,8 @@ def _write_instead(writing: str) -> Callable[..., tuple[str, object]]:
         _connection: object, _cursor: object, statement: str, parameters: object, *_: object
     ) -> tuple[str, object]:
         return (writing, ()) if statement.startswith("SELECT") else (statement, parameters)
+
+    # aquarium:end part database-servers
 
     return replaced
 

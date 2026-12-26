@@ -47,7 +47,7 @@ install and why, and offers the commands for the user to run.
 | uv, gitleaks, syft, Biome (oasdiff with `external-access`) | `/opt/tools/bin` |
 | Node.js and npm | `/opt/node`; the packages in `frontend/node_modules` |
 | the Playwright browser | `/opt/playwright` |
-| the SQLite extensions sqlite-multiwriter and scratchvfs | `/opt/aquarium`, as in the image |
+| the SQLite extensions of the stage `native`, such as scratchvfs | `/opt/aquarium`, as in the image |
 | git, ps, the browser's libraries | Debian packages of the dev groups |
 | the user | the host user's ID (`AQUARIUM_UID`, `AQUARIUM_GID`); home `/home/dev`, writable for every ID |
 | `/config`, `/data` | empty folders, so that `python3 -m app` runs here too |

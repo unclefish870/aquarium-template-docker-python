@@ -18,6 +18,8 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+import prune
+
 ROOT = Path(__file__).resolve().parents[2]
 LISTING: dict[str, dict[str, Any]] = tomllib.loads(
     (ROOT / "config" / "build" / "environment.toml").read_text(encoding="utf-8")
@@ -57,7 +59,11 @@ def _address(value: str) -> bool:
     return True
 
 
+# aquarium:begin block external-db
+# aquarium:begin part database-servers
 DIALECTS = ("postgresql+psycopg", "mariadb+pymysql", "mysql+pymysql", "sqlite")
+# aquarium:end part database-servers
+# aquarium:end block external-db
 TYPES: dict[str, Callable[[str], bool]] = {
     "timezone": _timezone,
     "address": _address,
@@ -71,7 +77,9 @@ TYPES: dict[str, Callable[[str], bool]] = {
     "host": lambda value: re.fullmatch(r"[A-Za-z0-9.-]*", value) is not None,
     "name": lambda value: NAME.fullmatch(value) is not None,
     "database": lambda value: re.fullmatch(r"[\w-]+|/[\w ./-]+", value, re.ASCII) is not None,
-    "dialect": lambda value: value in DIALECTS,
+    # aquarium:begin block external-db
+    "dialect": lambda value: value in DIALECTS,  # aquarium:part database-servers
+    # aquarium:end block external-db
     "usual_port": lambda value: value.isdigit() and int(value) <= 65535,
     "password": lambda value: "\n" not in value,
     "cap": lambda value: re.fullmatch(r"[0-9]{0,4}", value) is not None,
@@ -164,12 +172,19 @@ def problems(
     return found
 
 
+def _as_it_counts(path: Path) -> str:
+    """The file without the lines another variant has in the place of others."""
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    return "".join(line for line in lines if prune.instead_of(line) is None)
+
+
 def test_compose_env_example_and_the_listing_agree() -> None:
-    compose = {path.name: path.read_text(encoding="utf-8") for path in COMPOSE}
-    example = (ROOT / ".env.example").read_text(encoding="utf-8")
+    compose = {path.name: _as_it_counts(path) for path in COMPOSE}
+    example = _as_it_counts(ROOT / ".env.example")
     assert problems(compose, LISTING, example) == []
 
 
+@pytest.mark.texts
 def test_a_local_env_is_ignored_and_follows_the_same_rules() -> None:
     """A user's .env is never committed (git check-ignore, like .secrets/) and holds no secret."""
     ignored = subprocess.run(
@@ -207,7 +222,7 @@ LOOKS_RANDOM = "Zx8kQ2mN7pL4vR9tW3yB6cF1"
 
 
 def test_the_database_password_may_come_from_env_when_compose_requires_it() -> None:
-    """SEC-05: the way the agent switches compose.database.yaml to, when the user chose it."""
+    """SEC-05: the way the agent switches a database to, when the user chose it."""
     compose = {
         "compose.yaml": GOOD_COMPOSE["compose.yaml"]
         + "  DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}\n"

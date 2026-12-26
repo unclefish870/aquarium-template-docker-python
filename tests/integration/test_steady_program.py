@@ -432,7 +432,7 @@ def _opened(pid: int) -> Counter[str]:
 def _files(serving: Serving) -> dict[str, int]:
     paths = serving.paths
     roots = {"config": paths.config, "backups": paths.backups, "run": paths.run}
-    roots["cache"] = paths.rack_cache
+    roots["cache"] = paths.rack_cache  # aquarium:part rack-cache
     counted: dict[str, int] = {}
     for name, root in roots.items():
         for folder, _dirs, names in os.walk(root):

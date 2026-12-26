@@ -21,7 +21,7 @@ step is `aquarium-debugging`.
 1. **`status`** (`--json` for the fields): version and image, the tools and whether each is ready, the web server
    (cores, quota, workers now and their range, the Regulator's state and last step), memory against the limit with
    pressure, the caches against their budgets, the emergency stage, the Stewards, the Watcher (processes watched,
-   unclean ends), the Scribe (waiting and failed changes), and the last 24 hours (memory at most, highest stage, most
+   unclean ends), and the last 24 hours (memory at most, highest stage, most
    jobs at once, requests).
 2. **`health`**: which check fails (`config_volume`, `data_volume`, `settings`, `program_database`, `processes`,
    `web`, `start` when the program could not even start); an `external:<name>` check is shown but never makes it

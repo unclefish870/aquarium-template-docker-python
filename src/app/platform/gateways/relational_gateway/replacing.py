@@ -1,43 +1,53 @@
-"""How each of the four databases is read and replaced as a whole, for the backup (BAK-02, DAT-13).
+"""How each of the databases is read and replaced as a whole, for the backup (BAK-02, DAT-13).
 
 `backup.py` writes and loads the rows the same way on every database. What differs is here:
 
 - **Reading** every table from the same moment, while the program writes.
 - **Replacing**: the program's objects go, the caller builds and loads new ones, and when it fails
-  the database is as before. PostgreSQL and SQLite do it in one transaction. MariaDB and MySQL
-  commit every change of a table at once, so the old tables stay in the database under other names
-  until the new ones are complete, and come back when anything fails. Meanwhile the table
-  `aquarium_restore` holds the name of the backup made before. Removing it is the one step from
-  which on the new state counts; only then the old tables go. If the old state does not come back,
-  as when the server or this process ends in between, it stays behind: the program then refuses to
-  work with the database until a backup is restored (`interrupted`). An answer of the server may be
-  lost although it did what it was asked, so what puts the old state back looks at what is there,
-  never at what was last answered.
+  the database is as before. One whose changes of tables belong to a transaction does it in one.
+# aquarium:begin part database-servers
+  MariaDB and MySQL commit every change of a table at once, so the old tables stay in the
+  database under other names until the new ones are complete, and come back when anything fails.
+  Meanwhile the table `aquarium_restore` holds the name of the backup made before. Removing it is
+  the one step from which on the new state counts; only then the old tables go. If the old state
+  does not come back, as when the server or this process ends in between, it stays behind: the
+  program then refuses to work with the database until a backup is restored (`interrupted`). An
+  answer of the server may be lost although it did what it was asked, so what puts the old state
+  back looks at what is there, never at what was last answered.
+# aquarium:end part database-servers
 - **Loading**: the foreign keys wait until every row is there, so that the order of the tables, a
   key on its own table and a cycle of them do not matter; triggers do not act on the rows.
 - **Counters**: the last number every table gave, so that no number is given twice.
 """
 
-import logging
-import re
-from collections import deque
+import logging  # aquarium:part database-servers
+import re  # aquarium:part database-servers
+from collections import deque  # aquarium:part database-servers
 from collections.abc import Iterator, Mapping
-from contextlib import AbstractContextManager, contextmanager, suppress
-from dataclasses import dataclass, field
+from contextlib import (
+    AbstractContextManager,
+    contextmanager,
+    suppress,  # aquarium:part database-servers
+)
+from dataclasses import dataclass, field  # aquarium:part database-servers
 
 # Any (QUA-02): the values of a row, each of its column's type.
 from typing import TYPE_CHECKING, Any, Protocol
 
+# aquarium:begin part database-servers
 from sqlalchemy import and_, column, exists, inspect, literal, select, table
 from sqlalchemy.exc import DBAPIError
 
 from app.kernel.events import Event
 from app.platform import retries
+
+# aquarium:end part database-servers
 from app.platform.gateways.relational_gateway.dialects import (
-    LOCK_KEY,
-    hold_again,
+    LOCK_KEY,  # aquarium:part database-servers
+    capabilities_of,
+    hold_again,  # aquarium:part database-servers
     migration_lock,
-    session_of,
+    session_of,  # aquarium:part database-servers
     set_sqlite_counter,
     sqlite_counters,
 )
@@ -45,15 +55,17 @@ from app.platform.gateways.relational_gateway.dialects import (
 if TYPE_CHECKING:
     from sqlalchemy import Connection, Table
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger(__name__)  # aquarium:part database-servers
 
 # The statements are built from fixed text and from names the database itself gave, each quoted.
-# ruff: noqa: S608
+# ruff: noqa: S608  # aquarium:part database-servers
 
 ALEMBIC_TABLE = "alembic_version"
+# aquarium:begin part database-servers
 MARKER = "aquarium_restore"  # there while MariaDB or MySQL is being replaced
 ASIDE = "aquarium_old_"  # the old tables meanwhile
 BACK_SECONDS = 60.0  # how long a restore waits for a lost server to put the old state back
+# aquarium:end part database-servers
 
 
 class Server(Protocol):
@@ -117,19 +129,23 @@ class HalfReplacedError(Exception):
     """The old state did not come back: the marker stays, and a backup has to be restored."""
 
 
+# aquarium:begin part database-servers
 def _lost(error: BaseException) -> bool:
     return isinstance(error, DBAPIError) and error.connection_invalidated
 
 
+# aquarium:end part database-servers
 def server_of(connection: Connection) -> Server:
     """The database behind a connection."""
     match connection.dialect.name:
+        # aquarium:begin part database-servers
         case "postgresql":
             return _Postgresql()
-        case "sqlite":
-            return _SqliteFile()
-        case _:
+        case "mariadb" | "mysql":
             return _MysqlFamily()
+        # aquarium:end part database-servers
+        case _:
+            return _SqliteFile()
 
 
 def interrupted(connection: Connection) -> str | None:
@@ -137,14 +153,17 @@ def interrupted(connection: Connection) -> str | None:
 
     A marker without a name is none: it ended before the first table was touched.
     """
-    if connection.dialect.name not in {"mariadb", "mysql"}:
+    if capabilities_of(connection.dialect.name).transactional_ddl:  # all of it or nothing
         return None
-    if not inspect(connection).has_table(MARKER):
-        return None
-    name = connection.exec_driver_sql(f"SELECT backup FROM {MARKER}").scalar()
-    return None if name is None else str(name)
+    # aquarium:begin part database-servers
+    if inspect(connection).has_table(MARKER):
+        name = connection.exec_driver_sql(f"SELECT backup FROM {MARKER}").scalar()
+        return None if name is None else str(name)
+    # aquarium:end part database-servers
+    return None
 
 
+# aquarium:begin part database-servers
 # PostgreSQL
 
 # The settings the text of a value depends on, whatever the database's own are.
@@ -327,6 +346,7 @@ def _clear_schema(connection: Connection) -> None:
         _run(connection, f"DROP {what} IF EXISTS {name} CASCADE")
 
 
+# aquarium:end part database-servers
 # SQLite
 
 
@@ -395,6 +415,7 @@ def _sqlite_objects(connection: Connection, kind: str) -> list[tuple[str, str]]:
     return [(name, made) for name, made in found]
 
 
+# aquarium:begin part database-servers
 # MariaDB and MySQL
 
 # A key or a check with its name, one line each in what SHOW CREATE TABLE gives.
@@ -742,9 +763,10 @@ def _check_keys(connection: Connection) -> None:
                 raise BrokenKeysError(name)
 
 
+# aquarium:end part database-servers
 def _quoted(connection: Connection, name: str) -> str:
     """A name as the database quotes it, whatever characters it holds."""
-    quote = '"' if connection.dialect.name in {"postgresql", "sqlite"} else "`"
+    quote = connection.dialect.identifier_preparer.initial_quote
     return f"{quote}{name.replace(quote, quote * 2)}{quote}"
 
 

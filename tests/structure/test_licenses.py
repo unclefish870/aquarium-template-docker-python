@@ -30,7 +30,9 @@ def test_the_reference_document_holds_shipped_components_and_no_dev_tools() -> N
         ("python", "mdurl"),
         ("python", "pygments"),
         ("python", "jwcrypto"),  # aquarium:block external-access
-        ("python", "psycopg"),  # aquarium:block external-db
+        # aquarium:begin block external-db
+        ("python", "psycopg"),  # aquarium:part database-servers
+        # aquarium:end block external-db
         ("npm", "vue"),
         ("npm", "echarts"),
         ("npm", "ufo"),

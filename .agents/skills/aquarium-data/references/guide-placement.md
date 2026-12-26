@@ -14,7 +14,7 @@ FMT-01 in `rules-persistence.md` and `rules-data-formats.md`. Decide before the 
 | Belongs to | the program, this installation | the user |
 | Backup | always, in every archive (BAK-02) | the program's own external database always; files as the user decided (BAK-08) |
 | On update | migrated after a backup (DAT-04) | never touched by an update |
-| Who reaches it | the Sanctum: Django's ORM, the Scribe, `ConfigFiles` | the gateways: the file gateway, the relational database gateway |
+| Who reaches it | the Sanctum: Django's ORM, the document writer, `ConfigFiles` | the gateways: the file gateway, the relational database gateway |
 | Without the program | worthless; it describes this program's state | still valuable; other tools open it |
 
 The border keeps a backup of the program small and fast, lets an update replace and migrate the program's state
@@ -45,7 +45,7 @@ The test is what the data **is for**: content the program works on, or instructi
 | an account, its role, its password hash, its two factors | inside | `core.sqlite` | the program's frame |
 | a session, a sign-in attempt | inside | `core.sqlite`, Halo 2 for the sessions | the program's frame |
 | a setting of the program, of a role or of an account | inside | table `setting`, defined in `settings.xml` | says how the program behaves (FMT-07) |
-| an account's dashboard layout | inside | document in `documents/dashboard.tinydb` | an account's preference, a whole document |
+| an account's dashboard layout | inside | document of the group `dashboard` | an account's preference, a whole document |
 | patterns a checksum job leaves out | inside | `program.sqlite`, table of the module | a rule users keep to steer a job |
 | a connection to another service, a webhook | inside | `core.sqlite` (UI-20) | how the program reaches out |
 | a schedule, a job, its status, duration and exit code | inside | `core.sqlite` | the program's own work |
@@ -63,8 +63,8 @@ The test is what the data **is for**: content the program works on, or instructi
 | copies of originals before a job changes them, the undo log of a job | copies outside (`/data/originals/`), the log inside | file gateway; table of the module | safeguard of DAT-12: the copy is content, the log is the program's record |
 | an export of a list | neither kept | `/config/outbox/downloads/`, five minutes | handed over, then gone (DAT-06) |
 | a backup | outside, fixed | `/data/backups/` | only the backup function writes there (BAK-05) |
-| the tool directory and the system profile | inside | document in `documents/system.tinydb` | the program's record of its environment |
-| the measured version and checksum of a tool | inside, a copy | a kept result in `documents/results.tinydb` | expensive to measure, cheap to make again (DAT-18) |
+| the tool directory and the system profile | inside | document of the group `system` | the program's record of its environment |
+| the measured version and checksum of a tool | inside, a copy | a kept result, a document of the group `results` | expensive to measure, cheap to make again (DAT-18) |
 | units, currencies, tax rates, country codes, media types the program ships | inside, read only | the reference database from seeds | shipped lookup data (DAT-09) |
 | the texts of the interface | inside | Git is the source, the start mirrors them into `core.sqlite` | the code reads them from the database |
 | a password of another service, a key | neither | a Docker secret (SEC-05); generated keys under `/config/keys/` | never in a table, a document or a setting |
@@ -112,13 +112,13 @@ logic? Then it is data. Would the change force a code change anyway (a new state
 | The data | Store |
 | --- | --- |
 | shipped, never changed while the program runs | a table of the reference database and its seed `reference/seed/<table>.csv` (DAT-09) |
-| shipped, document-like (a nested description, a directory of components) | `reference/seed/reference.tinydb`, read only |
+| shipped, document-like (a nested description, a directory of components) | the shipped documents in `reference/seed/`, read only |
 | shipped and reviewed as a file in Git, but needed in queries or joins | Git stays the source; a mirror loads it at the start when its checksum changed (`platform/shipped.py` is the pattern) |
 | shipped as a start, then kept by users | a table of the module in `program.sqlite`, filled by a data migration (`RunPython` with the historical models), changed with the module's commands |
 | a single value users change | a setting (FMT-07) |
 | a value only developers set | `app_config.yaml`, section of the module |
 | relational, or changed by several processes | a table, `program.sqlite` |
-| one document per subject, read often, written seldom | a document group, `documents/<module>.tinydb` |
+| one document per subject, read often, written seldom | a document group of the module (DAT-07) |
 
 **Never:** a `dict`, `list`, `tuple` or `Enum` of facts at module level; a JSON, YAML or CSV file a module reads
 itself at runtime; a value "for now" in the code with a plan to move it later; a constant that holds the same facts as a
@@ -164,9 +164,9 @@ by importing a constant.
 | --- | --- |
 | Is it one value with a type, a default and a label, changed by users? | a setting |
 | Is it many rows of the same form, filtered, sorted, joined or counted? | a table |
-| Is it written by several processes or often? | a table (SQLite, multiwriter) |
+| Is it written by several processes or often? | a table |
 | Is it one nested document per subject (an account, a tool, a start), read often, replaced whole, written seldom? | a document |
-| Does it need a query across documents, a join, a sum? | a table; TinyDB is no database for that |
+| Does it need a query across documents, a join, a sum? | a table; documents are no database for that |
 | Is it bytes the program keeps for itself (a key, a generated file)? | a file under `/config/program/<module>/` through `ConfigFiles` (`parts.files.below("program/<module>")` in `wiring.py`) |
 | Is it a definition developers keep in Git (catalog, texts, settings definition, `app_config.yaml`)? | a file in its format (FMT-01), mirrored into a table where the code queries it |
 
@@ -179,12 +179,12 @@ Every place is added to `config/build/data_map.toml` before it is used:
 
 ```toml
 [[place]]
-name = "documents/invoices.tinydb"     # or "program/invoices/", "scans/", or a table name for external-db
-kind = "config-file"                   # database | config-file | config-folder | data-folder | external-path | external-db
+name = "program/invoices/"             # or a group's file in "documents/", "scans/", a table name for external-db
+kind = "config-folder"                 # database | config-file | config-folder | data-folder | external-path | external-db
 where = "/config"                      # /config, /data, external_paths.<key> or external-db
 module = "invoices"
-purpose = "the layouts of the invoices each account designed, one document per account"
-kept = "one document per account; deleted with the account"
+purpose = "the letterhead each account designed for its invoices, one file per account"
+kept = "one file per account; deleted with the account"
 backup = true
 ```
 

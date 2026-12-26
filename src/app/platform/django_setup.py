@@ -37,7 +37,7 @@ from typing import Any
 from app.kernel import threads
 from app.kernel.errors import UnsupportedVersionError
 from app.kernel.events import Event
-from app.kernel.paths import rack_cache_for
+from app.kernel.paths import rack_cache_for  # aquarium:part rack-cache
 from app.platform import change_connections, locks, versions
 from app.platform.database import reading
 from app.platform.meter import Meter
@@ -45,6 +45,8 @@ from app.platform.routers import CORE, PROGRAM
 
 logger = logging.getLogger(__name__)
 
+# What the cache `default` of a process may take when it is this process's own.
+SESSIONS_BYTES = 8 * 1024 * 1024
 # Django's password rules (SEC-09).
 PASSWORD_MINIMUM = 8
 _VALIDATION = "django.contrib.auth.password_validation"
@@ -64,7 +66,7 @@ def core_settings(  # noqa: PLR0913 - one per part the program decides
     languages: Sequence[str],
     waits: Meter | None,
     more_databases: Mapping[str, Mapping[str, object]] | None = None,
-    rack_cache: Path | None = None,
+    rack_cache: Path | None = None,  # aquarium:part rack-cache
 ) -> dict[str, object]:
     """Django's settings every process needs, the web left out.
 
@@ -76,15 +78,43 @@ def core_settings(  # noqa: PLR0913 - one per part the program decides
         tasks_backend: The backend of Django Tasks, the program's queue.
         language: The language of Django's own messages, such as the password rules'.
         languages: The languages the program offers.
-        waits: Counts the write transactions and their lost tries, and the waits of the shared
-            cache (LOG-13); `None` counts nothing.
+        waits: Counts the write transactions and their lost tries, and what waits for the cache
+            (LOG-13); `None` counts nothing.
         more_databases: Further database aliases, such as the read-only `reference`.
+        # aquarium:begin part rack-cache
         rack_cache: The folder of the cache every process of the container shares; by
             default the one of the database's folder.
+        # aquarium:end part rack-cache
 
     Returns:
         The settings, as `django.conf.settings.configure()` takes them.
     """
+    caches: dict[str, object] = {
+        # The sessions and the counts of the API calls (platform/counting.py): of this process,
+        # unless every process of the container shares them.
+        "default": {
+            "BACKEND": f"{_PACKAGE}.cache_blade.BladeCache",
+            "LOCATION": "default",
+            "TIMEOUT": None,
+            "OPTIONS": {"MAX_BYTES": SESSIONS_BYTES},
+        },
+        # What every request needs, per version (platform/versions.py), as JSON, bounded in bytes
+        # (platform/cache_blade.py).
+        versions.BLADE: {
+            "BACKEND": f"{_PACKAGE}.cache_blade.BladeCache",
+            "LOCATION": "blade",
+            "TIMEOUT": None,
+        },
+    }
+    # aquarium:begin part rack-cache
+    # Shared by every process of the container (DAT-18).
+    caches["default"] = {
+        "BACKEND": f"{_PACKAGE}.cache_backend.RackCache",
+        "LOCATION": str(rack_cache or rack_cache_for(database.parent)),
+        "TIMEOUT": None,
+        "OPTIONS": {"meter": waits},
+    }
+    # aquarium:end part rack-cache
     return {
         "DEBUG": False,
         "INSTALLED_APPS": list(apps),
@@ -94,24 +124,9 @@ def core_settings(  # noqa: PLR0913 - one per part the program decides
             **(more_databases or {}),
         },
         "DATABASE_ROUTERS": [ROUTER],
-        "CACHES": {
-            # The sessions and the counts of the API calls, shared by every process (DAT-18).
-            "default": {
-                "BACKEND": f"{_PACKAGE}.cache_backend.RackCache",
-                "LOCATION": str(rack_cache or rack_cache_for(database.parent)),
-                "TIMEOUT": None,
-                "OPTIONS": {"meter": waits},
-            },
-            # What every request needs, per version (platform/versions.py), as JSON, bounded in
-            # bytes (platform/cache_blade.py).
-            versions.BLADE: {
-                "BACKEND": f"{_PACKAGE}.cache_blade.BladeCache",
-                "LOCATION": "blade",
-                "TIMEOUT": None,
-            },
-        },
+        "CACHES": caches,
         "AUTH_USER_MODEL": user_model,
-        # Django's sessions, read from the rack cache (platform/sessions.py).
+        # Django's sessions, read from the cache `default` (platform/sessions.py).
         "SESSION_ENGINE": f"{_PACKAGE}.sessions",
         "AUTH_PASSWORD_VALIDATORS": [
             {"NAME": f"{_VALIDATION}.UserAttributeSimilarityValidator"},

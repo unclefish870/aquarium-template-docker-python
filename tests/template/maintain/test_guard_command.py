@@ -10,6 +10,9 @@ import pytest
 
 from maintain import guard_command, session_start
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
+
 ROOT = Path(__file__).resolve().parents[3]
 TEMPLATE = "maker/aquarium-template"
 TOOLS = ("claude", "antigravity", "gemini")

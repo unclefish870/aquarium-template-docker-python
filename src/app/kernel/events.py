@@ -31,7 +31,9 @@ class Event(StrEnum):
     SECRET_FROM_ENVIRONMENT = "secret_from_environment"  # noqa: S105 - an event name, no secret
     MIGRATION_APPLIED = "migration_applied"
     EXTERNAL_DB_NOT_MIGRATED = "external_db_not_migrated"  # aquarium:block external-db
-    EXTERNAL_DB_OLD_TABLES = "external_db_old_tables"  # aquarium:block external-db
+    # aquarium:begin block external-db
+    EXTERNAL_DB_OLD_TABLES = "external_db_old_tables"  # aquarium:part database-servers
+    # aquarium:end block external-db
     UPDATE_STARTED = "update_started"
     UPDATE_FINISHED = "update_finished"
     UPDATE_ROLLED_BACK = "update_rolled_back"
@@ -49,9 +51,11 @@ class Event(StrEnum):
     UPKEEP_FAILED = "upkeep_failed"
     EXECUTOR_FAILED = "executor_failed"
     METRICS_FAILED = "metrics_failed"
+    # aquarium:begin part rack-cache
     CACHE_FAILED = "cache_failed"
     CACHE_ENTRY_REFUSED = "cache_entry_refused"
     CACHE_NEARLY_FULL = "cache_nearly_full"  # the rack cache reached 80% of its ceiling
+    # aquarium:end part rack-cache
     CALL_COUNTS_FAILED = "call_counts_failed"
     REFERENCE_BUILT = "reference_built"
     REFERENCE_KEPT = "reference_kept"

@@ -52,6 +52,7 @@ def test_the_shipped_seeds_build_a_read_only_database(
     ]
 
 
+@pytest.mark.texts
 def test_what_the_build_keeps_beside_the_shipped_file_for_a_while_is_no_file_of_git() -> None:
     """DAT-09: the tests build it in the checkout while others list every file Git would commit.
 
@@ -141,6 +142,7 @@ def test_it_is_built_when_missing_or_older_than_a_source(tmp_path: Path) -> None
     assert target.stat().st_mtime_ns == built
 
 
+@pytest.mark.texts
 def test_a_process_without_the_programs_django_builds_apart_and_sets_none_up(
     tmp_path: Path,
 ) -> None:
@@ -167,6 +169,7 @@ def test_a_process_without_the_programs_django_builds_apart_and_sets_none_up(
     assert _codes(target) == ["a"]
 
 
+@pytest.mark.texts
 def test_a_build_apart_is_reported_as_the_program_s_own(
     tmp_path: Path, events: pytest.LogCaptureFixture
 ) -> None:
@@ -178,6 +181,7 @@ def test_a_build_apart_is_reported_as_the_program_s_own(
     assert [(record.file, record.rows) for record in built] == [(str(target), 2)]  # type: ignore[attr-defined]
 
 
+@pytest.mark.texts
 @pytest.mark.parametrize(
     "seed",
     [

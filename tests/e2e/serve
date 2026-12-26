@@ -603,7 +603,7 @@ check "a command line in the container is announced to serve's steward of the co
   '"requests": [1-9]' cli_announced "$web"
 check "a command in a second container on the same volumes is refused (DAT-11)" 7 "another container" \
   second_container "$web"
-check "another user ID of the group works with the rack cache" 0 '"workers": [2-4],' \
+check "another user ID of the group works with what the processes share" 0 '"workers": [2-4],' \
   docker exec --user 4242:0 "$web" python3 -m app status --json
 check "a user ID outside the group gets no function, not even health" 1 "cannot write|belongs to user" \
   docker exec --user 4242:4242 "$web" python3 -m app health
@@ -839,13 +839,19 @@ serve memory --memory 1g --memory-swap 1g --no-healthcheck
 short=$run_id-memory
 check "serve starts with a memory limit" 0 "" ready "$short"
 check "short memory shrinks the caches first, then steps down to stage 1 and stays healthy" 0 \
-  "emergency mode: stage 1.*Caches: .* the memory regulator allows.*Cache ceiling: .* \(tmpfs\), rack cache at most " \
+  "emergency mode: stage 1.*Caches: .* the memory regulator allows" \
   memory_short "$short"
+# aquarium:begin part rack-cache
+check "status names the ceiling of the rack cache" 0 "Cache ceiling: .* \(tmpfs\), rack cache at most " \
+  in_container "$short" status
+check "the watcher's state names the budget of the rack cache" 0 '"budget": \{[^}]*"rack": [0-9]+' \
+  docker exec "$short" cat /run/aquarium/watcher/state.json
+# aquarium:end part rack-cache
 check "health still passes in the emergency mode" 0 "^healthy$" in_container "$short" health
 check "no process of the container was killed for its memory" 0 $'oom=false running=true\n0$' \
   never_killed "$short"
 check "the watcher's state names the steps down and the budget of every cache" 0 \
-  '"budget": \{"blade": [0-9]+, "documents": [0-9]+, "rack": [0-9]+, "sqlite": [0-9]+\}.*"shrink": [1-9]' \
+  '"budget": \{"blade": [0-9]+, "documents": [0-9]+, .*"sqlite": [0-9]+\}.*"shrink": [1-9]' \
   docker exec "$short" cat /run/aquarium/watcher/state.json
 check "a web worker the kernel's OOM killer ends under load costs no caller an error and is no poison request" 0 \
   'statuses: +[0-9]+ 200 .*"lost": \{[^}]*"memory": [1-9]' worker_out_of_memory "$short"

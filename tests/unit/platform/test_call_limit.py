@@ -1,16 +1,13 @@
 """The per-account limit of expensive API commands, in the core database (UI-18)."""
 
-import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import cast
 
 import pytest
 
+from app.kernel.errors import AdapterError
 from app.kernel.events import Event
 from app.platform import once
-from app.platform.cache_backend import RackCache
-from app.platform.cache_store import CacheError
 from app.platform.call_limit import CallLimit
 from app.platform.database import DatabaseError
 from app.platform.shipped import CommandRow, mirror_catalog
@@ -44,7 +41,7 @@ def _stored() -> list[tuple[str, str, int, int]]:
     )
 
 
-def test_the_counts_live_in_the_rack_cache_and_are_saved(tmp_path: Path) -> None:
+def test_the_counts_live_in_the_cache_and_are_saved(tmp_path: Path) -> None:
     """DAT-14: no call writes the database; the thread saves, and a restart loads them back."""
     clock = [START]
     limit = _limit(tmp_path, clock)
@@ -67,15 +64,17 @@ def test_the_counts_live_in_the_rack_cache_and_are_saved(tmp_path: Path) -> None
 def test_a_failing_cache_fails_the_call_and_the_database_never_counts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """DAT-18: the program counts in the rack cache or not at all."""
+    """DAT-18: the program counts in the cache or not at all."""
     clock = [START]
     limit = _limit(tmp_path, clock)
 
     def broken(*_args: object, **_kwargs: object) -> None:
-        raise sqlite3.OperationalError("disk I/O error")
+        raise AdapterError("cache_failed", detail="disk I/O error")
 
-    monkeypatch.setattr("app.platform.cache_shards._Shard.add", broken)
-    with pytest.raises(CacheError):
+    from django.core.cache import caches  # noqa: PLC0415 - set up
+
+    monkeypatch.setattr(caches["default"], "add", broken)
+    with pytest.raises(AdapterError):
         limit.take("anna", "status", 2)
     limit.save()
     assert _stored() == []
@@ -87,7 +86,7 @@ def test_a_count_the_cache_dropped_meanwhile_is_counted_again(tmp_path: Path) ->
     limit = _limit(tmp_path, clock)
     from django.core.cache import caches  # noqa: PLC0415 - set up
 
-    cache = cast("RackCache", caches["default"])
+    cache = caches["default"]
     incr = cache.incr
     dropped: list[str] = []
 

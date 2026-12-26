@@ -8,17 +8,19 @@ lock, so asking never gets in the way of a process that wants it.
 `DATA` is the lock of the data as a whole: every running job holds it shared, a restore holds it
 exclusively, so that neither starts while the other runs.
 
+# aquarium:begin part rack-cache
 `key_held` locks one byte of a file per key instead of the whole file: the rack cache's
 single flight (platform/cache_backend.py) holds one lock per value being built, all in one file,
 so no file is made per key.
 
+# aquarium:end part rack-cache
 The lock files are the one thing on `/config` the volume's writer does not create
 (platform/config_files.py): a lock needs the open file itself, and the file holds nothing.
 """
 
 import errno
 import fcntl
-import hashlib
+import hashlib  # aquarium:part rack-cache
 import os
 import struct
 from collections.abc import Iterator
@@ -74,6 +76,7 @@ def held(path: Path, *, wait: bool = True, shared: bool = False) -> Iterator[boo
         os.close(fd)
 
 
+# aquarium:begin part rack-cache
 @contextmanager
 def key_held(path: Path, key: str) -> Iterator[bool]:
     """Tries once, without waiting, to hold the lock of one key while the block runs.
@@ -112,6 +115,7 @@ def key_held(path: Path, key: str) -> Iterator[bool]:
         os.close(fd)
 
 
+# aquarium:end part rack-cache
 def take(path: Path, *, wait: bool = False) -> int | None:
     """Takes an exclusive lock and returns its file descriptor; closing it releases the lock.
 

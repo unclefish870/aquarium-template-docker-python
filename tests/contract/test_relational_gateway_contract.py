@@ -3,9 +3,9 @@
 The contract of `ExternalDatabase`, its migrations and its column types: connection and health,
 units of work, rows created, read, changed and removed, constraints, joins, pages, values that come
 back as they were written, Alembic's upgrade with "expand first" and never a way back, and
-capabilities that hold. It runs on a SQLite file, quickly, and on each server whose variable is set
-(tests/support/external_databases.py); every test works in a database of its own. The backup has a
-contract of its own: tests/contract/test_external_backup_contract.py.
+capabilities that hold. It runs on a SQLite file, quickly, and on every other database
+tests/support/external_databases.py finds; every test works in a database of its own. The backup
+has a contract of its own: tests/contract/test_external_backup_contract.py.
 """
 
 import ast
@@ -138,9 +138,11 @@ class Backend:
 # column in place.
 EXPECTED = {
     "sqlite": DatabaseCapabilities("sqlite", True, True, backup=True, alter_in_place=False),
+    # aquarium:begin part database-servers
     "postgresql": DatabaseCapabilities("postgresql", True, True, backup=True, alter_in_place=True),
     "mariadb": DatabaseCapabilities("mariadb", False, True, backup=True, alter_in_place=True),
     "mysql": DatabaseCapabilities("mysql", False, True, backup=True, alter_in_place=True),
+    # aquarium:end part database-servers
 }
 
 
@@ -244,9 +246,11 @@ def test_a_row_another_process_holds_is_refused_for_now(
     """A lock not given in time is a refusal a later attempt may pass."""
     limits = {
         "sqlite": "PRAGMA busy_timeout = 100",
+        # aquarium:begin part database-servers
         "postgresql": "SET LOCAL lock_timeout = '100ms'",
         "mariadb": "SET SESSION innodb_lock_wait_timeout = 1",
         "mysql": "SET SESSION innodb_lock_wait_timeout = 1",
+        # aquarium:end part database-servers
     }
     with database.transaction() as session:
         _owner(session)
@@ -326,9 +330,13 @@ def test_every_constraint_refuses_a_row_that_breaks_it(
 def test_keys_and_checks_have_the_names_of_the_convention(database: ExternalDatabase) -> None:
     with database.connection() as connection:
         found = inspect(connection)
-        # MariaDB and MySQL call every primary key PRIMARY; SQLite has no name for one that counts.
+        # A key that counts has no name in SQLite.
+        # aquarium:begin part database-servers
+        # MariaDB and MySQL call every primary key PRIMARY.
         named = connection.dialect.name == "postgresql"
         assert found.get_pk_constraint("owner")["name"] == ("pk_owner" if named else None)
+        # aquarium:end part database-servers
+        # aquarium:without database-servers assert found.get_pk_constraint("owner")["name"] is None
         assert [c["name"] for c in found.get_unique_constraints("owner")] == ["uq_owner_name"]
         assert [k["name"] for k in found.get_foreign_keys("item")] == ["fk_item_owner_id_owner"]
         assert [c["name"] for c in found.get_check_constraints("item")] == [
@@ -396,7 +404,7 @@ def test_a_value_comes_back_as_it_was_written(
 
 
 def test_a_zero_never_keeps_a_minus(database: ExternalDatabase) -> None:
-    """MariaDB and SQLite lose it; a value that differs by its sign would differ by the database."""
+    """SQLite loses it; a value that differs by its sign would differ by the database."""
     with database.transaction() as session:
         session.add(Sample(ratio=-0.0))
     with database.transaction() as session:
@@ -554,7 +562,7 @@ def test_a_primary_key_of_64_bits_counts_up_by_itself(database: ExternalDatabase
 
 
 def test_a_row_may_have_the_number_0(database: ExternalDatabase) -> None:
-    """MariaDB and MySQL would give it the next number instead."""
+    """Some databases would give it the next number instead."""
     with database.transaction() as session:
         session.add(Sample(id=0, short="none"))
         session.flush()
@@ -864,6 +872,7 @@ def test_a_statement_of_a_revision_the_database_refuses_names_only_its_kind(
     assert "secret value" not in "".join(traceback.format_exception(raised.value))
 
 
+# aquarium:begin part database-servers
 @pytest.mark.parametrize("kind", ["mariadb", "mysql"])
 def test_a_process_that_waited_for_a_restore_which_ended_halfway_changes_nothing(
     tmp_path: Path, kind: str
@@ -886,6 +895,7 @@ def test_a_process_that_waited_for_a_restore_which_ended_halfway_changes_nothing
         assert _tables(database) == {"aquarium_restore"}
 
 
+# aquarium:end part database-servers
 def test_a_column_changes_in_a_table_others_refer_to(backend: Backend, tmp_path: Path) -> None:
     """SQLite makes a new table for it: the rows that refer to the old one stay, with their key."""
     database = backend.database

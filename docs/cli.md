@@ -705,7 +705,7 @@ Output with `--json`: schema version 1; `aquarium restore --help --json` shows t
 
 Migrate the external database.
 
-Applies the revisions of this version that the program's external database lacks, after a backup; --dry-run names them. PostgreSQL and SQLite take a failed run back as a whole; MariaDB and MySQL keep what was done before the failure. The start does this itself on PostgreSQL and SQLite unless external_db.migrate is command.
+Applies the revisions of this version that the program's external database lacks, after a backup; --dry-run names them. Where the database takes a failed run back as a whole, the start does this itself, unless external_db.migrate is command. Any other database always waits for this command and keeps what was done before a failure.
 
 ```text
 aquarium migrate external

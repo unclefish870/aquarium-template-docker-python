@@ -1,10 +1,10 @@
-"""The relational database gateway in the program (DAT-13): silent without a host, named if away."""
+"""The relational database gateway in the program (DAT-13): silent without one, named if away."""
 
 import io
 import json
 import re
 import shutil
-import socket
+import socket  # aquarium:part database-servers
 import subprocess
 import sys
 import tomllib
@@ -38,25 +38,31 @@ from app.kernel.paths import AppPaths
 paths = AppPaths(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]))
 argv, environ = json.loads(sys.argv[5]), json.loads(sys.argv[6])
 main(argv, Bootstrap(paths, environ), Terminal(io.StringIO(), io.StringIO(), io.StringIO()))
-packages = {"sqlalchemy", "psycopg"}
+packages = {"sqlalchemy", "psycopg"}  # aquarium:part database-servers
+# aquarium:without database-servers packages = {"sqlalchemy"}
 print(json.dumps(sorted(name for name in sys.modules if name.split(".")[0] in packages)))
 """
 
 
+# aquarium:begin part database-servers
 def _closed_port() -> int:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         return int(probe.getsockname()[1])
 
 
+# aquarium:end part database-servers
 def _away() -> dict[str, str]:
-    """A database server that refuses every connection at once."""
+    """A database that cannot be reached, which shows at once."""
+    # aquarium:begin part database-servers
     return {
         "DB_HOST": "127.0.0.1",
         "DB_PORT": str(_closed_port()),
         "DB_NAME": "aquarium",
         "DB_USER": "app",
     }
+    # aquarium:end part database-servers
+    # aquarium:without database-servers return {"DB_NAME": "/missing/aquarium.sqlite"}
 
 
 def _loaded(paths: AppPaths, argv: list[str], environ: dict[str, str]) -> list[str]:
@@ -72,7 +78,9 @@ def _loaded(paths: AppPaths, argv: list[str], environ: dict[str, str]) -> list[s
     return loaded
 
 
-def test_without_a_host_status_says_so_and_health_leaves_it_out(cli: Callable[..., Run]) -> None:
+def test_without_a_database_status_says_so_and_health_leaves_it_out(
+    cli: Callable[..., Run],
+) -> None:
     status = cli("status")
     assert status.code == 0, status.stderr
     assert "External database: none set up" in status.stdout
@@ -87,7 +95,8 @@ def test_a_database_that_is_away_is_named_but_keeps_the_program_healthy(
     status = cli("status", environ=environ)
     assert status.code == 0, status.stderr
     rows = [" ".join(line.split()) for line in status.stdout.splitlines()]
-    target = f"aquarium on 127.0.0.1:{environ['DB_PORT']}"
+    target = f"aquarium on 127.0.0.1:{environ['DB_PORT']}"  # aquarium:part database-servers
+    # aquarium:without database-servers target = environ["DB_NAME"]
     assert any(row.startswith("External database OFFLINE") and target in row for row in rows)
     health = cli("health", environ=environ)
     assert health.code == 0, health.stdout
@@ -97,12 +106,12 @@ def test_a_database_that_is_away_is_named_but_keeps_the_program_healthy(
     ]
 
 
-def test_without_a_host_no_command_loads_the_database_packages(paths: AppPaths) -> None:
+def test_without_a_database_no_command_loads_the_database_packages(paths: AppPaths) -> None:
     for argv in (["status"], ["health"]):
         assert _loaded(paths, argv, {}) == [], argv
 
 
-def test_the_counter_check_finds_them_with_a_host(paths: AppPaths) -> None:
+def test_the_counter_check_finds_them_with_a_database(paths: AppPaths) -> None:
     assert "sqlalchemy" in _loaded(paths, ["status"], _away())
 
 
@@ -128,10 +137,11 @@ def test_a_database_that_is_away_at_the_start_does_not_stop_the_program(
     assert not (paths.config / STAMP).exists()  # the next start tries again
     run = cli("migrate", "external", "--dry-run", environ=environ)
     assert run.code == ExitCode.TOOL, run.stderr
-    assert "cannot be reached" in run.stderr
+    assert "cannot be reached" in run.stderr  # aquarium:part database-servers
+    # aquarium:without database-servers assert "cannot be opened" in run.stderr
     missing = cli("migrate", "external")
     assert missing.code == ExitCode.CONFIGURATION, missing.stderr
-    assert "DB_HOST is empty" in missing.stderr
+    assert "but none is set up" in missing.stderr
 
 
 def _copy(folder: Path) -> AppPaths:

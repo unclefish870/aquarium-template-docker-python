@@ -5,8 +5,12 @@ from pathlib import Path
 
 import pytest
 
+import prune
 from blocks import ROOT
 from maintain import path_hints, pointer_skills, rule_checksums, rule_form, rule_index
+
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
 
 SKILLS = ROOT / ".agents" / "skills"
 
@@ -59,7 +63,7 @@ def test_a_stale_index_is_found_and_written_anew(
 
 def test_the_checksums_are_the_ones_the_files_give() -> None:
     for skill in sorted(SKILLS.glob("aquarium-*/")):
-        assert rule_checksums.sums(skill) == (skill / "SHA256SUMS").read_text(encoding="utf-8")
+        assert prune.skill_sums(skill) == (skill / "SHA256SUMS").read_text(encoding="utf-8")
     assert rule_checksums.main(["--check"]) == 0
 
 

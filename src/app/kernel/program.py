@@ -12,12 +12,20 @@ class Standards:
         repository: Where the template lives, the link of "Built with Aquarium" (LIC-01).
         license: The template's license, an SPDX identifier.
         copyright: Its copyright line.
+        variant: The variant of the family the program is made from, for example `reef`; empty in
+            the template itself and in a project from before the variants.
     """
 
     version: str = ""
     repository: str = ""
     license: str = ""
     copyright: str = ""
+    variant: str = ""
+
+    @property
+    def name(self) -> str:
+        """The name of the variant with its family, for example `Aquarium Reef`."""
+        return f"Aquarium {self.variant.capitalize()}".rstrip()
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,12 +86,12 @@ class ProgramInfo:
     aquarium: Standards = field(default_factory=Standards)
 
     def version_line(self, *, toned: bool = False) -> str:
-        """The line of `--version`, for example `myprog 1.4.2 (Aquarium 1.0.0, Python 3.14.8)`.
+        """The line of `--version`, for example `myprog 1.4.2 (Aquarium Reef 1.0.0, Python 3.14.8)`.
 
         Args:
             toned: In the Aquarium tone, which a person at a terminal gets under the banner:
-                `myprog Version 1.4.2 (Aquarium 1.0.0, Python 3.14.8)`.
+                `myprog Version 1.4.2 (Aquarium Reef 1.0.0, Python 3.14.8)`.
         """
-        built = f"Aquarium {self.aquarium.version}, " if self.aquarium.version else ""
+        built = f"{self.aquarium.name} {self.aquarium.version}, " if self.aquarium.version else ""
         word = f"{self.name} Version {self.version}" if toned else f"{self.name} {self.version}"
         return f"{word} ({built}Python {self.python})"

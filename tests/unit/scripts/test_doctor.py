@@ -11,6 +11,9 @@ import pytest
 
 from conftest import ROOT
 
+# reads the texts of the repository, or starts a program that may (QUA-14)
+pytestmark = pytest.mark.texts
+
 NOW = 1_795_000_000
 GIB_KIB = 1_048_576
 UBUNTU = 'PRETTY_NAME="Ubuntu 24.04.3 LTS"\nID=ubuntu\nID_LIKE=debian\n'
@@ -544,8 +547,8 @@ name = "debian"
 mirror = "ghcr.io/owner/project/debian"
 index_digest = "{PINNED}"
 
-[postgres]
-image = "postgres"
+[server]
+image = "server"
 index_digest = "sha256:{"c" * 64}"
 """
 
@@ -580,7 +583,7 @@ def test_every_docker_object_of_the_project_is_held_to_its_expiry_date(tmp_path:
             [
                 f"project-dev-run-1|exited|{listed(NOW - day)}|project",
                 f"aquarium-e2e-serve-41-web|exited|{listed(NOW - 8 * day)}|",
-                f"aquarium-e2e-db-77-postgres|running|{listed(NOW - day)}|",
+                f"aquarium-e2e-db-77-server|running|{listed(NOW - day)}|",
                 f"jellyfin|running|{listed(NOW - 99 * day)}|jellyfin",
             ]
         ),
@@ -611,7 +614,7 @@ def test_every_docker_object_of_the_project_is_held_to_its_expiry_date(tmp_path:
     )
     assert "docker rm -f aquarium-e2e-serve-41-web" in out
     assert (
-        "note     container aquarium-e2e-db-77-postgres, left by a test run, expires in 6 day(s)"
+        "note     container aquarium-e2e-db-77-server, left by a test run, expires in 6 day(s)"
         in out
     )
     assert "volume aquarium-e2e-old, left by a test run, expired 3 day(s) ago (CTR-17)" in out

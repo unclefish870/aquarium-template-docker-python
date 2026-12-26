@@ -32,13 +32,21 @@ from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.kernel.requester import Requester
 from app.modules.accounts import AccountReport
+
+# aquarium:begin part rack-cache
 from app.modules.accounts.adapters.django_accounts import DjangoAccountStore
-from app.modules.accounts.domain.account import SignOut
+
+# aquarium:end part rack-cache
+from app.modules.accounts.domain.account import SignOut  # aquarium:part rack-cache
 from app.modules.backup import BackupReport
 from app.modules.jobs import JobList
 from app.modules.system import StatusReport
-from app.platform import cache_store, django_setup, versions
-from app.platform.cache_backend import RackCache
+from app.platform import (
+    cache_store,  # aquarium:part rack-cache
+    django_setup,
+    versions,
+)
+from app.platform.cache_backend import RackCache  # aquarium:part rack-cache
 from app.platform.cache_blade import copy, model_from_row, model_row
 from app.platform.results import FILE as RESULTS
 from conftest import PROGRAM_NAME, Run, logged, program_with
@@ -238,6 +246,7 @@ def test_the_api_tells_why_a_browser_is_signed_out(web: WebFactory) -> None:
     assert "aquarium_signed_out" not in changed.client.session
 
 
+# aquarium:begin part rack-cache
 def test_sessions_ended_in_another_container_sign_the_browser_out(web: WebFactory) -> None:
     """DAT-18: a command in a container of its own changes the database, not this cache."""
     browser = web(accounts=("anna", "ben"))
@@ -258,6 +267,9 @@ def test_sessions_ended_in_another_container_sign_the_browser_out(web: WebFactor
     assert (answer.status_code, answer["X-Aquarium-Signed-Out"]) == (401, "password")
 
 
+# aquarium:end part rack-cache
+
+
 def test_caches_that_are_emptied_are_never_an_error(web: WebFactory) -> None:
     """DAT-18: every layer holds copies only; a request reads what is missing anew."""
     browser = web(accounts=("ben",))
@@ -268,8 +280,11 @@ def test_caches_that_are_emptied_are_never_an_error(web: WebFactory) -> None:
 
     paths = browser.site.app.paths
     caches["blade"].clear()  # the process's own
-    shared = cast("RackCache", caches["default"])
-    cache_store.empty(shared.folder)  # the container's, as the start of `serve` does
+    shared = caches["default"]
+    shared.clear()  # the one of the sessions
+    # aquarium:begin part rack-cache
+    cache_store.empty(cast("RackCache", shared).folder)  # as the start of `serve` does
+    # aquarium:end part rack-cache
     (paths.config / RESULTS).unlink(missing_ok=True)  # the kept results
     assert ben.client.get("/api/v1/session").status_code == 200  # the session from the database
     assert ben.client.get("/api/v1/dir/job").status_code == 200
@@ -298,6 +313,7 @@ def test_the_process_s_cache_keeps_an_account_as_a_row_and_gives_the_same_one_ba
     assert ben.client.get("/api/v1/session").status_code == 200  # the account from the cache
 
 
+# aquarium:begin part rack-cache
 def test_a_failing_rack_cache_fails_the_request_instead_of_working_without_it(
     web: WebFactory, monkeypatch: pytest.MonkeyPatch, events: pytest.LogCaptureFixture
 ) -> None:
@@ -314,6 +330,9 @@ def test_a_failing_rack_cache_fails_the_request_instead_of_working_without_it(
     ben.client.raise_request_exception = False  # as a browser sees it
     assert ben.client.get("/api/v1/session").status_code == 500
     assert [r.detail for r in events.records if r.msg is Event.CACHE_FAILED] == ["disk I/O error"]  # type: ignore[attr-defined]  # a field the log event adds
+
+
+# aquarium:end part rack-cache
 
 
 def test_an_error_page_replaces_the_whole_page_also_for_htmx(web: WebFactory) -> None:

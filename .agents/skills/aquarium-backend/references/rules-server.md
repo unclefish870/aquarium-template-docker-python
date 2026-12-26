@@ -12,7 +12,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 
 - `myprog serve` is the container's main process (PID 1) and supervises its children (CTR-15): one **Granian** (WSGI)
   with Django per web worker, each with one worker on a Unix socket of its own, the **worker process** with the clock
-  loop for schedules and the job runner, the Scribe for the documents, and the **Steward**, the one listener on the
+  loop for schedules and the job runner, and the **Steward**, the one listener on the
   published port, which sends every request to a web worker and again until an answer comes. The processes talk only
   through the databases and the files of the run folder; no Python objects are shared.
 - **Web workers from 2 to the logical cores**, each with up to **32 threads**, which grow under load and shrink when

@@ -9,8 +9,8 @@ cgroup, v2 and the older v1 of some NAS systems, so that the program sees what D
 the whole machine.
 
 The memory used is what the container cannot give back: `anon` and `shmem` of its cgroup, so the
-tmpfs of the rack cache and the database engine's files in `/dev/shm` count in full, the page cache
-of files does not. The limit is the container's; a container without one has what it uses and what
+program's tmpfs and the database engine's files in `/dev/shm` count in full, the page cache of
+files does not. The limit is the container's; a container without one has what it uses and what
 the host has available (`MemAvailable`), at most the host's memory, so that the other services of
 the host, such as those of a NAS, come first. The memory emergency mode (CTR-16) steps down when
 memory runs short and the caches have nothing left to give (platform/memory_regulator.py), and back
@@ -87,7 +87,7 @@ def most_workers(cores: int) -> int:
 
 
 def ceiling(text: str | None, *, least: int, most: int) -> int | None:
-    """An optional cap from the environment (`WEB_MAX_WORKERS`, `JOBS_MAX_PARALLEL`).
+    """An optional cap from the environment such as `JOBS_MAX_PARALLEL`.
 
     Empty or unset is no cap, `None`: the measurement alone decides. A number below `least` is
     `least`, one above `most` is `most`, both without a word: a cap only ever lowers the limit

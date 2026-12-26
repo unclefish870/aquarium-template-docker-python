@@ -19,6 +19,12 @@
 # of the Debian group `runtime`. "npm" lists the packages of frontend/package.json a block needs; a package stays
 # while a remaining block lists it, and package-lock.json follows it. "package_keys" names top-level keys of
 # frontend/package.json that go with the block (JSON has no marker comments).
+#
+# Variants: what stands here without "variants" is in every variant. "variants" on a block names those that offer it.
+# A [part.<name>] is what only some variants have and nobody chooses: a function or an adapter with its files, marked
+# lines, packages and texts ("requires" names the block it goes and comes with). The setup step takes out what the
+# chosen variant does not have. A comment `aquarium:without <part> <line>` holds the line a program without the part has
+# in that place. A [variant.<name>] holds what one variant alone has; "names" are regular expressions for its names.
 
 [core]
 # always present, never pruned (BLK-01): the program with its web interface and the API the interface uses, jobs,
@@ -44,7 +50,7 @@ files = [
     "config/backend/**", "config/build/*", "config/build/patches/.gitkeep", "config/frontend/i18n/en.json", "config/settings/**", "reference/README.md",
     "docs/README.md", "docs/installation.md", "docs/development.md", "docs/faq.md", "docs/troubleshooting.md", "docs/api.md", "docs/build.md", "docs/cli.md", "docs/openapi.json", "docs/configuration.md",
     "docs/data.md", "docs/architecture.md", "docs/operations.md", "docs/reference/tabler/**", "docs/security.md",
-    "pyproject.toml", "uv.lock", "scripts/agent_format.py", "scripts/chat_package.py", "scripts/commit_message.py", "scripts/core_changed.py", "scripts/dev", "scripts/doctor", "scripts/gates", "scripts/workflow.py", "scripts/hooks/**",
+    "pyproject.toml", "uv.lock", "scripts/agent_format.py", "scripts/chat_package.py", "scripts/commit_message.py", "scripts/core_changed.py", "scripts/dev", "scripts/doctor", "scripts/gates", "scripts/affected.py", "scripts/workflow.py", "scripts/hooks/**",
     "scripts/licenses", "scripts/licenses.py", "scripts/prune", "scripts/prune.py", "scripts/setup", "scripts/setup.py",
     "scripts/finish", "scripts/finish.py", "scripts/finish_secrets.py", "scripts/update_standards",
     "scripts/update_standards.py",
@@ -135,10 +141,10 @@ files = [
     "tests/unit/scripts/**", "tests/contract/test_settings_repository_contract.py",
     "tests/integration/test_program.py", "tests/integration/test_cli_calls_program.py", "tests/e2e/run", "tests/e2e/serve", "tests/e2e/network", "tests/structure/**", "toolchain/README.md",
     "toolchain/.dockerignore", "src/app/platform/django_setup.py",
-    "src/app/platform/orm.py", "src/app/platform/versions.py", "src/app/platform/cache_backend.py",
-    "src/app/platform/cache_store.py", "src/app/platform/cache_shards.py",
+    "src/app/platform/orm.py", "src/app/platform/versions.py", "src/app/platform/counting.py",
+    "tests/unit/platform/test_counting.py",
     "src/app/platform/group_folder.py",
-    "src/app/platform/cache_disk.py", "src/app/platform/cache_blade.py",
+    "src/app/platform/cache_blade.py",
     "src/app/platform/sessions.py", "src/app/platform/results.py",
     "src/app/platform/apps.py", "src/app/platform/routers.py",
     "src/app/platform/models.py", "src/app/platform/request_ids.py", "src/app/platform/once.py",
@@ -148,8 +154,7 @@ files = [
     "tests/unit/platform/test_request_ids.py", "tests/unit/platform/test_change_connections.py",
     "src/app/platform/migrations/**", "src/app/modules/system/adapters/apps.py",
     "tests/unit/platform/test_django_setup.py", "src/app/platform/constraints.py",
-    "tests/unit/platform/test_cache_backend.py", "tests/unit/platform/test_cache_store.py",
-    "tests/unit/platform/test_cache_disk.py", "tests/unit/platform/test_versions.py",
+    "tests/unit/platform/test_versions.py",
     "tests/unit/platform/test_cache_blade.py",
     "tests/unit/platform/test_results.py",
     "src/app/modules/system/adapters/models.py", "src/app/modules/system/adapters/migrations/**",
@@ -260,7 +265,7 @@ files = [
 ]
 requirements = [
     "adaptive-concurrency", "anyio", "apprise", "asgiref", "asyncssh", "boltons", "brotli", "cachetools", "certifi",
-    "cffi", "charset-normalizer", "click", "croniter", "cryptography", "defusedxml", "diskcache", "django",
+    "cffi", "charset-normalizer", "click", "croniter", "cryptography", "defusedxml", "django",
     "elementpath", "fsspec", "granian", "h11", "httpcore", "httpcore2", "httpx", "httpx2", "idna", "markdown",
     "markdown-it-py", "mdurl", "oauthlib", "pathvalidate", "prompt-toolkit", "psutil", "pycparser", "pygments",
     "python-dateutil", "pyyaml", "requests", "requests-oauthlib", "rich", "sortedcontainers", "sqlparse", "sshfs",
@@ -385,6 +390,7 @@ identifiers = ["app.platform.encryption", "AesGcmCipher"]
 # of ui.json
 kind = "asked"
 about = "Other programs reach the program from outside: the external API with access tokens, MCP for AI agents and the API reference."
+variants = ["reef", "atoll"]
 files = [
     "src/app/entrypoints/web/outside/**",
     "src/app/modules/accounts/accesses.py", "src/app/modules/accounts/domain/access.py",
@@ -542,12 +548,11 @@ texts = [
 identifiers = ["useCues", "CuesCard", "WorkbenchCues", "vue.cues", "ui.sounds", "ui.speech", "ui.notifications"]
 
 [block.external-db]
-# the relational database gateway: the program's own external database through SQLAlchemy: PostgreSQL with
-# psycopg and libpq, MariaDB and MySQL with PyMySQL, a SQLite file (DAT-13); silent and never loaded without one
+# the relational database gateway: the program's own external database through SQLAlchemy (DAT-13): a SQLite file in
+# every variant, the servers with the part `database-servers`; silent and never loaded without one
 kind = "asked"
-about = "The program keeps working data in an external database (PostgreSQL, MariaDB, MySQL or a SQLite file)."
+about = "The program keeps working data in an external database that other programs can use as well."
 files = [
-    "compose.database.yaml", "config/database/mariadb_client.cnf",
     "src/app/platform/gateways/relational_gateway/*.py",
     "src/app/platform/gateways/relational_gateway/migrations/*.py",
     "src/app/platform/gateways/relational_gateway/migrations/script.py.mako",
@@ -564,15 +569,14 @@ files = [
     "tests/contract/test_relational_gateway_contract.py", "tests/unit/platform/test_relational_gateway_tables.py",
     "tests/unit/platform/test_relational_gateway_types.py",
     "tests/contract/test_external_backup_contract.py", "tests/support/external_databases.py",
+    "tests/support/external_program.py",
 ]
-requirements = ["alembic", "mako", "markupsafe", "psycopg", "pymysql", "sqlalchemy", "typing-extensions"]
-toolchain = ["libpq5"]
+requirements = ["alembic", "mako", "markupsafe", "sqlalchemy", "typing-extensions"]
 texts = [
     "settings.group.external_db", "settings.label.external_db", "settings.help.external_db",
-    "status.connection_name.external_db", "error.external_db_incomplete", "error.external_db_missing",
-    "error.external_db_unavailable", "error.external_db_refused", "error.external_db_outdated",
+    "status.connection_name.external_db", "error.external_db_missing", "error.external_db_refused", "error.external_db_outdated",
     "error.external_db_file_unavailable", "error.external_db_file_network", "error.external_db_path",
-    "error.external_db_other_server", "error.external_db_server_old", "error.external_db_migrating",
+    "error.external_db_migrating",
     "error.external_db_keys_broken", "error.external_db_value", "error.external_backup_failed",
     "error.external_backup_mismatch", "error.external_restore_failed", "error.external_db_interrupted",
     "error.external_backup_type", "error.external_backup_value", "error.external_backup_format",
@@ -582,8 +586,7 @@ texts = [
     "vue.status.migrations_interrupted",
 ]
 identifiers = [
-    "app.platform.gateways.relational_gateway", "external_db", "ExternalDatabase", "ExternalDbSettings", "db_password",
-    "DB_HOST",
+    "app.platform.gateways.relational_gateway", "external_db", "ExternalDatabase", "ExternalDbSettings", "DB_NAME",
 ]
 
 [block.example-db]
@@ -608,6 +611,62 @@ identifiers = [
     "ForgetAccountRuns",
     "dir_checksum-run", "dir checksum-run", "DIR_CHECKSUM_RUN", "checksum_run", "export_checksum-run",
     "export checksum-run", "EXPORT_CHECKSUM_RUN",
+]
+
+[part.rack-cache]
+# the cache all processes of the container share: `RackCache`, Django's cache on several blades of diskcache in the
+# memory-backed /cache (DAT-08). Every worker keeps its own blade (`cache_blade.py`) in every variant. Without the part
+# signing out raises the version of the sessions, and the counts of the API calls hold per process (UI-18)
+variants = ["reef", "atoll"]
+about = "The rack cache: the cache all processes of the program share, on top of each process's own."
+files = [
+    "src/app/platform/cache_backend.py", "src/app/platform/cache_disk.py", "src/app/platform/cache_shards.py",
+    "src/app/platform/cache_store.py", "tests/unit/platform/test_cache_backend.py",
+    "tests/unit/platform/test_cache_disk.py", "tests/unit/platform/test_cache_store.py",
+    "tests/structure/test_rack_cache.py",
+]
+requirements = ["diskcache"]
+texts = [
+    "status.rack_cache", "status.rack_cache_uncounted", "status.cache_ceiling", "error.cache_not_tmpfs",
+    "error.cache_tmpfs_too_small", "error.cache_folder_foreign", "error.cache_folder_unsafe", "error.cache_unusable",
+    "error.cache_failed", "vue.metrics.cache_waits", "vue.metrics.cache_refused", "vue.status.op_rack_cache",
+    "vue.status.op_rack_cache_entries", "vue.status.op_rack_cache_most",
+]
+identifiers = [
+    "diskcache", "RackCache", "rack_cache", "rack cache", "rack_most", "cache_store", "cache_shards",
+    "cache_backend", "cache_disk", "CacheError", "cache_entries", "cache_tmpfs", "Halo 2",
+]
+
+[part.worker-limit]
+# a cap from outside on the number of web workers, for a server that shares its cores (ARC-11)
+variants = ["reef", "atoll"]
+about = "The cap on the web workers with the variable `WEB_MAX_WORKERS`."
+files = []
+texts = [
+    "settings.label.web.max_workers", "settings.help.web.max_workers", "status.workers_source.environment",
+]
+identifiers = ["WEB_MAX_WORKERS", "workers_ceiling", "web.max_workers"]
+
+[part.database-servers]
+# the database servers of the relational database gateway: PostgreSQL with psycopg and libpq, MariaDB and MySQL with
+# PyMySQL (DAT-13). Without it the external database is a SQLite file
+variants = ["reef", "atoll"]
+requires = ["external-db"]
+about = "The external database on a server: PostgreSQL, MariaDB and MySQL beside the SQLite file."
+files = [
+    "compose.database.yaml", "config/database/mariadb_client.cnf", "tests/integration/test_external_db_servers.py",
+]
+requirements = ["psycopg", "pymysql"]
+toolchain = ["libpq5"]
+texts = [
+    "settings.label.external_db.host", "settings.help.external_db.host", "settings.label.external_db.port",
+    "settings.help.external_db.port", "settings.label.external_db.user", "settings.help.external_db.user",
+    "settings.label.external_db.dialect", "settings.help.external_db.dialect", "error.external_db_incomplete",
+    "error.external_db_unavailable", "error.external_db_other_server", "error.external_db_server_old",
+]
+identifiers = [
+    "psycopg", "pymysql", "PyMySQL", "libpq", "postgres", "mariadb", "MariaDB", "mysql", "MySQL",
+    "COLLATIONS", "DB_HOST", "DB_PORT", "DB_USER", "DB_DIALECT", "db_password", "compose.database",
 ]
 
 [language.de]
@@ -637,8 +696,7 @@ files = [".aider.conf.yml"]
 
 [variant.reef]
 # Reef: the program and its databases in one container. The internal databases are SQLite with several writers at the
-# same time, the program's documents lie in TinyDB, and one process writes them. "names" are regular expressions for
-# the names of the variant's parts: none of them may match anywhere in a program that is another variant.
+# same time, the program's documents lie in TinyDB, and one process writes them.
 files = [
     "variants/reef/src/app/entrypoints/web/supervisor.py",
     "variants/reef/src/app/platform/database.py",
@@ -688,18 +746,20 @@ files = [
 ]
 
 [template_only]
-# removed in the setup step (SET-04): the checks and release automation of the template itself (QUA-14, REL-12),
-# the template's own README with its pictures, its notes before the start and its page on Aquarium Core, which the
-# project README replaces (DOC-04), the template's security policy, which the project's skeleton replaces (REL-11),
-# the template's issue forms, which ask for feedback on Aquarium itself, the tools that maintain Aquarium, and the rules
-# for developing Aquarium: the files for contributors and maintainers, the code of conduct and the pull request
-# template, and the knowledge base of Aquarium itself: why it exists, its terms and its decision records. "settings"
-# names the keys of the agents' settings files that start the switch between developing Aquarium and building with it
-# (the start hook of `scripts/maintain/session_start.py`) and the lock before a command (`guard_command.py` there); they
-# go with the files.
+# removed in the setup step (SET-04): the checks and release automation of the template itself (QUA-14, REL-12), the
+# template's own README with its pictures, the small one of each variant, its notes before the start and its page on
+# Aquarium Core, which the project README replaces (DOC-04), the template's security policy, which the project's
+# skeleton replaces (REL-11), the template's issue forms, which ask for feedback on Aquarium itself, the tools that
+# maintain Aquarium, and the rules for developing Aquarium: the files for contributors and maintainers, the code of
+# conduct and the pull request template, and the knowledge base of Aquarium itself: why it exists, its terms and its
+# decision records. "settings" names the keys of the agents' settings files that start the switch between developing
+# Aquarium and building with it (the start hook of `scripts/maintain/session_start.py`) and the lock before a command
+# (`guard_command.py` there); they go with the files.
 files = [
     "tests/template/**",
     "variants/*",  # aquarium:variant layout
+    "variants/*/README.md",  # aquarium:variant layout
+    "variants/*/README.de.md",  # aquarium:variant layout
     ".github/workflows/standards-release.yml",
     "scripts/standards_release.py",
     "scripts/api_exceptions.toml",

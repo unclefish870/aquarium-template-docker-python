@@ -295,7 +295,7 @@ Total: 302 rules in 30 files of 23 skills.
 | DAT-04 | Migrations: Django's, backup first, automatic at start |
 | DAT-05 | Program data lives on the local `/config` volume |
 | DAT-06 | Every list exports as CSV |
-| DAT-07 | TinyDB for document-like program information, written by the Scribe |
+| DAT-07 | Documents for document-like program information, with one writer |
 | DAT-08 | Stream data that grows with the input |
 | DAT-09 | Seeds as CSV; the reference database is a build artifact |
 | DAT-11 | Many writers at once; parallel work measured |

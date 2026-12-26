@@ -31,11 +31,13 @@ default = "config"
 help = "The data volume (/data) with every backup: a Docker volume name or a folder, also on a NAS share"
 type = "volume"
 default = "data"
+# aquarium:begin part worker-limit
 
 [variable.WEB_MAX_WORKERS]
 help = "Optional cap on the web workers, at least 2; empty: the program fits them to the cores and the load alone"
 type = "cap"
 default = ""
+# aquarium:end part worker-limit
 
 [variable.JOBS_MAX_PARALLEL]
 help = "Optional cap on the jobs at a time, at least 1; empty: the program fits them to the cores and the memory alone"
@@ -47,6 +49,7 @@ help = "Name of the Compose project, the prefix of containers and volumes; by de
 type = "project"
 example = "aquarium"
 # aquarium:begin block external-db
+# aquarium:begin part database-servers
 
 [variable.COMPOSE_FILE]
 help = "With compose.database.yaml the program reads the password of its external database (.secrets/db_password)"
@@ -87,9 +90,15 @@ default = "aquarium"
 help = "Password of the external database, only when compose.database.yaml takes it as a variable; chmod 600 .env"
 type = "password"
 example = ""
+# aquarium:end part database-servers
+# aquarium:without database-servers
+# aquarium:without database-servers [variable.DB_NAME]
+# aquarium:without database-servers help = "Absolute path in the container of the SQLite file that is the external database; empty: none"
+# aquarium:without database-servers type = "database"
+# aquarium:without database-servers default = ""
 
 [variable.DB_MIGRATE]
-help = "start: the program migrates its tables at every start (PostgreSQL, SQLite); command: only `migrate external` does"
+help = "start: the program migrates its tables at every start; command: only `migrate external` does"
 type = "name"
 default = "start"
 # aquarium:end block external-db

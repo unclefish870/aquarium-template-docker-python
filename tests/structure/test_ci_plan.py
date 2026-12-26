@@ -17,7 +17,10 @@ ROOT = Path(__file__).resolve().parents[2]
 CI = ROOT / ".github/workflows/ci.yml"
 WORKFLOW = ROOT / "scripts/workflow.py"
 
-pytestmark = pytest.mark.skipif(not CI.is_file(), reason="the project has no GitHub CI (REL-11)")
+pytestmark = [
+    pytest.mark.texts,
+    pytest.mark.skipif(not CI.is_file(), reason="the project has no GitHub CI (REL-11)"),
+]
 
 REPO = "owner/project"
 
@@ -658,9 +661,7 @@ def test_a_merge_to_the_template_checks_everything_on_both_architectures(tmp_pat
         "false",
     )
     matrix = json.loads(plan["check_matrix"])
-    assert len(matrix) == 20
-    assert sorted({job["arch"] for job in matrix}) == ["aarch64", "x86_64"]
-    assert [job["part"] for job in matrix if job["arch"] == "x86_64"] == [
+    both = [
         "static",
         "unit-1/2",
         "unit-2/2",
@@ -671,6 +672,13 @@ def test_a_merge_to_the_template_checks_everything_on_both_architectures(tmp_pat
         "serial",
         "image-app",
         "image-gateways",
+    ]
+    # The copies without some parts and the locked packages are the same on both.
+    once = ["pruned-1/3", "pruned-2/3", "pruned-3/3", "audits"]
+    assert [(job["arch"], job["part"]) for job in matrix] == [
+        *(("x86_64", part) for part in both),
+        *(("aarch64", part) for part in both),
+        *(("x86_64", part) for part in once),
     ]
     build_step = _step("check", "Build runtime image from cache")
     assert build_step["if"] == "startsWith(matrix.part, 'image') || matrix.part == 'whole'"

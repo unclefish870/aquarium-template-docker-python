@@ -61,13 +61,13 @@ A tool opens only local paths, and a file in a remote area (WebDAV, SFTP) has no
 The type checker refuses any other path, and `test_data_worlds.py` refuses a wrapper that takes a plain path or a
 `LocalFile` made elsewhere.
 
-Every wrapper also describes its tool: its name, its path and what the tool says of itself (its version, what this
-build can do, and whether the wrapper can work with it). `bootstrap.py` adds every wrapper wired (a module's in `parts.wrappers` of `wiring.py`) to the tool
-directory, which each start of the program records with the system profile in the program's documents (`/config/documents/system.tinydb`, DAT-07);
-asking the tool and hashing its file are kept results, so that a start measures only tools that changed
-(DAT-18). `status` and the pages Status and About show the directory. A task never knows its tool: the wiring
-names the tools of a task to the jobs module, and a job of that task is queued and started only while the directory
-says each of them is there and fits.
+Every wrapper also describes its tool: its name, its path and what the tool says of itself (its version, what this build
+can do, and whether the wrapper can work with it). `bootstrap.py` adds every wrapper wired (a module's in
+`parts.wrappers` of `wiring.py`) to the tool directory, which each start of the program records with the system profile
+in the program's documents (group `system`, DAT-07); asking the tool and hashing its file are kept results, so that a
+start measures only tools that changed (DAT-18). `status` and the pages Status and About show the directory. A task
+never knows its tool: the wiring names the tools of a task to the jobs module, and a job of that task is queued and
+started only while the directory says each of them is there and fits.
 
 **Why.** Shell strings and `PATH` lookups are the classic injection points when calling external programs. One
 wrapper per tool keeps its arguments, its output format and its quirks in one tested place, so that a tool can be

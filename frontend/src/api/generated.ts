@@ -26,6 +26,7 @@ export type About = {
     repository: string;
     license: string;
     copyright: string;
+    variant: string;
   };
   banner: string;
   components: ComponentNotice[];

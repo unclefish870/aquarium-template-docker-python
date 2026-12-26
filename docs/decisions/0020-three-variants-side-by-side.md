@@ -21,8 +21,10 @@ lines.
   variant has a file of its own.
 - `variants/parts.toml` registers every part the variants have for themselves. A change to one of them stops the gates
   until the others have it too, or until it is confirmed with a reason.
-- The setup moves the chosen variant to its normal place and removes everything of the others. A test with a made-up
-  variant proves that no code of Reef stays.
+- What not every variant has is a part in `config/build/blocks.toml`: `[part.<name>]` names the variants that have it,
+  with its files, marked lines, packages and texts; a building block names them the same way. Nobody chooses a part.
+- The setup moves the chosen variant to its normal place and removes exactly what that register gives to others. It
+  searches for nothing: tests with a made-up variant that has none of the parts prove that the register is complete.
 - The update of an existing project lays out Aquarium's code before and after, as that project has it, as two commits
   that Git merges into the project (`scripts/update_standards code`, REL-12).
 
@@ -50,5 +52,5 @@ lines.
 - The folders both source roots have in common carry no `__init__.py`; the tests check it.
 - A new variant starts with its section in `blocks.toml` and its files in every part of the register
   ([development.md](../development.md#variants)).
-- What only a second variant can show waits for it: the plan of the CI per variant, and the marks around the functions
-  Cove will not have.
+- Documents and rules are shared too: they speak of every variant or mark the lines of one.
+- What only a second variant can show waits for it: the plan of the CI per variant.

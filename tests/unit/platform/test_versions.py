@@ -255,13 +255,16 @@ def test_the_asynchronous_session_calls_keep_the_same_rules() -> None:
 
     from django.core.cache import caches  # noqa: PLC0415 - set up by the fixture
 
-    from app.platform.sessions import ENDED, SessionStore  # noqa: PLC0415 - imports Django, set up by the fixture
+    from app.platform import sessions  # noqa: PLC0415 - imports Django, set up by the fixture
 
+    SessionStore = sessions.SessionStore  # noqa: N806 - a class
     session = SessionStore()
     session["_auth_user_id"] = "1"
     asyncio.run(session.asave())
     key = session.session_key
     assert asyncio.run(SessionStore(key).aload()) == {"_auth_user_id": "1"}
     asyncio.run(SessionStore(key).adelete())
-    assert caches["default"].get(session.cache_key) == ENDED
+    left: object = sessions.ENDED  # aquarium:part rack-cache
+    # aquarium:without rack-cache left: object = None  # a new version: every worker's copy misses
+    assert caches["default"].get(session.cache_key) == left
     assert asyncio.run(SessionStore(key).aload()) == {}

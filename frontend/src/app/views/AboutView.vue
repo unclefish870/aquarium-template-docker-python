@@ -93,6 +93,11 @@ const size = computed(() => {
   const columns = Math.max(1, ...(info.value?.banner.split("\n").map((line) => line.length) ?? []));
   return `min(1.25rem, ${(100 / columns / 0.6).toFixed(3)}cqi)`;
 });
+// The variant of the family with its name, as "Aquarium Reef"; the template itself names none.
+const family = computed(() => {
+  const variant = info.value?.aquarium.variant ?? "";
+  return `Aquarium ${variant.charAt(0).toUpperCase()}${variant.slice(1)}`.trimEnd();
+});
 const facts = computed<KeyValue[]>(() => {
   const found = info.value;
   if (found === undefined) {
@@ -101,7 +106,7 @@ const facts = computed<KeyValue[]>(() => {
   return [
     { key: "version", label: t("vue.about.version"), value: found.version },
     { key: "license", label: t("vue.about.license"), value: found.license || t("vue.about.no_license") },
-    { key: "aquarium", label: t("vue.about.aquarium"), value: found.aquarium.version },
+    { key: "aquarium", label: family.value, value: found.aquarium.version },
     { key: "python", label: t("vue.about.python"), value: found.python },
     { key: "architecture", label: t("vue.about.architecture"), value: found.architecture },
     ...(found.repository ? [{ key: "repository", label: t("vue.about.repository"), value: found.repository }] : []),
@@ -171,7 +176,7 @@ const toolFacts = (tool: Tool): KeyValue[] => [
       </div>
       <div class="card-footer">
         {{ t("vue.about.built_with") }}
-        <a :href="info.aquarium.repository" rel="noopener">Aquarium</a>
+        <a :href="info.aquarium.repository" rel="noopener">{{ family }}</a>
         {{ t("vue.about.template", { license: info.aquarium.license, copyright: info.aquarium.copyright }) }}
       </div>
     </section>

@@ -22,6 +22,13 @@ After a change to a skill, in this order: the index first, since it is one of th
 | `path_hints.py` | the path hints of Claude Code, GitHub Copilot and Cursor from `path_hints.toml` (DOC-12) | yes |
 | `scripts/chat_package.py` | the chat package in `chat/` (DOC-13); a script of every project | yes |
 
+## The variants
+
+| Tool | What it does | Runs |
+| --- | --- | --- |
+| `variant_parts.py` | `check` stops a change to what one variant has for itself until the others follow or `confirm` says that it is that variant's alone; a test runs it | dev container |
+| `pruned_copies.py` | says which copies of the program without some of its parts a change needs tested, for `scripts/gates check` | dev container |
+
 ## Sessions, pull requests, releases and the history
 
 | Tool | What it does | Runs |
@@ -38,7 +45,7 @@ After a change to a skill, in this order: the index first, since it is one of th
 | `session_start.py` | the start hook of Claude Code, Gemini CLI and Antigravity: tells the agent whether it develops Aquarium or builds a program with it, and which rules apply, from `origin` and the account's rights on GitHub | host |
 | `traces.py` | what does not belong in the repository: decision and session numbers, how the template came about, a line crediting an AI tool, German in English text; `--file` checks files, where German counts only as prose | host |
 
-## The pictures, the Tabler reference, the probe project and the patched extension
+## The pictures, the Tabler reference, the test project and the patched extension
 
 | Tool | What it does | Runs |
 | --- | --- | --- |

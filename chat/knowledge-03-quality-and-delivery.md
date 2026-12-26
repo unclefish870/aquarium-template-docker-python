@@ -118,13 +118,14 @@ Examples, the fixtures and the traps per level: [guide-writing-tests.md](referen
 
 ## 5. The gates
 
-Five levels with the budgets of QUA-14: `scripts/gates fast` at every commit (≤ 3 min), `check` after every step
-(≤ 4 min, what the diff reaches), `verify` at a milestone end (≤ 10 min), `full` for a release and the closing milestone
-(≤ 15 min; tell the user first that it takes long), `mutation` at a milestone end on the changed files when the test
-package has it. All test with the package of `config/build/gates.toml` (§6); with every package they leave out
-Aquarium Core's pytest tests while Aquarium Core has not changed since `.git/aquarium/core-green`, while `fast`, the
-project's own tests, Vitest and the audits always run. A new module, a new package or another change to Aquarium Core
-beyond its Markdown and registers runs them again, and `verify` and `full` then take noticeably longer (QUA-14).
+Five levels with the budgets of QUA-14: `scripts/gates fast` at every commit (≤ 3 min), `check` after every step (≤ 4
+min, what the diff reaches), `verify` at a milestone end (≤ 10 min), `full` for a release and the closing milestone (≤
+15 min; tell the user first that it takes long), `mutation` at a milestone end on the changed files when the test
+package has it. All test with the package of `config/build/gates.toml` (§6); with every package they leave out Aquarium
+Core's pytest tests while Aquarium Core has not changed since `.git/aquarium/core-green`, while `fast`, the project's
+own tests and Vitest go on running at their levels, and the audits in `verify` and `full`. A new module, a new package
+or another change to Aquarium Core beyond its Markdown and registers runs them again, and `verify` and `full` then take
+noticeably longer (QUA-14).
 
 - Run them from the host; in the dev container `check`, `verify` and `full` run the code part and exit with 3 when the
   image gates are due: then run the same command on the host.
@@ -138,8 +139,9 @@ beyond its Markdown and registers runs them again, and `verify` and `full` then 
   remove only with their yes.
 - A run that turns red while no branch of the work is open is fixed at once (GIT-13): without GitHub on `main`, with
   GitHub on a branch `fix/<slug>`, the red run again until green, then commit, pull request and merge.
-- Single tests while working: `scripts/dev pytest tests/unit/modules/invoices`, `scripts/dev scripts/vue.py related
-  src/invoices/InvoicesView.vue`. They are for the loop; `check` decides whether the step is done.
+- While working, only the tests of what changed: `scripts/dev pytest tests/unit/modules/invoices`, `scripts/dev
+  scripts/vue.py related src/invoices/InvoicesView.vue`; never a whole level in between. They are for the loop; `check`,
+  once at the end, decides whether the step is done. What was green on the same files is not run again (QUA-14).
 
 Reading a red gate, coverage and surviving mutants, a flaky test, a gate over its budget:
 [guide-gates.md](references/guide-gates.md).
@@ -452,19 +454,24 @@ The CI splits `verify` and `full` across parallel jobs with `--part` (`checks`, 
 | load test against the image for the seconds of the package (below): correctness under load is checked strictly (no 5xx, no job twice, no event lost, only the status codes each kind of request may answer, such as 412 when another user changed a record first), times with generous limits per architecture: the p95 of each kind of request with at least 50 requests against its limit, the rarer kinds that change data together with `change setting` as one p95 `changes` against three times the limit; the measurements go into the gate log, and the agent carries their table into `docs/operations.md` | – | – | with the image build | yes |
 | log tests (LOG-12), web header, debug and health tests | in unit tests | in unit tests | yes | yes |
 
-The agent runs `check` after every step and never picks tests by hand instead; the pre-commit hook runs `fast`;
-`verify`, and `mutation` when the package has it, close a milestone; `full` is for a release and the closing milestone,
-and the agent tells the user before it starts that it takes long. A green `check`, `verify` or `full` records the state
-it checked (a Git tree in `.git/`, never a commit), so the next `check` sees what changed; without one it checks
-everything. **What was green is not run again on the same files:** a level consists of parts, and a green part counts as
-long as every file it can depend on, the test package and the tools are the same, whichever level ran it; an audit of
-sources outside the project counts for a day. A level whose parts are all green on one state is a whole green run. A
-file no part leaves out by name belongs to every part. The parts that do not disturb each other run side by side when
-the computer has 8 threads and 15 GB of memory, and every run ends with the time of each part. A level that outgrows its
-budget is a defect, unless the machine is only slower: slow tests are made faster, run in parallel or merged with tests
-that check the same thing, never dropped from the gate. The CI runs the same script, when the user chose GitHub CI
-(REL-06, PLN-05 `ci`); the agent does not wait for its mutation job (QUA-11). A gate is never weakened to turn it green
-(AUT-08). `playground/` is excluded from every gate except gitleaks (PLN-20).
+**As few tests as needed, each at its place.** While working, the agent runs only the tests of what it changes: one
+file, one module, the related tests of the interface; never a whole level in between. When the step is done, `check`
+runs once, on everything that belongs to the step, and the agent never picks tests by hand instead; the pre-commit hook
+runs `fast`; `verify`, and `mutation` when the package has it, close a milestone; `full` is for a release and the
+closing milestone, and the agent tells the user before it starts that it takes long. After a red level and its fix only
+what the fix concerns runs again; nothing green is repeated by hand or to be sure. A green `check`, `verify` or `full`
+records the state it checked (a Git tree in `.git/`, never a commit), so the next `check` sees what changed; without one
+it checks everything. `check` leaves out only what the change cannot reach for certain, in doubt it runs all of it, and
+`verify` and `full` run what it left out; `docs/development.md` ("The gates") says for every part when it runs. **What
+was green is not run again on the same files:** a level consists of parts, and a green part counts as long as every file
+it can depend on, the test package and the tools are the same, whichever level ran it; an audit of sources outside the
+project counts for a day. A level whose parts are all green on one state is a whole green run. A file no part leaves out
+by name belongs to every part. The parts that do not disturb each other run side by side when the computer has 8 threads
+and 15 GB of memory, and every run ends with the time of each part. A level that outgrows its budget is a defect, unless
+the machine is only slower: slow tests are made faster, run in parallel or merged with tests that check the same thing,
+never dropped from the gate. The CI runs the same script, when the user chose GitHub CI (REL-06, PLN-05 `ci`); the agent
+does not wait for its mutation job (QUA-11). A gate is never weakened to turn it green (AUT-08). `playground/` is
+excluded from every gate except gitleaks (PLN-20).
 
 **Several agents at once** (sub-agents, parallel sessions, worktrees; when and how many: AUT-12) share one machine,
 and each heavy run takes all of it. A helper agent runs only `fast`, through the commit hook, and hands its branch
@@ -508,8 +515,9 @@ counts as changed. The CI takes it from the last green run on `main` (REL-06). A
 new path. Markdown, the registers that nearly every step changes and the files generated from the catalog and the locks
 do not count: `docs/*.md`, `AGENTS.md`, `src/app/catalog/commands.py`, `config/frontend/i18n/*.json`,
 `config/build/gates.toml`, `config/build/doc_headings.toml`, `docs/openapi.json`, `frontend/src/api/generated.ts`,
-`THIRD_PARTY_NOTICES.md` and `reference/seed/reference.tinydb`; the fast gate and the license audit check them against
-the code and the locks. Some files count only by their part that is Aquarium Core's (`scripts/core_changed.py`):
+`THIRD_PARTY_NOTICES.md`; the fast gate and the license audit check them against the code and the locks.
+The component directory `reference/seed/reference.tinydb` is one of them. <!-- aquarium:variant reef -->
+Some files count only by their part that is Aquarium Core's (`scripts/core_changed.py`):
 `uv.lock` and `frontend/package-lock.json` when anything of a package locked before changes (its version, source, files
 or dependencies) or it goes, never for a new package of the project or the project's own version;
 `frontend/package.json` beyond the packages a project adds; `pyproject.toml` beyond the entries a project adds to its
@@ -574,8 +582,8 @@ how it offers checks beyond the minimum. The binding rules are QUA-10, QUA-11 an
 
 | Moment | Command | Then |
 | --- | --- | --- |
-| while working on a step | the tests of the file at hand: `scripts/dev pytest <path>`, `scripts/dev scripts/vue.py related <file>` | quick feedback; it decides nothing |
-| a step is done | `scripts/gates check` | green: the step may count as done and be committed |
+| while working on a step | only the tests of the file at hand: `scripts/dev pytest <path>`, `scripts/dev scripts/vue.py related <file>`; no whole level | quick feedback; it decides nothing |
+| a step is done, with its tests and documents | `scripts/gates check`, once | green: the step may count as done and be committed |
 | every commit | `scripts/gates fast`, run by the pre-commit hook | never `--no-verify` |
 | a milestone ends | `scripts/gates verify`, then `scripts/gates mutation` when the test package is `heavy` or `complete` | the milestone report names both results, or that the package has no mutation testing |
 | a release, the closing milestone | tell the user that it takes long (up to 15 minutes, more when Aquarium Core changed), then `scripts/gates full`, and `mutation` as above | the readiness check or the final report names both |
@@ -590,20 +598,24 @@ cannot run: say so in the report (REV-03), never call the step done as if they h
 and adds what the difference can break: the integration tests after a change of Python code, tests or configuration; the
 Vitest tests of the changed frontend files (all of them after a change of the frontend's configuration); the browser
 tests after a change of the interface, the web entry point, the kernel, texts or tokens; the image and its end-to-end
-tests after a change of the Dockerfile, the packages or the entry points (about 5 minutes more). Without a recorded
-state, after work on another machine for one, it runs everything; that takes longer and is expected. `verify` runs all
-tests with coverage and the audits, and compares with its own last green state (`.git/aquarium/verify-green`, which a
-green `full` writes too) to decide about the image gates; `full` always runs them.
+tests after a change of the Dockerfile, the packages or the entry points (about 5 minutes more). A change of tests alone
+runs those tests and the ones that use a changed helper; a text alone (Markdown, `docs/`) only the hooks and the tests
+that read texts. A file of a kind the script does not know runs everything. The table in `docs/development.md` ("The
+gates") says it for every part. Without a recorded state, after work on another machine for one, it runs everything;
+that takes longer and is expected. `verify` runs all tests with coverage and the audits, and compares with its own last
+green state (`.git/aquarium/verify-green`, which a green `full` writes too) to decide about the image gates; `full`
+always runs them.
 
-A level consists of parts: the hooks (`static`), the unit, contract and structural tests (`quick`), the integration
-tests, the tests with programs of their own (`programs`), the browser tests, those that run alone (`serial`), Vitest,
-the audits, the history, and each test of the image. Each records its green state in `.git/aquarium/parts/`: a hash of
-every file the part can depend on, with the level and the package. The same part on the same files is not run again,
-neither by the next level nor by the commit hook. So a commit right after a green `check` takes only the hooks, a red
-`full` goes on where it stopped, and after a change of one test of the image only that test runs. What a part leaves
-out stands in `leaves_out` in `scripts/gates`; every other file, a new one too, runs it again, and a test that reads a
-file its part leaves out fails. The audits of the packages count for a day. `rm -r .git/aquarium/parts` makes every
-part run again; that is needed only when the computer itself is in doubt (a damaged image, a full disk).
+A level consists of parts: the hooks (`static`), the unit, contract and structural tests (`quick`, and `texts` for those
+that read the repository's texts), the integration tests, the tests with programs of their own (`programs`), the browser
+tests, those that run alone (`serial`), Vitest, the audits, the history, and each test of the image. Each records its
+green state in `.git/aquarium/parts/`: a hash of every file the part can depend on, with the level and the package. The
+same part on the same files is not run again, neither by the next level nor by the commit hook. So a commit right after
+a green `check` takes only the hooks, a red `full` goes on where it stopped, and after a change of one test of the image
+only that test runs. What a part leaves out stands in `leaves_out` in `scripts/gates`; every other file, a new one too,
+runs it again, and a test that reads a file its part leaves out fails. The audits of the packages count for a day. `rm
+-r .git/aquarium/parts` makes every part run again; that is needed only when the computer itself is in doubt (a damaged
+image, a full disk).
 
 With every test package `check`, `verify` and `full` also compare the files of Aquarium Core (`core`, `block.*` and
 `language.*` in `config/build/blocks.toml`) with `.git/aquarium/core-green`. While Aquarium Core has not changed since
@@ -2589,13 +2601,13 @@ A tool opens only local paths, and a file in a remote area (WebDAV, SFTP) has no
 The type checker refuses any other path, and `test_data_worlds.py` refuses a wrapper that takes a plain path or a
 `LocalFile` made elsewhere.
 
-Every wrapper also describes its tool: its name, its path and what the tool says of itself (its version, what this
-build can do, and whether the wrapper can work with it). `bootstrap.py` adds every wrapper wired (a module's in `parts.wrappers` of `wiring.py`) to the tool
-directory, which each start of the program records with the system profile in the program's documents (`/config/documents/system.tinydb`, DAT-07);
-asking the tool and hashing its file are kept results, so that a start measures only tools that changed
-(DAT-18). `status` and the pages Status and About show the directory. A task never knows its tool: the wiring
-names the tools of a task to the jobs module, and a job of that task is queued and started only while the directory
-says each of them is there and fits.
+Every wrapper also describes its tool: its name, its path and what the tool says of itself (its version, what this build
+can do, and whether the wrapper can work with it). `bootstrap.py` adds every wrapper wired (a module's in
+`parts.wrappers` of `wiring.py`) to the tool directory, which each start of the program records with the system profile
+in the program's documents (group `system`, DAT-07); asking the tool and hashing its file are kept results, so that a
+start measures only tools that changed (DAT-18). `status` and the pages Status and About show the directory. A task
+never knows its tool: the wiring names the tools of a task to the jobs module, and a job of that task is queued and
+started only while the directory says each of them is there and fits.
 
 **Why.** Shell strings and `PATH` lookups are the classic injection points when calling external programs. One
 wrapper per tool keeps its arguments, its output format and its quirks in one tested place, so that a tool can be
@@ -3608,7 +3620,7 @@ package or tool to take, and its license, in `aquarium-stack`.
 | `compose.dev.yaml`, `.devcontainer/` | the dev container: the stage `dev`, the source at `/app`, the host user's ID | rarely |
 | `compose.database.yaml` | with the block `external-db`: the password as a Docker secret, PostgreSQL, MariaDB and MySQL in the profiles `postgres`, `mariadb` and `mysql` | the agent, with the block |
 | `config/build/environment.toml`, `.env.example` | every value a user may put into `.env`, with its help, type and default | the agent, with every new variable (a test compares them with `compose.yaml`) |
-| `toolchain/` | the local cache of archived files (browser, source archive of sqlite-multiwriter, kept images); ignored by Git but its `README.md` and `.dockerignore` | `scripts/update_toolchain fetch`, which `scripts/dev` runs |
+| `toolchain/` | the local cache of archived files (browser, source archives, kept images); ignored by Git but its `README.md` and `.dockerignore` | `scripts/update_toolchain fetch`, which `scripts/dev` runs |
 | `deploy/<target>/` | one file per deployment target the user chose (SET-06) | the agent, in the setup step and with every run setting (§7) |
 
 ## 3. The stages
@@ -3616,7 +3628,7 @@ package or tool to take, and its license, in `aquarium-stack`.
 `fetch` loads and checks everything: Python by `sha256sum`, the tools by `scripts/fetch_toolchain.py` against
 `targets.toml`, the Debian groups with apt from the fixed snapshot (its only source), `uv.lock` into two copies of the
 runtime (without and with the dev group), `package-lock.json` with `npm ci`. `system` installs the group `runtime` with
-`dpkg`; `native` builds sqlite-multiwriter with the compiler, which goes nowhere else; `deps` adds the runtime;
+`dpkg`; `native` builds the SQLite extensions with the compiler, which goes nowhere else; `deps` adds the runtime;
 `frontend` builds the Vue app; `build` adds the program, the reference database, the licenses, the bytecode and removes
 pip; `dev` is `system` with the dev runtime, the tools and the browser; `runtime` only copies, sets user `10001:0`, the
 labels, `EXPOSE 8080`, the `HEALTHCHECK` and `ENTRYPOINT ["python3", "-m", "app"]` with `CMD ["serve"]`.
@@ -3719,7 +3731,7 @@ Skeletons per system, the translation of the Unraid XML, the test as commands, `
 
 The image gates run only on the host. Before a run of more than a few minutes, the agent names its duration (QUA-14).
 A failing build is read from the stage it names: `fetch` (a source, a checksum, the snapshot), `native` (the
-extension's libraries), `build` (the multiwriter pair, the settings schema, the reference database), `dev` (the
+extension's libraries), `build` (the SQLite extensions, the settings schema, the reference database), `dev` (the
 browser). Common failures and their fixes: [guide-image.md](references/guide-image.md) §6.
 
 ## 9. Architectures and delivery
@@ -3936,7 +3948,7 @@ provide it.
 | `toolchain` | the local toolchain folder as a build context (`additional_contexts`), from which `fetch` takes the files without a dependable source (REL-01) |
 | `fetch` | the only stage with network: loads Python and the tools from their vendors and checks each SHA-256, installs the Python packages of `uv.lock` with uv into two copies of the runtime (without and with the dev group), installs the npm packages of `package-lock.json` with `npm ci`, loads the Debian packages from the fixed snapshot with apt, and takes the few files without a dependable source from the local toolchain (REL-01), which `scripts/dev` fills before every build; very large packages and model files come from their source (REL-03) |
 | `system` | the base image with the Debian runtime packages, installed with `dpkg` (CTR-05) |
-| `native` | `system` with the C compiler, which builds the SQLite extensions for the target architecture, without network: sqlite-multiwriter (DAT-11) from its source archive with the patch in `config/build/patches/` (STK-08), Aquarium's own scratchvfs (DAT-08) from `src/native/`; only the extensions, the license, NOTICE and note of the change of sqlite-multiwriter and an SPDX SBOM of each go on, the compiler never reaches the image or the dev stage, and an extension may need nothing but the C library (ldd gate, CTR-10) |
+| `native` | `system` with the C compiler, which builds the SQLite extensions for the target architecture, without network: Aquarium's own scratchvfs (DAT-08) from `src/native/`, and a third-party extension from its source archive, with a patch from `config/build/patches/` when it has one (STK-08); only the extensions, the license, NOTICE and note of the change of each third-party one and an SPDX SBOM of each go on, the compiler never reaches the image or the dev stage, and an extension may need nothing but the C library (ldd gate, CTR-10) |
 | `deps` | `system` with the runtime and the runtime packages from `fetch` |
 | `frontend` | builds the Vue app, the stylesheet and `icons.svg` with Node.js and the npm packages from `fetch`; only the built files with hashed names and the manifest go on (UI-10) |
 | `build` | precompiles bytecode, builds the reference database, takes the built frontend files and the extensions from `native`, and removes pip |
@@ -4612,7 +4624,7 @@ install and why, and offers the commands for the user to run.
 | uv, gitleaks, syft, Biome (oasdiff with `external-access`) | `/opt/tools/bin` |
 | Node.js and npm | `/opt/node`; the packages in `frontend/node_modules` |
 | the Playwright browser | `/opt/playwright` |
-| the SQLite extensions sqlite-multiwriter and scratchvfs | `/opt/aquarium`, as in the image |
+| the SQLite extensions of the stage `native`, such as scratchvfs | `/opt/aquarium`, as in the image |
 | git, ps, the browser's libraries | Debian packages of the dev groups |
 | the user | the host user's ID (`AQUARIUM_UID`, `AQUARIUM_GID`); home `/home/dev`, writable for every ID |
 | `/config`, `/data` | empty folders, so that `python3 -m app` runs here too |
@@ -4711,7 +4723,7 @@ library, a program or a model file. The binding rules are CTR-02 to CTR-07 and C
 | a Debian package in the image | no Dockerfile change: the group `runtime` of `[debian_packages]` (§3) |
 | a program or model file in the image | `build`: a `RUN --network=none` with a bind mount of `/fetch` |
 | a file of the repository in the image | `build`: `COPY <path> /app/<path>`, and the path into `.dockerignore` |
-| something built from source with the compiler | `native`, on the pattern of sqlite-multiwriter or scratchvfs: only the result, its license and an SBOM go on |
+| something built from source with the compiler | `native`, on the pattern of scratchvfs: only the result, its license and an SBOM go on |
 | a tool for development | `dev`, from `/fetch/tools/` into `/opt/tools/bin/` |
 | a setting of the final image | `runtime`: `ENV`, `LABEL`, `EXPOSE` only |
 
@@ -4853,10 +4865,10 @@ Never a download at the program's start, never a model hub's client in the progr
 | `sha256sum: WARNING`, `fetch: … checksum` | a file changed at its source, or a download broke | load again; if the vendor replaced the file, the entry is wrong: find out why before changing the checksum |
 | `fetch: no Python archive for <arch>` | `[toolchain] architectures` has an architecture without its entries | `scripts/update_toolchain update` |
 | a missing or damaged file of `toolchain/` | the cache is incomplete, or another machine has not uploaded yet | `scripts/update_toolchain fetch`; for files in no release yet, `update` loads them |
-| `native: multiwriter.so needs <library>`, `native: scratchvfs.so needs <library>` | the extension links more than the C library | the source or the build flags changed; stop and report |
+| `native: <extension>.so needs <library>` | the extension links more than the C library | the source or the build flags changed; stop and report |
 | `native` stops at a warning in `src/native/scratchvfs.c` | a newer compiler or SQLite header finds something in Aquarium's own extension, which builds with `-Werror` | Aquarium Core: stop and report |
 | `ConfigError` `scratch_extension_missing` or `scratch_extension_not_loaded` in `build` | scratchvfs did not reach `/opt/aquarium/lib/`, or it does not load into the bundled SQLite | the stage `native` or the copy into the image changed; stop and report |
-| the multiwriter pair refused in `build` | `[sqlite_multiwriter]` and the bundled SQLite are not the tested pair | an update of Python or the extension without the other; see `aquarium-stack` |
+| the multiwriter pair refused in `build` | `[sqlite_multiwriter]` and the bundled SQLite are not the tested pair | an update of Python or the extension without the other; see `aquarium-stack` | <!-- aquarium:variant reef -->
 | `COPY failed: … not found` | the path is missing from the allow list in `.dockerignore` | add it there; the structural test should have said so |
 | `dev: there is no dev image yet, and after a version change it cannot be built` | a version bump before `update` | as the message says: build once from the last commit, then `scripts/update_toolchain update` |
 | a `uv sync` error about a missing wheel | a package without a wheel for this architecture | §3, the ways out |
@@ -5192,7 +5204,7 @@ loosening the hardening.
 ---
 
 # Skill: aquarium-operations
-> **When to use:** How an Aquarium program runs and is watched: serve and its processes (Stewards, Watcher, Scribe, Granian web workers, worker process), limits for module code (10 s per request, many threads and processes, bounded memory, resumable streams), logging (event enum, levels, fields, error IDs), the event table, /metrics, status, health, reading a running program, measuring first, the Regulator (two caps, emergency mode), scripts/doctor. Use when: writing a log call or adding an event; something is slow, times out, grows in memory, freezes or restarts; reading status, health, dir event, type error, dir metric or the container log; explaining a 503, 500 or 413 or a memory_stage warning; questions about workers, cores, memory limits, WEB_MAX_WORKERS or JOBS_MAX_PARALLEL; checking a host. Not for: image, Compose and deployment files (aquarium-container), commands, jobs, outside calls (aquarium-backend), caches and tables (aquarium-data), a reproducible bug (aquarium-debugging), gates and test depth (aquarium-testing).
+> **When to use:** How an Aquarium program runs and is watched: serve and its processes (Stewards, Watcher, Granian web workers, worker process), limits for module code (10 s per request, many threads and processes, bounded memory, resumable streams), logging (event enum, levels, fields, error IDs), the event table, /metrics, status, health, reading a running program, measuring first, the Regulator (two caps, emergency mode), scripts/doctor. Use when: writing a log call or adding an event; something is slow, times out, grows in memory, freezes or restarts; reading status, health, dir event, type error, dir metric or the container log; explaining a 503, 500 or 413 or a memory_stage warning; questions about workers, cores, memory limits, WEB_MAX_WORKERS or JOBS_MAX_PARALLEL; checking a host. Not for: image, Compose and deployment files (aquarium-container), commands, jobs, outside calls (aquarium-backend), caches and tables (aquarium-data), a reproducible bug (aquarium-debugging), gates and test depth (aquarium-testing).
 > **Files:** `SKILL.md`, `references/rules-logging.md`, `references/rules-processes.md`, `references/guide-diagnosis.md`, `references/guide-logging.md`, `references/guide-performance.md`, `references/guide-runtime.md`
 
 > **File:** `.agents/skills/aquarium-operations/SKILL.md`
@@ -5244,7 +5256,7 @@ the map of all skills are there. How a command, a job or a call to another servi
 | command line (`docker compose exec app <program> …`) | a call announced to the command line's Steward; ten seconds, `long` commands 600 |
 | the web's Steward (port 8080), MCP's Steward | hold and send every request again; never open a database |
 | the Watcher | measures, watches every process with a database, runs the Regulator; opens no database |
-| the Scribe | the one writer of the documents (DAT-07) |
+| the Scribe | the one writer of the documents (DAT-07) | <!-- aquarium:variant reef -->
 
 The Steward makes a worker that ends invisible to the caller: it sends the request again with the same request ID,
 and a request that changes data runs exactly once because its answer is stored in the commit of its change
@@ -5306,8 +5318,8 @@ How to name events and fields, the levels with examples, the event table, tests 
 ## 5. Metrics, status and health
 
 Measured without a line of module code: every request by route, method and status; every write transaction and lost
-try per database; every job run per command; the Stewards, the Watcher, the Regulator, memory and caches, the Scribe,
-the web vitals (LOG-13). `status` shows the machine, the Regulator, memory, caches and the last 24 hours; `health`
+try per database; every job run per command; the Stewards, the Watcher, the Regulator, memory and caches, the
+web vitals (LOG-13). `status` shows the machine, the Regulator, memory, caches and the last 24 hours; `health`
 runs the checks of the Docker health check. A module adds nothing to them in the normal case:
 
 - **A slow command is visible as its route** (`requests_*` with `route`), a slow job as its command (`job_run*`).
@@ -5324,7 +5336,7 @@ runs the checks of the Docker health check. A module adds nothing to them in the
 In this order, from the cheapest; every command also works through the API and, with the block `external-access`,
 through MCP:
 
-1. **`status`** (`--json`): version, Regulator, memory and caches, Watcher, Scribe, tools, the last 24 hours.
+1. **`status`** (`--json`): version, Regulator, memory and caches, Watcher, tools, the last 24 hours.
 2. **`dir event --level warning --since 12h`**, then **`type error <ID>`** for an error ID the user saw.
 3. **The container's log:** `docker compose logs --since 1h app | grep 'event=watcher_'` (logfmt, one line per
    event); with `log.files` on, `/config/logs/error.log` has the tracebacks.
@@ -5707,8 +5719,8 @@ of SQLite (`sqlite_commit`, `sqlite_retry`, DAT-11), measured cores and quota, w
 Regulator, the caches by their level (label `halo`) and the budgets of the memory regulator, and the stage of the memory
 emergency mode (CTR-16). Each process counts in its memory and adds its counts to a table of the core database every few
 seconds, so that the numbers are the sum over all processes (ARC-01); the last seconds of a killed process may be lost.
-What the processes without a database count, `serve`, the Stewards by their way in (label `door`: what they held, sent
-again, continued, gave up), the Watcher (what it ended and why) and the Scribe, comes from their state and count files
+What the processes without a database count, such as `serve`, the Stewards by their way in (label `door`: what they
+held, sent again, continued, gave up) and the Watcher (what it ended and why), comes from their state and count files
 (CTR-15). It is custom code, without a metrics library. The load test (QUA-14) reads it and checks that it counted every
 request. The Vue app measures its Core Web Vitals with `web-vitals` and reports them when its page hides (`POST
 /api/v1/vitals`, any account, fixed names and ratings, so that no client adds series); they count like the requests.
@@ -5771,7 +5783,7 @@ ends `serve` with the child's exit code). Then it supervises its children:
 | --- | --- |
 | the Watcher | watches every process with a database and runs the regulators (CTR-16); opens no database |
 | the command line's Steward | announces the calls of the command lines, the lines of the shell, the jobs and the runs of schedules, on a Unix socket |
-| the Scribe | the one writer of the documents (DAT-07) |
+| the Scribe | the one writer of the documents (DAT-07) | <!-- aquarium:variant reef -->
 | `web-1`, `web-2` … | one Granian with Django per web worker, WSGI, each on a Unix socket of its own (UI-02) |
 | the worker process | the clock loop and the job runner (DAT-10) |
 | MCP, with the block `external-access` | a Granian with MCP over the network on its socket (ASGI), and MCP's Steward on port 8081 (MCP-05) |
@@ -5781,8 +5793,9 @@ ends `serve` with the child's exit code). Then it supervises its children:
 
 - passes SIGTERM and SIGINT on, from its first moment, also during the migrations of its start, which roll back: the
   Stewards on the ports first, so that they take no more requests while the workers finish theirs, the Watcher, the
-  Scribe and the command line's Steward last; the worker process gives running jobs `jobs.shutdown_grace` (45 s,
-  below the `stop_grace_period` of 60 s of the deployment files) before they are stopped and marked interrupted,
+  document writer, where it is a process of its own, and the command line's Steward last; the worker process gives
+  running jobs `jobs.shutdown_grace` (45 s, below the `stop_grace_period` of 60 s of the deployment files) before they
+  are stopped and marked interrupted,
 - collects every child that ended, orphans too (it is PID 1; no `tini`),
 - restarts a crashed child with a growing pause, and ends after five restarts within ten minutes, so that Docker's
   restart policy takes over; a child the Watcher ended starts again at once and counts as no crash,
@@ -5795,8 +5808,8 @@ ends `serve` with the child's exit code). Then it supervises its children:
   reaches the Stewards and no other user does.
 
 While `serve` does not run, as with `docker compose run --rm app <command>`, the command line's parent starts a
-deputy for the length of the command: the command line's Steward, the Watcher and the Scribe. Several commands share
-one deputy; the last that ends stops it.
+deputy for the length of the command: the command line's Steward, the Watcher and the document writer, where it is
+a process of its own. Several commands share one deputy; the last that ends stops it.
 
 **The Steward.** One per way in, a Granian with one worker: the web's on the published port, sending to the web
 workers, MCP's on its port, sending to MCP's Granian. It never opens a database: its counts go to a file for
@@ -5870,16 +5883,16 @@ start time, so that a process ID used again is never taken for it. The Watcher w
    a process ended as frozen, the other overdue requests get five seconds more, as they may wait behind the write
    lock it held.
 
-A hard end has its stacks logged and the database probed at once; a probe that gets no answer means a frozen
-database, and the Watcher ends every registered process (multiwriter finishes the commits of dead processes itself)
+A hard end has its stacks logged and the database probed at once; a probe that gets no answer means a frozen database,
+and the Watcher ends every registered process (the commits of a dead process are finished or dropped by the next one)
 for their owners to start again. A slow answer is no freeze: while the kernel shows that the probe waits for a core, or
 that it or a registered process waits for the disk, the Watcher waits on, 15 seconds at most; a stopped process excuses
 nothing, as it may hold a lock for ever. A web worker whose Granian answers no more is ended, but never one that has not
 answered once since its start, nor one `serve` drains. As a last net it ends a web worker that ran for 25 hours, also
 while its answers flow: the regulator renews workers after a day, but only while the load lets it. The marks of a
-process that ended stay 30 seconds, so that the Steward reads which requests it ran. Five freezes within ten minutes
-end `serve` (`failed`), so that Docker's restart policy takes over. While a restore switches the files, the Watcher
-probes nothing and ends every registered process that is still there after five seconds (`restoring`, BAK-04).
+process that ended stay 30 seconds, so that the Steward reads which requests it ran. Five freezes within ten minutes end
+`serve` (`failed`), so that Docker's restart policy takes over. While a restore switches the files, the Watcher probes
+nothing and ends every registered process that is still there after five seconds (`restoring`, BAK-04).
 
 **Why.** One supervisor that knows every process keeps the web interface available when a job crashes, and the
 instance lock prevents two schedulers from running the same schedule twice. With every process writing the databases
@@ -6001,7 +6014,7 @@ step is `aquarium-debugging`.
 1. **`status`** (`--json` for the fields): version and image, the tools and whether each is ready, the web server
    (cores, quota, workers now and their range, the Regulator's state and last step), memory against the limit with
    pressure, the caches against their budgets, the emergency stage, the Stewards, the Watcher (processes watched,
-   unclean ends), the Scribe (waiting and failed changes), and the last 24 hours (memory at most, highest stage, most
+   unclean ends), and the last 24 hours (memory at most, highest stage, most
    jobs at once, requests).
 2. **`health`**: which check fails (`config_volume`, `data_volume`, `settings`, `program_database`, `processes`,
    `web`, `start` when the program could not even start); an `external:<name>` check is shown but never makes it
@@ -6522,7 +6535,7 @@ workers only to wait. A module gets this by calling out only through the gateway
 ## 8. Start and stop
 
 - **Start:** a short child migrates the databases and makes the one-time setup code; then the Watcher, the Stewards,
-  the Scribe, two web workers and the worker process start. While `serve` starts, `health` is unhealthy; Docker's start
+  two web workers and the worker process start. While `serve` starts, `health` is unhealthy; Docker's start
   period covers it.
 - **Stop:** `docker stop` gives 60 seconds (`stop_grace_period`). The Stewards stop taking requests first, the workers
   finish theirs, running jobs get `jobs.shutdown_grace` (45 seconds) to end their item and save their state, then they
@@ -6604,7 +6617,7 @@ area uses its tools is in the area skills (`aquarium-backend`, `aquarium-fronten
 The full table is STK-02 in [rules-stack.md](references/rules-stack.md); load it before any tool is chosen. Each row
 has the purpose, the tool, the rule of use, what it is not for, and the kind:
 
-- **Base**: always there, never asked for, never pruned (Django, Granian, SQLite with sqlite-multiwriter, the catalog,
+- **Base**: always there, never asked for, never pruned (Django, Granian, SQLite, the catalog,
   the job system, Halo, `ConfigFiles`, the file gateway, `stamina`, Apprise, Vue, Pinia Colada, Tabler's Sass with
   BootstrapVueNext, TanStack Table, ECharts, `@lucide/vue`, the test and check tools …).
 - **Building block**: shipped and tested, removed when the program does not use it (`external-access`,
@@ -6843,8 +6856,8 @@ of the user's license with the project owner's copyright line (SET-09); a progra
 `LicenseRef-Proprietary` in `pyproject.toml` and the image labels. The Aquarium template is a third-party component like every
 other: its notice "Aquarium template, MIT, Copyright (c) 2026 Andreas Manz [unclefish870]" stays in
 `THIRD_PARTY_NOTICES.md` and in the image's license collection (LIC-05), as the template's MIT license requires. The
-Vue app's "About" page shows the program's name, version and license, "Built with Aquarium" with a link, and every
-third-party license.
+Vue app's "About" page shows the program's name, version and license, "Built with Aquarium" and its variant with a link,
+and every third-party license.
 
 **Why.** The program belongs to the user, so its license is theirs to choose. Keeping the template's notice is what
 the MIT license asks for, and the "About" page makes it visible without restricting anything.
@@ -6943,7 +6956,7 @@ in CPython) and the Aquarium template itself (LIC-01). NOTICE files of Apache-2.
 collection, and so do the license text and source reference of every weak-copyleft library (LIC-02), for example
 `psycopg` (LGPL-3.0) of the block `external-db` and `jwcrypto` (LGPL-3.0-or-later) of the block `external-access`, and
 the license texts of every Rust crate and library compiled into a shipped binary. `scripts/licenses generate` writes the
-notices and the directory of the page "About" in `reference.tinydb` from one inventory; it reads only what the
+notices and the directory of the page "About" among the shipped documents from one inventory; it reads only what the
 repository and the dev container hold, never the running system, so the result is the same on every machine and
 architecture. `scripts/update_toolchain update` writes two inventories for every image architecture. The Debian packages
 come from `config/build/debian_runtime.toml`: each package with its version per architecture and the licenses its Debian
@@ -7042,7 +7055,7 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Items of a job at a time | `adaptive-concurrency`'s `Controller` behind `platform/parallel.py` (DAT-11) | only the decision; pool, order and progress stay the program's | base |
 | Schedules | the program's own clock loop in the worker process, `croniter` only in `platform/cron.py` | cron string plus short forms | base |
 | Job load | `psutil` in the adapter of the job processes, imported only by the worker that measures | share of a core and memory per job | base |
-| Internal data | SQLite (`core.sqlite` for the frame, `program.sqlite` for the modules' own data, DAT-03) through Django's ORM and sqlite-multiwriter, migrations per app (DAT-04, DAT-11, DAT-14) | the program's own information first in the database; every process writes at once, every write transaction runs again after a conflict; never plain SQLite as a fallback | base |
+| Internal data | SQLite (`core.sqlite` for the frame, `program.sqlite` for the modules' own data, DAT-03) through Django's ORM and the one database engine, migrations per app (DAT-04, DAT-11, DAT-14) | the program's own information first in the database; every process writes at once, every write transaction runs again after a conflict; never another engine as a fallback | base |
 | Other files on `/config` | `ConfigFiles` (`platform/config_files.py`), the one writer of `/config` (DAT-05, ARC-14) | atomic, relative paths, never through a symbolic link, free space checked | base |
 | Working files | the file gateway (`platform/gateways/file_gateway/`): fsspec for reading, listing, moving and removing, boltons' `AtomicSaver` for writing, pathvalidate for names (ARC-14); for a remote area webdav4 on the httpx bridge (WebDAV) and sshfs with asyncssh (SFTP) (DAT-01, UI-20) | `/data` and the external paths only through `FileArea`; the packages nowhere else | base |
 | External database | SQLAlchemy 2 (ORM for the program's own database, Core with reflection for a foreign one), Alembic, `psycopg` 3 on Debian's `libpq5`, `PyMySQL` (DAT-13) | PostgreSQL, MariaDB, MySQL, a SQLite file; only in `platform/gateways/relational_gateway/` and `adapters/sql_*.py`; silent without `DB_HOST` or a file | building block `external-db` |
@@ -7056,7 +7069,7 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Secrets in the database | `Sealer` in `app.platform.sealed` (AES-256-GCM from `cryptography`, key per purpose from the program's secret key, owner-bound, SEC-05) | every secret a module keeps in the database; never a second AES-GCM or Fernet wrapper | base |
 | Access data of users | `SecretVault` of the module `vault`, the page "My access data" (SEC-05) | what one user signs in with at another service; what every user shares is a connection (UI-20) | building block `user-secrets` |
 | Caches | Aquarium Halo through Django's cache framework: Halo 1, the blade cache, with cachetools in each process; Halo 2, the rack cache, with diskcache on a tmpfs for the container; the kept results among the documents (DAT-18) | one cache per kind of data, copies only, never pickled; kept current by versions; sized by the memory regulator | base |
-| Document-like program information | TinyDB with tinydb-smartcache, sortedcontainers for indexes and Python's `json` (`files.encode_json`); every change a changeset of whole documents (`app.platform.document_record`), written by the Scribe (DAT-07) | read in every process, written by one; every change sets or deletes a whole document | base |
+| Document-like program information | the program's documents, one file per group, behind `platform/documents.py`; every change a changeset of whole documents (`app.platform.document_record`), written by the document writer (DAT-07) | read in every process, written by one; every change sets or deletes a whole document | base |
 | Reference data | reference database from CSV seeds (DAT-09) | – | base |
 | Configuration | files in JSON, YAML and XML, TOML for the build (FMT) | values may be loaded into the database at start | base |
 | Passwords | Django (scrypt), catalog commands with secret arguments (SEC-09) | never through MCP, only in a `POST` body | base |
@@ -7701,11 +7714,12 @@ the SPDX list; a list is never extended to let a stricter license pass as a loos
 
 ## 5. The inventory, the notices and the audit
 
-`scripts/licenses generate` writes, from one inventory, `THIRD_PARTY_NOTICES.md` and the list of the page "About" in
-`reference/seed/reference.tinydb`: every Python and npm package that is shipped, the tools and files of `targets.toml`,
-the Debian runtime packages, what the runtime wheels and CPython compile in, and the Aquarium template. It reads only
-the repository and the dev container, so it gives the same result on every machine. `scripts/licenses audit` (in
-`scripts/gates verify` and `full`, and blocking the release workflow) checks every component against the policy:
+`scripts/licenses generate` writes, from one inventory, `THIRD_PARTY_NOTICES.md` and the list of the page "About" among
+the shipped documents in `reference/seed/`: every Python and npm package that is shipped, the tools and files of
+`targets.toml`, the Debian runtime packages, what the runtime wheels and CPython compile in, and the Aquarium template.
+It reads only the repository and the dev container, so it gives the same result on every machine. `scripts/licenses
+audit` (in `scripts/gates verify` and `full`, and blocking the release workflow) checks every component against the
+policy:
 
 | Message | Meaning | What to do |
 | --- | --- | --- |
@@ -7723,7 +7737,7 @@ the repository and the dev container, so it gives the same result on every machi
 | `stale [[user_decision]]` | the component is gone or now meets its license | remove the entry |
 | `stale [[native_wheel]]` / `stale [[approved_weak_copyleft]]` | the package is no longer shipped | remove the entry |
 | `[[native_wheel]] … is for A, uv.lock has B; check what the new wheel compiles in` | a compiled wheel was updated | read the new wheel's build (its CI, its bundled libraries), update `version`, the bundles and their text checksums |
-| `THIRD_PARTY_NOTICES.md is out of date`, `reference.tinydb is out of date` | a package changed without a new generate | `scripts/licenses generate` |
+| `THIRD_PARTY_NOTICES.md is out of date`, the same of the shipped documents | a package changed without a new generate | `scripts/licenses generate` |
 
 Published images also get an SBOM (syft) and the base image's source packages (REL-04, `aquarium-release`).
 
@@ -7868,8 +7882,8 @@ exists) with its license files; `[tool.uv.sources]` points only at the local fil
 `targets.toml` has its `[[file]]` entry with SHA-256 and reason; `docs/build.md` lists it with its exit condition; a
 structural test keeps the three in agreement. Fixes go into the glue code first. A package that STK-08 has changed
 inside needs none of the five grounds; it is built from the unchanged source plus one patch file, with a local version
-label and an ADR. Every update reviews whether it can return to its registry. The template's two examples are
-`adaptive-concurrency` (ground 2) and `tinydb-smartcache` (ground 3).
+label and an ADR. Every update reviews whether it can return to its registry. `docs/build.md` lists
+the template's own, such as `adaptive-concurrency` (ground 2).
 
 **Built from the source archive (ground 5).** In a disposable container from the base image, without network once the
 inputs are there: the unchanged source archive from PyPI and its build backend, both checked by SHA-256, Python from
@@ -8041,6 +8055,7 @@ in `pyproject.toml`, `python_version` of mypy and `target-version` of ruff. Then
 writes the archive entries, and `uv lock` must find wheels for both architectures for every package; a package without
 them keeps the previous Python (W5, the user decides).
 
+<!-- aquarium:begin variant reef -->
 **The SQLite inside Python.** The program's databases run through sqlite-multiwriter, tested with exactly the SQLite
 of the bundled Python: `[sqlite_multiwriter] sqlite` in `targets.toml`. Every start compares it with
 `sqlite3.sqlite_version` and refuses to start on a difference (`platform/database_engine.py`). A new Python build that
@@ -8049,6 +8064,7 @@ SQLite matches, or take the pair from a standards update that tested it. Changin
 `version` in a project is a change of the data's core: only with the user's yes and a green `scripts/gates full`. A
 version with a label such as `+patched.1` is built with the patch of its name in `config/build/patches/`: for a newer
 one, check first whether it still needs the patch (the exit condition in `docs/build.md`, STK-08).
+<!-- aquarium:end variant reef -->
 
 **Node.js, actionlint, gitleaks, syft, zizmor, oasdiff, the browser.** The version in `[tools]` (the browser follows the Playwright pin in
 `uv.lock`), then `scripts/update_toolchain update`. A Node.js major also raises what the npm packages may require;
@@ -8206,7 +8222,7 @@ in `gates fast` compare every file with a fresh rendering.
 2. **Read the code first.** The catalog, the settings definition, `ExitCode`, `Event`, the models, `blocks.toml`, the
    compose files. Never a command, key, default, path, version or number from memory.
 3. **Write plainly.** Short sentences, common words, one idea per sentence, the action first. The project's own terms
-   from the plan, the catalog and the glossary; the Aquarium names (Steward, Watcher, Scribe, Halo …) stay English in
+   from the plan, the catalog and the glossary; the Aquarium names (Steward, Watcher, Halo …) stay English in
    every language.
 4. **Show it.** A copyable command with its expected result; a Mermaid diagram where a structure or a flow is easier
    seen than read; screenshots for the interface.
@@ -9305,9 +9321,9 @@ checks; a further language adds its part the same way, under its name in itself 
 - **German as it is written, not translated word for word:** natural sentences, and the same form of address as the
   interface texts in `config/frontend/i18n/de.json` (the template's texts say "Sie"), one form throughout.
 - **What stays English** in the German part: commands, code, paths, keys, exit codes, log events, and the names of the
-  Aquarium parts (Steward, Watcher, Scribe, Regulator, Halo with its caches, Gateways, Sanctum, The Glass Wall,
-  Aquarium Core, Aquarium CLI, Deputy). They are used as German nouns: "der Watcher", "des Capacity Regulators",
-  "Web-Steward".
+  Aquarium parts (Steward, Watcher, Regulator, Halo with its caches, Gateways, Sanctum, The Glass Wall, Aquarium Core,
+  Aquarium CLI, Deputy and the names of the variant's own processes). They are used as German nouns: "der Watcher", "des
+  Capacity Regulators", "Web-Steward".
 - **`docs/glossary.md`** (DOC-07) holds every domain and technical term of the program with its name in each
   documentation language (one column per language), the one to use and the ones to avoid:
 
@@ -9656,8 +9672,8 @@ only the files that have no dependable source. A source is dependable when it ke
 address: PyPI, the npm registry, snapshot.debian.org, nodejs.org, or a vendor's release page that publishes checksums.
 An archive GitHub makes of a tag is not one: the vendor publishes no checksum for it, and GitHub does not promise the
 same bytes for ever. From the start two things are archived: Playwright's browser, because its download server makes no
-promise to keep old builds, and the source archive of sqlite-multiwriter, from which the image builds the extension
-(DAT-11), as GitHub's archive of its tag with the SHA-256 recorded at the first download; in a project also a program
+promise to keep old builds, and the source archive of an SQLite extension the image builds (DAT-11), as GitHub's
+archive of its tag with the SHA-256 recorded at the first download; in a project also a program
 or file whose source may change or vanish (REL-03).
 
 The build never reads the source packages and SBOMs.

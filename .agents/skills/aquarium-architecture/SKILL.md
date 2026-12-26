@@ -28,7 +28,7 @@ data is stored behind the ports in `aquarium-data`.
 | Place | Holds | Imports (import-linter, ARC-05) | A program adds there |
 | --- | --- | --- | --- |
 | `kernel/` | the shared vocabulary: errors, exit codes, events, `Settings`, `AppPaths`, `Requester`, paging, `FileArea` | the standard library | nothing |
-| `platform/` | services every module shares: loaders, logging, i18n, secrets, `ConfigFiles`, the Scribe, the database with multiwriter, Halo, the gateways, the tool runner, `outgoing`, `notify` | `kernel`, libraries | nothing for its business |
+| `platform/` | services every module shares: loaders, logging, i18n, secrets, `ConfigFiles`, the documents and their writer, the databases, Halo, the gateways, the tool runner, `outgoing`, `notify` | `kernel`, libraries | nothing for its business |
 | `modules/<m>/domain/` | values, rules, results and errors as frozen dataclasses and `AppError` subclasses | `kernel`, the standard library | the module's rules |
 | `modules/<m>/application/` | `use_cases/`, `ports/` (`Protocol`s), `settings.py` | its own `domain`, `kernel`, the standard library | every program function |
 | `modules/<m>/adapters/` | what fulfills the ports: Django models and stores, SQLAlchemy stores, file stores, tool wrappers, calls out | its ports and domain, `kernel`, `platform`, libraries | the module's I/O |
@@ -38,7 +38,7 @@ data is stored behind the ports in `aquarium-data`.
 | `bootstrap.py` | the composition root of Aquarium Core: builds settings, adapters and use cases and hands them to the entry points | everything | nothing (QUA-14) |
 | `project_parts.py` | `ProjectParts`: the registers a module adds to and the parts of Core it uses | everything but `bootstrap` and `entrypoints` | nothing; a part it lacks is a change of Core |
 | `wiring.py` | the project's wiring: `wire_<module>(parts)` in `WIRINGS`, `SETTINGS`, `DJANGO_APPS`, `EXTERNAL_MODELS` | everything but `bootstrap` and `entrypoints` | the wiring of every use case and adapter of its modules |
-| `__main__.py`, `processes.py`, `stewards.py`, `scribing.py`, `watching.py` | the entries of the processes, part of the composition root | – | nothing |
+| `__main__.py`, `processes.py`, `stewards.py`, `watching.py` and the like | the entries of the processes, part of the composition root | – | nothing |
 
 Domain and application import no third-party package at all
 (`test_kernel_domain_and_application_use_only_the_standard_library`). Structural tests keep Django and SQLAlchemy in

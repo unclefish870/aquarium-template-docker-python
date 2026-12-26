@@ -76,12 +76,28 @@ def text(name: str) -> str | None:
 
 def without_blocks(content: str, blocks: set[str]) -> str:
     """The text as scripts/prune leaves it: the blocks' marked lines and regions removed."""
-    return prune.without_markers(content, {("block", name) for name in blocks})
+    parts = prune.parts_of(BLOCKS, blocks)
+    return prune.without_markers(
+        content, {("block", name) for name in blocks} | {("part", name) for name in parts}
+    )
 
 
 def with_dependents(pruned_blocks: set[str]) -> set[str]:
     """The blocks that go with these: every block that requires one of them (BLK-03)."""
     return prune.with_dependents(BLOCKS, pruned_blocks)
+
+
+def goes_with(kind: str, name: str) -> set[tuple[str, str]]:
+    """The blocks and parts that go when the block or part `name` does, itself included."""
+    if kind == "part":
+        return {
+            ("part", name),
+            *(("block", one) for one in BLOCKS["part"][name].get("requires", [])),
+        }
+    blocks = with_dependents({name})
+    return {("block", one) for one in blocks} | {
+        ("part", p) for p in prune.parts_of(BLOCKS, blocks)
+    }
 
 
 def leaving(
@@ -164,3 +180,55 @@ def check_statically(root: Path) -> None:
         assert done.returncode == 0, (
             f"{' '.join(command)} in the copy:\n{done.stdout[-6000:]}\n{done.stderr[-3000:]}"
         )
+
+
+# The cores of a copy's own tests: four heavy tests run at a time (scripts/gates).
+SHARE = max(1, (os.cpu_count() or 4) // 4)
+# A commit's hooks get `GIT_INDEX_FILE` of the template; the copy keeps its own index.
+_WITHOUT_GIT = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+
+
+def run_in(root: Path, command: list[str], **env: str) -> str:
+    """Runs a program of the dev container in a copy, which must succeed; returns its output."""
+    program = shutil.which(command[0]) or command[0]
+    done = subprocess.run(  # noqa: S603 - the dev container's own programs, a list without shell
+        [program, *command[1:]],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**_WITHOUT_GIT, **env},
+    )
+    assert done.returncode == 0, (
+        f"{' '.join(command)}:\n{done.stdout[-6000:]}\n{done.stderr[-3000:]}"
+    )
+    return done.stdout
+
+
+def as_a_program(root: Path) -> Path:
+    """Makes the copy at `root` a repository with its generated documents written anew."""
+    # what the copy does not build: the interface, which the template's own build stands for
+    built = root / "src/app/entrypoints/web/static/build/vue"
+    built.mkdir(parents=True, exist_ok=True)
+    run_in(root, ["git", "init", "-q"])
+    path = f"{root / 'src'}:{root / 'scripts'}"
+    run_in(root, ["python", "scripts/generate_docs.py"], PYTHONPATH=path)
+    return root
+
+
+def passes_the_checks_of_its_interface(root: Path) -> None:
+    """Runs the type check, the linter and the unit tests of the interface in the copy at `root`."""
+    frontend = root / "frontend"
+    (frontend / "node_modules").symlink_to(ROOT / "frontend" / "node_modules")
+    npx = ["npx", "--no-install"]
+    run_in(frontend, [*npx, "vue-tsc", "--noEmit"])
+    run_in(frontend, [*npx, "eslint", "--max-warnings", "0", "."])
+    run_in(frontend, [*npx, "vitest", "run", f"--maxWorkers={SHARE}"])
+
+
+def passes_its_own_tests(root: Path, *tests: str, **env: str) -> None:
+    """Runs tests of the copy at `root`, those that need no program or machine of their own."""
+    command = ["pytest", "-q", "-p", "no:cacheprovider", "-n", str(SHARE)]
+    # The dev container's path points at the template's sources; the copy tests its own.
+    env = {**env, "PYTHONPATH": f"{root / 'src'}"}
+    run_in(root, [*command, "-m", "not heavy and not serial", *tests], **env)

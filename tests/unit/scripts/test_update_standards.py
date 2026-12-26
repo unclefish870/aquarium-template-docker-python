@@ -359,6 +359,7 @@ def test_parse_release_list_ignores_drafts_and_toolchain_tags() -> None:
     assert [r.tag for r in parsed] == ["v1.1.0"]
 
 
+@pytest.mark.texts
 def test_shell_wrapper_runs_help_in_dev_container() -> None:
     wrapper = ROOT / "scripts" / "update_standards"
     result = subprocess.run(  # noqa: S603 - a fixed command line of the test
@@ -540,7 +541,8 @@ def test_extract_changelog_range_reads_git_cliff_headings(tmp_path: Path) -> Non
 def _variants_template(root: Path, version: str, code: str, *, variants: bool) -> Path:
     """A template with a file of the core and a store, with the variants or from before them."""
     _make_template(root, version)
-    folders = {"reef": "variants/reef/", "lagoon": "variants/lagoon/"} if variants else {"": ""}
+    names = ("reef", "lagoon")
+    folders = {name: f"{prune.VARIANTS_DIR}/{name}/" for name in names} if variants else {"": ""}
     manifest = BLOCKS_TEMPLATE.replace('"config/build/**"', '"config/build/**", "src/core.py"')
     for name, folder in folders.items():
         _write(root, f"{folder}src/store.py", f"{name or 'reef'} store {code}\n")

@@ -5,7 +5,7 @@ Each world of data has its tool, and its packages are imported only in the place
 | World | Tool | Place |
 | --- | --- | --- |
 | files on `/data` and the external paths | fsspec, boltons, pathvalidate | file gateway (DAT-01) |
-| an external relational database | SQLAlchemy, Alembic, psycopg, PyMySQL | its gateway (DAT-13) |
+| an external relational database | SQLAlchemy, Alembic, the drivers | its gateway (DAT-13) |
 | the program's documents | the variant's store | `platform/documents.py` (DAT-07) |
 | services outside the program | httpx2 | `platform/outgoing.py` (UI-20) |
 | notifications | Apprise | `platform/notify.py` (UI-16) |
@@ -35,8 +35,10 @@ TOOLS = {
     "pathvalidate": "the file gateway",
     "sqlalchemy": "the relational database gateway",
     "alembic": "the relational database gateway",
-    "psycopg": "the relational database gateway",
-    "pymysql": "the relational database gateway",
+    # aquarium:begin block external-db
+    "psycopg": "the relational database gateway",  # aquarium:part database-servers
+    "pymysql": "the relational database gateway",  # aquarium:part database-servers
+    # aquarium:end block external-db
     "tinydb": "the documents",  # aquarium:variant reef
     "tinydb_smartcache": "the documents",  # aquarium:variant reef
     "httpx2": "the one way out",
@@ -48,7 +50,16 @@ TOOLS = {
     "webdav4": "the WebDAV adapter of the file gateway",
 }
 _FILES = frozenset({"fsspec", "boltons", "pathvalidate"})
-_DATABASES = frozenset({"sqlalchemy", "alembic", "psycopg", "pymysql"})
+_DATABASES = frozenset(
+    {
+        "sqlalchemy",
+        "alembic",
+        # aquarium:begin block external-db
+        "psycopg",  # aquarium:part database-servers
+        "pymysql",  # aquarium:part database-servers
+        # aquarium:end block external-db
+    }
+)
 # Where each tool may be imported: a folder ends with `/`, a pattern holds `*`.
 PLACES: dict[str, frozenset[str]] = {
     "src/app/platform/gateways/file_gateway/": _FILES,
@@ -138,10 +149,15 @@ def test_the_tool_check_finds_each_breach() -> None:
     )
     assert tool_findings("src/app/modules/example/adapters/sql_runs.py", {"sqlalchemy.orm"}) == []
     assert tool_findings("src/app/modules/example/adapters/area_files.py", {"fsspec"})
+    # aquarium:begin block external-db
+    # aquarium:begin part database-servers
     assert tool_findings("src/app/modules/example/adapters/sql_runs.py", {"psycopg"})
+    assert tool_findings("src/app/entrypoints/cli/run.py", {"psycopg"})
+    # aquarium:end part database-servers
+    # aquarium:end block external-db
     assert tool_findings("src/app/modules/example/adapters/sql_runs.py", {"alembic.op"})
     assert tool_findings("src/app/modules/example/adapters/django_runs.py", {"sqlalchemy"})
-    assert tool_findings("src/app/entrypoints/cli/run.py", {"psycopg"})
+    assert tool_findings("src/app/entrypoints/cli/run.py", {"alembic.op"})
     assert tool_findings("src/app/modules/example/domain/run.py", {"alembic.op"})
     assert tool_findings("src/app/modules/system/adapters/sqlite_dump.py", {"sqlalchemy"})
     # aquarium:begin variant reef
@@ -320,7 +336,7 @@ def test_the_area_checks_find_an_area_of_their_own() -> None:
 # Every external database is a backend of the relational database gateway.
 
 # aquarium:begin block external-db
-# What makes a connection to a database of SQLAlchemy or psycopg.
+# What makes a connection to a database, of SQLAlchemy or a driver.
 _ENGINE_MAKERS = frozenset(
     {"create_engine", "create_async_engine", "engine_from_config", "create_pool_from_url"}
 )
@@ -382,7 +398,7 @@ _NO_WAY = frozenset(
         *TOOLS,
         "django",
         "sqlite3",
-        "diskcache",
+        "diskcache",  # aquarium:part rack-cache
         "socket",
         "http",
         "urllib",

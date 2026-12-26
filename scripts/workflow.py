@@ -88,9 +88,8 @@ _MUTATION_SHARDS = [
     "frontend-5/6",
     "frontend-6/6",
 ]
-# The parts of `check` after a merge to the template: everything but the pruned program, which the
-# release pull request runs; ten parts on each architecture, 20 jobs within the 20 GitHub runs at
-# once (MAINTAINING.md).
+# The parts of `check` after a merge to the template: everything, so also what a branch left out as
+# its change could not reach it (QUA-14); ten parts on each architecture (MAINTAINING.md).
 _MERGE_PARTS = (
     "static",
     "unit-1/2",
@@ -103,6 +102,10 @@ _MERGE_PARTS = (
     "image-app",
     "image-gateways",
 )
+# ... and on x86-64 alone the copies of the program without some of its parts (tests/template/) and
+# the audits: what they check does not depend on the architecture. GitHub runs 20 jobs at once;
+# these start as soon as the short ones ended.
+_MERGE_PARTS_ONCE = ("pruned-1/3", "pruned-2/3", "pruned-3/3", "audits")
 # The test packages of a project (QUA-14, config/build/gates.toml).
 _PACKAGES = ("light", "standard", "heavy", "complete")
 # The preinstalled tools of GitHub's runners that no job uses: removed when the disk is short.
@@ -256,7 +259,7 @@ def plan() -> int:
     """Prints the plan's outputs, one `name=value` per line, from the run's variables.
 
     The template's three stages (MAINTAINING.md): every pull request the short check; a push to
-    main, after a merge, `check` over everything but the pruned program; the pull request of a
+    main, after a merge, `check` over everything; the pull request of a
     release `X.Y.Z` of the repository itself, never of a release candidate, `full` and the whole
     mutation suite. Other pushes run nothing there.
     """
@@ -289,15 +292,18 @@ def plan() -> int:
         pr_chosen = chosen
     full_parts = ("checks", "tests", "browser", "image")
     full_matrix = [{**entry, "part": part} for entry in pr_chosen for part in full_parts]
+    merge = is_template and is_main_push
     parts = _check_parts(
         short_check=short_check,
-        merge=is_template and is_main_push,
+        merge=merge,
         profile=profile,
         is_template=is_template,
     )
     check_matrix = [{**entry, "part": part} for entry in pr_chosen for part in parts]
 
-    mutation = next((r for r in pr_chosen if r["arch"] == "x86_64"), pr_chosen[0])
+    one_arch = next((r for r in pr_chosen if r["arch"] == "x86_64"), pr_chosen[0])
+    if merge:
+        check_matrix += [{**one_arch, "part": part} for part in _MERGE_PARTS_ONCE]
     # A project mutates only the changed files, and only when its package has it (QUA-11); the
     # whole suite in shards runs only for the template itself, in its release pull request and by
     # hand, never after a merge.
@@ -320,8 +326,8 @@ def plan() -> int:
         "arch_matrix": json.dumps(pr_chosen),
         "check_matrix": json.dumps(check_matrix),
         "full_matrix": json.dumps(full_matrix),
-        "mutation_runner": mutation["runner"],
-        "mutation_arch": mutation["arch"],
+        "mutation_runner": one_arch["runner"],
+        "mutation_arch": one_arch["arch"],
         "mutation_all": _flag(mutation_all),
         "mutation_matrix": json.dumps(_MUTATION_SHARDS if mutation_all else ["all"]),
         "can_write_cache": _flag(event_name != "pull_request" or pr_head == repo),

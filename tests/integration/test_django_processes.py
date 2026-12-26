@@ -87,7 +87,7 @@ def test_every_child_of_serve_sets_django_up_for_the_programs_database(
 def test_every_process_checks_the_config_volume_also_the_children_of_serve(
     paths: AppPaths,
 ) -> None:
-    """CTR-13, DAT-18: like the rack cache, also where the data volume is left to `serve`."""
+    """CTR-13: like the folders in memory, also where the data volume is left to `serve`."""
     paths.config.mkdir(parents=True, exist_ok=True)
     paths.config.chmod(0o500)
     try:

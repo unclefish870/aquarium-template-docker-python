@@ -1,14 +1,14 @@
 """`/metrics` (LOG-13): the program's measurements as plain text, for administrators.
 
 The text format is the one Prometheus reads (`# TYPE` lines, one sample per line), written by hand
-without a metrics library. The counters of requests, SQLite commits and the rack cache's waits
-come from the core database, summed over every process (platform/metrics.py); the queue from the
-job table; cores, workers, threads and the memory emergency mode from the state file of `serve`
-(CTR-15, CTR-16); what each steward sent again, held and gave up on from its counts, by way in
-(DAT-11, entrypoints/web/steward.py); what the watcher found and ended, and what its capacity and
-memory regulators decided (CTR-15, CTR-16, entrypoints/watcher.py); what `/config` holds is
-measured at each call (DAT-17); the Core Web Vitals come from the browsers through `/api/v1/vitals`.
-The load test (QUA-14) reads it. Names start with the program's name, durations are in seconds. The
+without a metrics library. The counters of requests, SQLite commits and the like come from the core
+database, summed over every process (platform/metrics.py); the queue from the job table; cores,
+workers, threads and the memory emergency mode from the state file of `serve` (CTR-15, CTR-16); what
+each steward sent again, held and gave up on from its counts, by way in (DAT-11,
+entrypoints/web/steward.py); what the watcher found and ended, and what its capacity and memory
+regulators decided (CTR-15, CTR-16, entrypoints/watcher.py); what `/config` holds is measured at
+each call (DAT-17); the Core Web Vitals come from the browsers through `/api/v1/vitals`. The load
+test (QUA-14) reads it. Names start with the program's name, durations are in seconds. The
 connections to services outside the program, such as the external database, are probed at each call.
 """
 
@@ -59,6 +59,7 @@ _COUNTED = {
         "sqlite_retries",
         "Tries of write transactions lost against other writers, and the time they cost.",
     ),
+    # aquarium:begin part rack-cache
     "cache_wait": (
         "cache_waits",
         "Operations of the rack cache that waited for a locked shard, and their time.",
@@ -67,6 +68,7 @@ _COUNTED = {
         "cache_refused",
         "Entries of the rack cache the program never wrote, refused and removed (DAT-18).",
     ),
+    # aquarium:end part rack-cache
 }
 
 
@@ -340,8 +342,10 @@ def _memory(prefix: str, memory: MemoryState) -> Iterator[str]:
         ("memory_budget_generation", "Counts up with every new budget.", memory.generation),
         ("memory_aim_bytes", "The need the memory regulator aims at.", memory.aim),
         ("memory_reserve_bytes", "Kept free for the web's steward.", memory.reserve),
+        # aquarium:begin part rack-cache
         ("cache_tmpfs_bytes", "The tmpfs of the rack cache: its ceiling.", memory.tmpfs),
         ("cache_rack_most_bytes", "The most the rack cache may hold.", memory.rack_most),
+        # aquarium:end part rack-cache
         (
             "memory_reclaimable_bytes",
             "What the caches hold above their least.",
@@ -459,21 +463,25 @@ def _regulator(prefix: str, capacity: CapacityState) -> Iterator[str]:
 
 
 def _operation(prefix: str, server: ServerStatus | None) -> Iterator[str]:
-    """The caps of the environment, `/dev/shm` and the entries of the rack cache (CTR-16)."""
+    """The caps of the environment, `/dev/shm` and the caches (CTR-16)."""
     if server is None:
         return
     values: list[tuple[str, str, float | None]] = [
         (
             "web_workers_most",
-            "The most web workers the regulator starts: one per core, or WEB_MAX_WORKERS.",
+            "The most web workers the regulator starts: one per core, or fewer with a cap.",
             server.workers_most,
         ),
+        # aquarium:begin part worker-limit
         ("web_workers_ceiling", "The cap of WEB_MAX_WORKERS.", server.workers_ceiling),
+        # aquarium:end part worker-limit
         ("jobs_most", "The most jobs at a time: 8, or JOBS_MAX_PARALLEL.", server.jobs_most),
         ("jobs_ceiling", "The cap of JOBS_MAX_PARALLEL.", server.jobs_ceiling),
         ("shm_bytes", "The size of /dev/shm, where the database engine maps.", server.shm_size),
         ("shm_used_bytes", "What the database engine's files take of it.", server.shm_used),
+        # aquarium:begin part rack-cache
         ("cache_rack_entries", "The entries of the rack cache.", server.cache_entries),
+        # aquarium:end part rack-cache
     ]
     for name, description, value in values:
         if value is not None:

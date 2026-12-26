@@ -873,8 +873,18 @@ def lay_out_update(
 
 
 def _apply_from_dir(
-    root: Path, template: Path, *, dry_run: bool, allow_same: bool = False
+    root: Path, source: Path, *, dry_run: bool, allow_same: bool = False
 ) -> UpdateReport:
+    """Applies the template at `source`, as the project's variant has it."""
+    if checksum_errors := verify_all_skill_checksums(source):
+        raise ValueError(
+            f"template skill checksum verification failed: {'; '.join(checksum_errors)}"
+        )
+    with prune.as_variant(source, prune.project_variant(root)) as template:
+        return _apply_template(root, template, dry_run=dry_run, allow_same=allow_same)
+
+
+def _apply_template(root: Path, template: Path, *, dry_run: bool, allow_same: bool) -> UpdateReport:
     project_cfg = load_standards(root)
     template_cfg = load_standards(template)
     kind = classify_change(project_cfg.version, template_cfg.version)
@@ -884,11 +894,6 @@ def _apply_from_dir(
         return UpdateReport(
             old_version=project_cfg.version, new_version=template_cfg.version, kind=kind
         )
-    if checksum_errors := verify_all_skill_checksums(template):
-        raise ValueError(
-            f"template skill checksum verification failed: {'; '.join(checksum_errors)}"
-        )
-
     proj_manifest = prune.load_manifest(root)
     tpl_manifest = prune.load_manifest(template)
     removed_markers, active_pointers, skipped_pointers = _pruned_markers(
@@ -908,12 +913,10 @@ def _apply_from_dir(
     )
 
     # Skill files stay exact (SHA256SUMS protects them, PRI-06); a skill the template dropped goes,
-    # and so does the skill of a block the project pruned, with its pointer (BLK-03), and that of
-    # another variant.
+    # and so does the skill of a block the project pruned, with its pointer (BLK-03). Those of
+    # another variant are not in `template`.
     pruned_blocks = set(tpl_manifest.get("block", {})) - set(proj_manifest.get("block", {}))
-    others = set(prune.variant_names(tpl_manifest)) - {prune.project_variant(root)}
     away = prune.block_skills(tpl_manifest, pruned_blocks)
-    away |= prune.variant_skills(tpl_manifest, others)
     template_skills = [rel for rel in skill_dirs(template) if rel.name not in away]
     for rel in template_skills:
         _sync_tree(root, template, rel, report, dry_run=dry_run, removed_markers=set())

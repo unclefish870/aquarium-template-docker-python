@@ -113,8 +113,8 @@ def test_the_memory_regulator_shows_its_budget_caches_and_steps() -> None:
             need=900,
             aim=800,
             reserve=50,
-            tmpfs=4000,
-            rack_most=2000,
+            tmpfs=4000,  # aquarium:part rack-cache
+            rack_most=2000,  # aquarium:part rack-cache
             reclaimable=30,
             exhausted=True,
             caches={"blade": {"used": 70, "budget": 80, "units": 2, "hits": 5, "misses": 1}},
@@ -129,8 +129,10 @@ def test_the_memory_regulator_shows_its_budget_caches_and_steps() -> None:
     assert samples["myprog_memory_budget_generation"] == "4"
     assert samples["myprog_memory_aim_bytes"] == "800"
     assert samples["myprog_memory_reserve_bytes"] == "50"
+    # aquarium:begin part rack-cache
     assert samples["myprog_cache_tmpfs_bytes"] == "4000"
     assert samples["myprog_cache_rack_most_bytes"] == "2000"
+    # aquarium:end part rack-cache
     assert samples["myprog_memory_reclaimable_bytes"] == "30"
     assert samples["myprog_memory_caches_exhausted"] == "1"
     assert samples["myprog_memory_other_bytes"] == "830"
@@ -163,20 +165,21 @@ def test_each_steward_s_limit_by_the_memory_has_its_door() -> None:
     ]
 
 
-def test_the_caps_dev_shm_and_the_rack_cache_s_entries_are_gauges() -> None:
+def test_the_caps_dev_shm_and_the_shared_entries_are_gauges() -> None:
     server = ServerStatus(
         True, 4, None, 2, 2, 4, 32, 40, 0, 900, 1000, 1.0,
-        workers_most=3, workers_ceiling=3, jobs_most=8, shm_size=1 << 30, shm_used=4096,
-        cache_entries=12,
+        workers_most=3, jobs_most=8, shm_size=1 << 30, shm_used=4096,
+        workers_ceiling=3,  # aquarium:part worker-limit
+        cache_entries=12,  # aquarium:part rack-cache
     )  # fmt: skip
     lines = list(_operation("myprog", server))
     samples = _samples(lines)
     assert samples["myprog_web_workers_most"] == "3"
-    assert samples["myprog_web_workers_ceiling"] == "3"
+    assert samples["myprog_web_workers_ceiling"] == "3"  # aquarium:part worker-limit
     assert samples["myprog_jobs_most"] == "8"
     assert "myprog_jobs_ceiling" not in samples  # no JOBS_MAX_PARALLEL
     assert samples["myprog_shm_bytes"] == str(1 << 30)
     assert samples["myprog_shm_used_bytes"] == "4096"
-    assert samples["myprog_cache_rack_entries"] == "12"
+    assert samples["myprog_cache_rack_entries"] == "12"  # aquarium:part rack-cache
     assert "# TYPE myprog_shm_bytes gauge" in lines
     assert list(_operation("myprog", None)) == []

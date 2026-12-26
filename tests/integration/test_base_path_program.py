@@ -255,7 +255,17 @@ def test_the_manifest_names_the_app_below_the_base_path(below: Browser) -> None:
 
 
 # aquarium:end block installable-app
-@pytest.mark.parametrize("taken", ["/app", "/api", "/static", "/health", "/.well-known", "/login"])
+@pytest.mark.parametrize(
+    "taken",
+    [
+        "/app",
+        "/api",
+        "/static",
+        "/health",
+        "/.well-known",  # aquarium:block external-access
+        "/login",
+    ],
+)
 def test_a_base_path_that_begins_like_an_address_of_the_program_stops_the_start(
     web: WebFactory, taken: str
 ) -> None:

@@ -5,10 +5,18 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 # What is counted: answered requests, the write transactions of SQLite with their time to the
-# commit, their tries lost against other writers, the operations of the rack cache that waited
-# for a locked shard, and what the browsers measured of the Vue app (Core Web Vitals).
+# commit, their tries lost against other writers, and what the browsers measured of the Vue app
+# (Core Web Vitals).
+# aquarium:begin part rack-cache
+# Also the operations of the rack cache that waited for a locked shard, and what it refused.
+# aquarium:end part rack-cache
 type MetricName = Literal[
-    "request", "sqlite_commit", "sqlite_retry", "cache_wait", "cache_refused", "web_vital"
+    "request",
+    "sqlite_commit",
+    "sqlite_retry",
+    "cache_wait",  # aquarium:part rack-cache
+    "cache_refused",  # aquarium:part rack-cache
+    "web_vital",
 ]
 
 
