@@ -81,6 +81,12 @@ pinned() {  # section: its version in targets.toml, as a pattern; a release cand
     inside && $1 == "version" { gsub(/"/, "", $3); gsub(/\./, "\\.", $3); print $3; exit }' config/build/targets.toml
 }
 
+family() {  # the name of Aquarium with the variant the setup chose, such as Aquarium Reef; the template has none yet
+  awk '/^\[/ { inside = ($0 == "[standards]") }
+    inside && $1 == "variant" { gsub(/"/, "", $3); name = " " toupper(substr($3, 1, 1)) substr($3, 2) }
+    END { print "Aquarium" name }' config/build/targets.toml
+}
+
 installed() {  # image [pull]: its Debian packages as name_version_architecture, the epoch left out like in file names
   docker run --rm --pull "${2:-never}" --network none --entrypoint dpkg-query "$1" \
     -W -f '${Package}_${Version}_${Architecture}\n' | sed 's/_[0-9]*:/_/' | sort
@@ -125,7 +131,7 @@ debs_marked() {  # CTR-05: every package the image adds to its base is in the gr
 }
 
 check "version from pyproject.toml, Aquarium's and Python's from targets.toml" 0 \
-  "^$name $version \(Aquarium $(pinned standards), Python $(pinned python)\)\$" app --version
+  "^$name $version \($(family) $(pinned standards), Python $(pinned python)\)\$" app --version
 check "the program's command has its name (CTR-10)" 0 "^$name $version " \
   docker run --rm --pull never --network none --entrypoint "$name" "$image" --version
 check "every Debian package added comes with the group runtime" 0 "added: [1-9]" debs_marked

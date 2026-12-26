@@ -14,7 +14,7 @@ body:
     attributes:
       label: Aquarium version
       description: "`[standards].version` in `config/build/targets.toml`."
-      placeholder: "1.5.0-rc.1"
+      placeholder: "1.5.0-rc.2"
     validations:
       required: true
   - type: input
