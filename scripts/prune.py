@@ -64,13 +64,14 @@ _PROJECT_CONCURRENCY = (
 _MARK = "aquarium:"
 # Matches single-line and region markers for blocks, optional languages, pointer files, variants and
 # the parts that not every variant has, and the nameless ones of the parts of a document that speak
-# only about the template (SET-04). These stand only in Markdown and only as a whole HTML comment,
-# so that a text naming them is none.
+# only about the template (SET-04). These stand only as a whole HTML comment, or in a script as a
+# whole line of comment around a region, so that a text naming them is none.
 MARKER = re.compile(
     r"aquarium:(begin|end) (block|language|pointer|part|variant) ([\w-]+)"
     r"|aquarium:(block|language|pointer|part|variant) ([\w-]+)"
     r"|<!-- aquarium:(begin|end) (template) -->"
     r"|<!-- aquarium:(template) -->"
+    r"|(?m:^[ \t]*# aquarium:(begin|end) template[ \t]*$)"
 )
 # A line for the programs that lack a part, where they need another line in its place: a comment in
 # the template, which a program without the part gets as a line of its own.
@@ -454,8 +455,8 @@ def _tag_of(found: re.Match[str]) -> tuple[str, tuple[str, str]]:
         return found.group(1), (found.group(2), found.group(3))
     if found.group(4):
         return "line", (found.group(4), found.group(5))
-    if found.group(6):
-        return found.group(6), TEMPLATE_MARKER
+    if action := found.group(6) or found.group(9):
+        return action, TEMPLATE_MARKER
     return "line", TEMPLATE_MARKER
 
 

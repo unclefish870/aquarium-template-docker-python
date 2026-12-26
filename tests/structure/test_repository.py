@@ -31,7 +31,6 @@ from app.kernel.paths import AppPaths
 from app.platform.i18n import load_texts
 from blocks import (
     BLOCKS,
-    MARKER,
     ROOT,
     TEMPLATE,
     files,
@@ -132,22 +131,31 @@ def test_block_markers_are_balanced_and_name_real_blocks() -> None:
             _check_markers(name, content)
 
 
-def test_only_the_documents_mark_what_speaks_about_the_template() -> None:
-    """SET-04: the template's own parts are Markdown in `docs/` and the switch in `AGENTS.md`."""
-    marked = {
-        name
-        for name in files()
-        if (content := text(name)) is not None
-        for line in content.splitlines()
-        if any(tag == prune.TEMPLATE_MARKER for _, tag in prune.markers_in(line))
-    }
-    assert (
-        sorted(name for name in marked if not name.startswith("docs/") and name != "AGENTS.md")
-        == []
-    )
+# A line that is nothing but a marker of the template, or ends with one, in any kind of comment.
+_TEMPLATE_LINE = re.compile(r"(?:^\W*|(?:#|//|/\*|--)\s*)aquarium:(?:(?:begin|end) )?template\W*$")
+
+
+def test_only_documents_and_the_gates_mark_what_only_the_template_has() -> None:
+    """SET-04: Markdown in `docs/`, the switch in `AGENTS.md` and the parts of `scripts/gates`.
+
+    In a form that scripts/prune.py knows: any other one would stay in every project.
+    """
+    marked: set[str] = set()
+    unknown: list[str] = []
+    for name in files():
+        for number, line in enumerate((text(name) or "").splitlines(), 1):
+            if any(tag == prune.TEMPLATE_MARKER for _action, tag in prune.markers_in(line)):
+                marked.add(name)
+            elif _TEMPLATE_LINE.search(line):
+                unknown.append(f"{name}:{number}: {line.strip()}")
+    assert unknown == []
+    others = {"AGENTS.md", "scripts/gates"}
+    assert sorted(name for name in marked - others if not name.startswith("docs/")) == []
     # The setup removed them in a project; the template marks at least these outside any block
     # (SET-11), and a copy without a block lost what that block's lines carried.
-    assert ({"docs/installation.md", "docs/faq.md", "AGENTS.md"} if TEMPLATE else set()) <= marked
+    least = {"docs/installation.md", "docs/faq.md", *others}
+    assert (least if TEMPLATE else set()) <= marked
+    assert TEMPLATE or not marked
 
 
 _SHELL_FUNCTION = re.compile(r"^([a-z_][a-z0-9_]*)\(\) \{", re.MULTILINE)
@@ -166,10 +174,9 @@ def test_no_shell_script_calls_a_function_its_pruned_copy_lost() -> None:
         if content is None or not content.startswith("#!/usr/bin/env bash"):
             continue
         defined = set(_SHELL_FUNCTION.findall(content))
-        for found in MARKER.finditer(content):
-            if found.group(1) != "begin":
+        for action, tag in prune.markers_in(content):
+            if action != "begin":
                 continue
-            tag = (found.group(2), found.group(3))
             pruned = prune.without_markers(content, {tag})
             read = subprocess.run(
                 ["bash", "-n"],  # noqa: S607 - bash from PATH reads the script and runs nothing

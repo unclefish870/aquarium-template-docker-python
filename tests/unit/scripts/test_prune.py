@@ -924,6 +924,17 @@ def test_a_line_with_several_markers_goes_when_any_of_them_goes() -> None:
     assert prune.markers_in(f"<!-- {_M}templates -->") == []
 
 
+def test_a_script_marks_what_only_the_template_has_with_whole_lines_of_comment() -> None:
+    """SET-04: the region goes with its two lines, also indented; a comment naming it is none."""
+    kept = f"one\n# The region from {_M}begin template on\n"
+    region = f"  # {_M}begin template\n  two\n  # {_M}end template\n"
+    assert prune.without_markers(kept + region + "three\n", {prune.TEMPLATE_MARKER}) == (
+        kept + "three\n"
+    )
+    assert prune.without_markers(kept + region, {("block", "alpha")}) == kept + region
+    assert prune.markers_in(f"two  # {_M}begin template") == []
+
+
 MINI_NESTED = f"""\
 KEEP = 1
 # {_M}begin block alpha
