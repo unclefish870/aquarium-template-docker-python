@@ -130,7 +130,8 @@ def copies(manifest: dict[str, Any]) -> list[Copy]:
         (),
         (
             f"{VARIANT}::test_a_program_without_the_parts_passes_its_own_tests",
-            f"{VARIANT}::test_a_program_without_the_parts_passes_its_integration_tests",
+            f"{VARIANT}::test_a_program_without_the_parts_passes_its_integration_tests[1]",
+            f"{VARIANT}::test_a_program_without_the_parts_passes_its_integration_tests[2]",
         ),
         VARIANT,
         PACKAGES,

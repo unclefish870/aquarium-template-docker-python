@@ -123,7 +123,7 @@ services:
   mysql:
     profiles: [mysql]
     # By digest from its official image (config/build/targets.toml [mysql]).
-    image: mysql:9.7.4@sha256:b0007ee20ed1ad58819dda860ec0c5959bb649f2bcfaf5f772ba568a7b950afb
+    image: mysql:9.7.4@sha256:5f4a2cb7e07ec00c119d129fea05b4f6013017ff1967eec9754c33dbb076be96
     user: "999:999"
     read_only: true
     tmpfs:
