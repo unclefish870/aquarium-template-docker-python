@@ -59,9 +59,10 @@ Each of them but `rule_form.py`, which only checks, has `--check`, which changes
 
 ## Markers
 
-- A template marker is always the whole HTML comment, `aquarium:template` at the end of a line or
+- In Markdown a template marker is always the whole HTML comment, `aquarium:template` at the end of a line or
   `aquarium:begin template` … `aquarium:end template`, and appears only in `docs/` and in section 0 of `AGENTS.md`
-  (SET-04). A marker without a name would also match every mention in the text of skills and rules.
+  (SET-04). A marker without a name would also match every mention in the text of skills and rules. In
+  `scripts/gates` the two markers of a region are `#` comments, each alone on its line.
 - A marked region in Markdown is set like the existing ones: the marker right at its paragraph, the blank line inside
   the region, so that removing it leaves no two blank lines.
 - The structural tests with expectations about marked files also run in the pruned copies, where the lines of the

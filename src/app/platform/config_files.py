@@ -88,6 +88,20 @@ class ConfigFiles:
         safe_walk.parts(relative)
         return relative
 
+    def status(self, relative: str | PurePosixPath) -> os.stat_result | None:
+        """Size and times of a regular file; `None` if there is none, or a link in its place.
+
+        One look instead of `is_file()` and then `stat()`: another process may remove or move the
+        file between the two.
+        """
+        *folders, name = self._steps(relative)
+        try:
+            with self._folder(folders, create=False) as parent:
+                found = os.stat(name, dir_fd=parent, follow_symlinks=False)
+        except FileNotFoundError, NotADirectoryError:
+            return None
+        return found if stat.S_ISREG(found.st_mode) else None
+
     def write(
         self,
         relative: str | PurePosixPath,
@@ -273,6 +287,16 @@ class ConfigFiles:
                 os.unlink(name, dir_fd=parent)
         except FileNotFoundError:
             if not missing_ok:
+                raise
+
+    def remove_empty(self, relative: str | PurePosixPath) -> None:
+        """Removes a folder only if nothing is in it; one that is in use or gone is fine."""
+        *folders, name = self._steps(relative)
+        try:
+            with self._folder(folders, create=False) as parent:
+                os.rmdir(name, dir_fd=parent)
+        except OSError as error:
+            if error.errno not in {errno.ENOTEMPTY, errno.EEXIST, errno.ENOENT}:
                 raise
 
     def remove_tree(self, relative: str | PurePosixPath) -> None:

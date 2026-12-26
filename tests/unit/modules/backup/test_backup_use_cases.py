@@ -64,6 +64,7 @@ from app.platform.restore_handover import CALLER, Handover
 from app.platform.results import FILE as RESULTS
 from app.platform.results import KeptResults
 from app.platform.signing import KEY_FILE, SigningKey
+from app.platform.volumes import PROBE_PREFIX
 from conftest import logged
 from kept_results import results_in
 
@@ -245,6 +246,78 @@ def test_a_backup_holds_the_data_without_logs_and_locks(
     created = next(r for r in events.records if r.msg is Event.BACKUP_CREATED)
     assert vars(created)["files"] == 2
     assert sorted(p.name for p in volumes.backups.iterdir()) == [report.name]
+
+
+def test_the_probe_of_a_starting_process_is_no_data_of_a_backup_or_a_restore(
+    volumes: Volumes,
+) -> None:
+    """CTR-13: every start checks the volume with a file of its own, also beside a backup.
+
+    Copied, it would come back with every restore; moved aside by one, the start would be refused.
+    """
+    probe = volumes.config / f"{PROBE_PREFIX}x1y2"
+    probe.write_bytes(bytes(16))
+    name = volumes.create().name
+    files = [f.path for f in volumes.archives.manifest(name).files]
+    assert files == ["core.sqlite", "settings/notes.xml"]
+    assert volumes.source.size()[0] == len(files)
+    assert probe.name not in volumes.source.current()
+    volumes.restore()(name)
+    assert probe.exists()
+
+
+def test_a_file_that_goes_while_the_backup_measures_counts_as_nothing(
+    volumes: Volumes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another process may remove its file between the listing and the look at its size."""
+    before = volumes.source.size()
+    listed = LocalData._files
+
+    def one_gone(self: LocalData) -> Iterator[Path]:
+        yield from listed(self)
+        yield volumes.config / "gone.txt"
+
+    monkeypatch.setattr(LocalData, "_files", one_gone)
+    assert volumes.source.size() == before
+    assert volumes.create().created
+
+
+def test_an_archive_delivered_during_a_list_is_listed_all_the_same(
+    volumes: Volumes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The delivery moves the local copy to `sent/`, also while another process lists."""
+    name = volumes.create().name
+    (volumes.backups / name).unlink()  # only the local copy is left
+    outbox = volumes.config / "outbox" / "backups"
+    (outbox / "sent" / name).rename(outbox / name)
+
+    def then_delivered(listed: Callable[[Outbox], tuple[str, ...]]) -> Callable[[Outbox], Any]:
+        def names(self: Outbox) -> tuple[str, ...]:
+            found = listed(self)
+            if (outbox / name).exists():
+                (outbox / name).rename(outbox / "sent" / name)
+            return found
+
+        return names
+
+    monkeypatch.setattr(Outbox, "waiting", then_delivered(Outbox.waiting))
+    monkeypatch.setattr(Outbox, "sent", then_delivered(Outbox.sent))
+    assert [(info.name, info.waiting) for info in volumes.archives.list()] == [(name, False)]
+
+
+def test_an_archive_delivered_before_its_download_begins_is_sent_all_the_same(
+    volumes: Volumes,
+) -> None:
+    """The answer opens the file only once it is sent; the worker may deliver it before."""
+    name = volumes.create().name
+    content = (volumes.backups / name).read_bytes()
+    (volumes.backups / name).unlink()
+    outbox = volumes.config / "outbox" / "backups"
+    (outbox / "sent" / name).rename(outbox / name)
+    download = volumes.archives.download(name)
+    (outbox / name).rename(outbox / "sent" / name)
+    with download.read(5, None) as file:
+        assert file.read() == content[5:]
 
 
 def test_a_file_kept_out_is_not_backed_up_and_a_restore_keeps_the_current_one(
@@ -564,6 +637,27 @@ def test_an_entry_that_vanishes_before_it_is_moved_aside_is_no_failure(
     assert "core.sqlite-shm" in seen  # listed, gone by the time it was moved aside
     assert volumes.notes() == ["kept"]
     assert not [p for p in volumes.config.iterdir() if p.name.startswith(".restore-")]
+
+
+def test_what_a_restore_removes_from_the_inbox_during_its_clean_up_is_no_failure(
+    volumes: Volumes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    inbox = volumes.config / "inbox"
+    inbox.mkdir(exist_ok=True)
+    for name in ("gone.tar.gz", "old.tar.gz"):
+        (inbox / name).write_bytes(b"x")
+        os.utime(inbox / name, (0, 0))
+    listed = Path.glob
+
+    def one_goes(self: Path, pattern: str) -> list[Path]:
+        found = list(listed(self, pattern))
+        if self == inbox:
+            (inbox / "gone.tar.gz").unlink()
+        return found
+
+    monkeypatch.setattr(Path, "glob", one_goes)
+    assert volumes.archives.tidy_inbox(volumes.clock()) == 1
+    assert list(inbox.iterdir()) == []
 
 
 def _opened_while_moving_aside(monkeypatch: pytest.MonkeyPatch, volumes: Volumes) -> bytes:

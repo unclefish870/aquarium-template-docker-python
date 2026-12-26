@@ -2,10 +2,13 @@
 
 import io
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+
+# Any (QUA-02): a stand-in for a method.
+from typing import Any
 
 import pytest
 
@@ -279,3 +282,48 @@ def test_an_export_keeps_the_reserve_of_config_free(
         export(requester=ANNA)
     assert raised.value.message_key == "config_volume_full"
     assert [p for p in tmp_path.rglob("*") if p.is_file()] == []  # nothing half written stays
+
+
+def test_a_file_fetched_during_the_clean_up_is_no_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A web worker removes a file once it was sent whole, also while the worker process cleans."""
+    store = ConfigExports(ConfigFiles(tmp_path))
+    with store.writing("anna", "a.csv") as file:
+        file.write(b"x")
+    folder = next(entry for entry in tmp_path.iterdir() if entry.is_dir())
+    os.utime(folder / "a.csv", (0, 0))
+    with store.writing("anna", "fetched.csv") as file:
+        file.write(b"x")
+    looked = ConfigFiles.status
+
+    def fetched_meanwhile(self: ConfigFiles, relative: PurePosixPath) -> os.stat_result | None:
+        (folder / "fetched.csv").unlink(missing_ok=True)
+        return looked(self, relative)
+
+    monkeypatch.setattr(ConfigFiles, "status", fetched_meanwhile)
+    assert store.older_than(MOMENT) == 1
+    assert not folder.exists()
+
+
+def test_a_file_begun_during_the_clean_up_stays(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The clean-up removes a folder only while it is empty."""
+    store = ConfigExports(ConfigFiles(tmp_path))
+    with store.writing("anna", "old.csv") as file:
+        file.write(b"x")
+    folder = next(entry for entry in tmp_path.iterdir() if entry.is_dir())
+    os.utime(folder / "old.csv", (0, 0))
+
+    def begun_before(removes: Callable[[ConfigFiles, PurePosixPath], None]) -> Any:
+        def after(self: ConfigFiles, relative: PurePosixPath) -> None:
+            (folder / "new.csv").write_bytes(b"new")
+            removes(self, relative)
+
+        return after
+
+    for removes in ("remove_tree", "remove_empty"):  # whichever way the folder goes
+        monkeypatch.setattr(ConfigFiles, removes, begun_before(getattr(ConfigFiles, removes)))
+    assert store.older_than(MOMENT) == 1
+    assert (folder / "new.csv").read_bytes() == b"new"

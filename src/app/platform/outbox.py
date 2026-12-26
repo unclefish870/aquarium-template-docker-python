@@ -14,10 +14,11 @@ The outbox is never backed up (backup/adapters/local_data.py leaves it out).
 
 import hashlib
 import logging
+import os
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from pathlib import Path
-from typing import IO
+from typing import IO, BinaryIO
 
 from app.kernel.errors import AdapterError
 from app.kernel.events import Event
@@ -119,11 +120,37 @@ class Outbox:
 
     def local(self, name: str) -> Path | None:
         """The local file of a name, waiting or sent; `None` if there is none."""
+        found = self.found(name)
+        return None if found is None else found[0]
+
+    def found(self, name: str) -> tuple[Path, os.stat_result] | None:
+        """The local file of a name with its size and times; `None` if there is none.
+
+        A delivery in another process moves a waiting file to `sent/`: looked for in that order,
+        it is found before or after.
+        """
         for relative in (name, f"{SENT}/{name}"):
-            path = self._files.path(relative)
-            if path.is_file() and not path.is_symlink():
-                return path
+            status = self._files.status(relative)
+            if status is not None:
+                return self._files.path(relative), status
         return None
+
+    @contextmanager
+    def reading(self, name: str, *, start: int = 0) -> Iterator[BinaryIO]:
+        """A file of the outbox opened at `start`; one delivered meanwhile, wherever it is now.
+
+        Raises:
+            FileMissingError: It is neither here nor at its target.
+        """
+        with ExitStack() as stack:
+            yield self._opened(stack, name, start)
+
+    def _opened(self, stack: ExitStack, name: str, start: int) -> BinaryIO:
+        area = self._area()
+        for place in (area, area.below(SENT)):  # in the order of a delivery
+            with suppress(FileMissingError):
+                return stack.enter_context(place.read(name, start=start))
+        return stack.enter_context(self._target.read(name, start=start))
 
     def discard(self, name: str) -> None:
         """Removes the local file of a name, waiting or sent."""

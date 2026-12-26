@@ -3892,9 +3892,10 @@ replaced by the project README built from the template `.agents/skills/aquarium-
 (DOC-04), the template's `SECURITY.md` by the project's skeleton (SET-11, REL-11). The parts of the shipped documents in
 `docs/` that speak only about the template (how Aquarium itself is developed, the choice of a template and its variants,
 the checks of the template's own repository) stand between the HTML comments `aquarium:begin template` and
-`aquarium:end template`, or end their line with the HTML comment `aquarium:template`; they have no name and stand
-nowhere else but in section 0 of `AGENTS.md`, the switch between developing Aquarium and building with it. The start
-hook of that switch goes too: the keys that `settings` of `[template_only]` names in the agents' settings files.
+`aquarium:end template`, or end their line with the HTML comment `aquarium:template`. These markers have no name and
+stand nowhere else but in section 0 of `AGENTS.md`, the switch between developing Aquarium and building with it, and in
+`scripts/gates`, where each of the two is a `#` comment alone on its line. The start hook of that switch goes too: the
+keys that `settings` of `[template_only]` names in the agents' settings files.
 
 `scripts/prune` removes them together with the unused blocks (`--template-only`). A restore of a block and an update
 of the standards never bring them back (BLK-05, REL-13).
