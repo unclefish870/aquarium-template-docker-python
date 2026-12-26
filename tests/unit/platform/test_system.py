@@ -1,6 +1,9 @@
 """Program facts and volume probes."""
 
 import platform
+import re
+import shutil
+import subprocess
 import tomllib
 from pathlib import Path
 
@@ -54,6 +57,26 @@ def test_the_variant_of_the_family_is_named_with_the_program(tmp_path: Path) -> 
     assert (info.aquarium.variant, info.aquarium.name) == ("reef", "Aquarium Reef")
     assert "(Aquarium Reef 1.5.0, Python " in info.version_line()
     assert Standards("1.0.0").name == "Aquarium"
+
+
+@pytest.mark.parametrize("variant", ["", 'variant = "reef"\n'])
+def test_the_image_test_expects_the_name_the_program_gives(tmp_path: Path, variant: str) -> None:
+    """CTR-10: tests/e2e/run builds the name in the shell; a project's has the variant in it."""
+    targets = tmp_path / "config" / "build" / "targets.toml"
+    targets.parent.mkdir(parents=True)
+    text = f'[other]\nvariant = "x"\n[standards]\nversion = "1.5.0"\n{variant}[python]\n'
+    targets.write_text(text, encoding="utf-8")
+    source = (ROOT / "tests" / "e2e" / "run").read_text(encoding="utf-8")
+    family = re.search(r"^family\(\) \{.*?^\}$", source, re.M | re.S)
+    assert family
+    done = subprocess.run(  # noqa: S603 - bash with a fixed script, a list without shell
+        [shutil.which("bash") or "bash", "-c", f"{family.group(0)}\nfamily"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert done.stdout.strip() == read_program_info(ROOT / "pyproject.toml", targets).aquarium.name
 
 
 def test_a_pyproject_without_version_is_rejected(tmp_path: Path) -> None:

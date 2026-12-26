@@ -17,7 +17,7 @@ body:
     attributes:
       label: Version
       description: The version line of `aquarium --version`, or `[standards].version` in `config/build/targets.toml`.
-      placeholder: "aquarium 1.5.0rc1 (Aquarium 1.5.0-rc.1, Python 3.15.3)"
+      placeholder: "aquarium 1.5.0rc2 (Aquarium Reef 1.5.0-rc.2, Python 3.15.3)"
     validations:
       required: true
   - type: dropdown

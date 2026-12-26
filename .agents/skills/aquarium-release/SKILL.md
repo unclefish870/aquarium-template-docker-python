@@ -3,7 +3,7 @@ name: aquarium-release
 description: "Versions, publishing and standards updates of an Aquarium program: a SemVer version at every milestone end, with changelog entry and tag; 0.0.0 through 0.x to the scope's version; breaking changes; CHANGELOG.md with git-cliff; publishing only if the project publishes; updating and rolling back a deployment; the toolchain in every release; open-source files; the update check, applying or declining a newer version, what is new. Use when: a milestone ends and gets its version; choosing or checking a version number; writing the changelog or a migration section; deciding whether a change is breaking; publishing a version or pre-release; the update check at session start or extension cycle; a newer Aquarium version is offered, applied or declined; a toolchain release was uploaded; a deployment is updated or rolled back. Not for: packages, Python, Node.js, toolchain (aquarium-stack); the image (aquarium-container); commits, branches, merges, permissions (aquarium-workflow); the closing checklist (aquarium-closing)."
 license: MIT
 metadata:
-  version: "1.5.0-rc.1"
+  version: "1.5.0-rc.2"
   author: "Andreas Manz [unclefish870]"
 ---
 
@@ -163,7 +163,7 @@ scripts/update_standards decline X.Y.Z              # after the user's no
   brings for this project, from the changelog the command prints; the steps under `### Code changes` (also in a
   PATCH or MINOR, security fixes first) become a step of their own, a MAJOR version's migration notes a milestone of
   their own in the plan.
-- **Decline:** recorded for exactly that version; a newer one is offered again.
+- **Decline:** holds until a newer version is out; then the next one is offered, also when it was declined.
 
 The conversation, the dry run, the report, links, new `AGENTS.md` blocks and the migration milestone:
 [guide-standards.md](references/guide-standards.md).
@@ -224,8 +224,8 @@ not exist.
 | REL-09 | Image tags; update and rollback of a deployment, documented per target |
 | REL-10 | The GitHub pitfalls: irreversible publishing, limits, visibility, plan gaps |
 | REL-11 | The open-source files: always, with GitHub, when publishing |
-| REL-12 | Standards updates replace only template-owned files; migrations as a milestone |
-| REL-13 | The update check at session start and extension cycle; a decline holds for one version |
+| REL-12 | Standards updates go version by version, none skipped, and replace only template-owned files; migrations as a milestone |
+| REL-13 | The update check at session start and extension cycle; a decline holds until a newer version is out |
 
 All in [rules-release.md](references/rules-release.md). Close by: GIT-02, GIT-05, GIT-07, GIT-08, GIT-09, GIT-10,
 AUT-10 (in `aquarium-workflow`); PLN-05, PLN-19 (in `aquarium-planning`); CTR-12, CTR-14 (in `aquarium-container`);
@@ -264,7 +264,7 @@ CLI-08 (in `aquarium-backend`); FIN-10 (in `aquarium-closing`).
 - A breaking change without its migration steps in the changelog; a version that asks users to convert data by hand;
   a down-migration.
 - A breaking change of the API inside `/api/v1/` with the block `external-access`.
-- A standards update applied without the user's yes, or project code changed by it; a declined version offered again.
+- A standards update applied without the user's yes, or project code changed by it; a declined version offered again before a newer one is out; a version skipped.
 - A release or its attachments deleted without the keep/delete question and an explicit yes.
 
 ## 14. Files of this skill

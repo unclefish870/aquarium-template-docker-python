@@ -184,7 +184,8 @@ the data as it was and says so. Going back after a successful update restores th
 `scripts/update_standards apply` replaces only the files that belong to the template: the skills, the pointer files, the
 marked blocks of `AGENTS.md` and the chat package in `chat/`. Fixes and changes to the code of the foundation come with
 every release that has them, a patch release too, as steps under `### Code changes` in the changelog, security fixes
-first, and your agent carries them out in your project as a step of its own ([build.md](build.md#standards-updates)).
+first, and your agent carries them out in your project as a step of its own ([build.md](build.md#standards-updates)). A project
+that is several releases behind takes them one after the other; none is skipped.
 
 ## Running it
 

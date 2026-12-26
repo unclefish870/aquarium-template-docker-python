@@ -146,8 +146,8 @@ def clone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Clone:
 
 
 def test_only_the_state_that_was_green_here_goes_out(clone: Clone) -> None:
-    assert "`scripts/gates check`" in clone.push()
-    clone.green()
+    assert "check_push.py ready" in clone.push()
+    clone.green("push-green")
     assert clone.push() == ""
     clone.commit("feat: one more", "After the gates.")
     assert "was not green here" in clone.push()
@@ -156,7 +156,7 @@ def test_only_the_state_that_was_green_here_goes_out(clone: Clone) -> None:
 def test_a_release_branch_needs_its_proof_too(clone: Clone) -> None:
     clone.green()
     refused = clone.push("refs/heads/release-1.5.0-rc.1")
-    assert "release_proof.py 1.5.0-rc.1 PROJECT PROJECT" in refused
+    assert "release_proof.py 1.5.0-rc.1 [PROJECT]`" in refused
     clone.green("release-green")
     assert clone.push("refs/heads/release-1.5.0-rc.1") == ""
     clone.commit("docs: one more word", "After the proof.")

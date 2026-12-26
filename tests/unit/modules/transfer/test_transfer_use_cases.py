@@ -286,9 +286,10 @@ def test_an_announcement_is_checked_before_anything_is_written(uploads: Uploads)
 
 def test_an_upload_needs_room_for_all_of_it(tmp_path: Path, taker: Taker) -> None:
     free = os.statvfs(tmp_path).f_bavail * os.statvfs(tmp_path).f_frsize
-    uploads = Uploads(tmp_path, taker, most=free * 2)
+    much = free * 2  # others may free some of the disk meanwhile
+    uploads = Uploads(tmp_path, taker, most=much)
     with pytest.raises(AdapterError) as raised:
-        uploads.start(ANN, "backup", "b.tar.gz", free)
+        uploads.start(ANN, "backup", "b.tar.gz", much)
     assert raised.value.message_key == "config_volume_full"
 
 

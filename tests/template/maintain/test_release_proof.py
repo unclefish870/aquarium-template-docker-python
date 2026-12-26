@@ -62,7 +62,7 @@ class Release:
         _git(self.root, "switch", "-q", "-c", f"release-{VERSION}")
         _commit(self.root, VERSION, self.CHANGED)
         self.updated = self._project(folder / "updated", "1.4.0", VERSION)
-        self.made = self._project(folder / "made", VERSION)
+        self.project: Path | None = self.updated  # what the proof is given
         self.attachments = self.root / "toolchain/.release" / f"v{VERSION}"
         sums = ""
         for name in release_proof.ATTACHMENTS:
@@ -105,7 +105,7 @@ def release(tmp_path: Path) -> Release:
 
 
 def test_a_release_with_everything_green_gets_its_proof(release: Release, ran: list[str]) -> None:
-    release_proof.prove(release.root, VERSION, [release.updated, release.made])
+    release_proof.prove(release.root, VERSION, release.updated)
     assert release.proof() == _git(release.root, "rev-parse", "HEAD^{tree}")
     assert ran == [VERSION]
 
@@ -119,7 +119,7 @@ def _other_branch(release: Release) -> None:
 
 
 def _project_uncommitted(release: Release) -> None:
-    _write(release.made, "new.txt", "x")
+    _write(release.updated, "new.txt", "x")
 
 
 def _project_not_green(release: Release) -> None:
@@ -127,29 +127,32 @@ def _project_not_green(release: Release) -> None:
 
 
 def _project_changed_after(release: Release) -> None:
-    _write(release.made, "new.txt", "x")
-    _commit(release.made, VERSION)
+    _write(release.updated, "new.txt", "x")
+    _commit(release.updated, VERSION)
 
 
 def _project_tested_before(release: Release) -> None:
-    release.green(release.made, Release.CHANGED - 1)
+    release.green(release.updated, Release.CHANGED - 1)
 
 
 def _project_of_another_version(release: Release) -> None:
-    _commit(release.made, "1.4.1")
-    release.green(release.made)
+    _commit(release.updated, "1.4.1")
+    release.green(release.updated)
 
 
-def _none_updated(release: Release) -> None:
-    release.updated = release._project(release.root.parent / "third", VERSION)
+def _not_updated(release: Release) -> None:
+    release.project = release._project(release.root.parent / "other", VERSION)
 
 
-def _none_made(release: Release) -> None:
-    release.made = release._project(release.root.parent / "third", "1.4.0", VERSION)
+def _no_project(release: Release) -> None:
+    release.project = None
 
 
-def _one_project_twice(release: Release) -> None:
-    release.made = release.updated
+def _changed_since_the_candidate(release: Release) -> None:
+    release.project = None
+    _git(release.root, "tag", f"v{VERSION}-rc.1")
+    _write(release.root, "code.py", "x = 1\n")
+    _commit(release.root, VERSION, Release.CHANGED)
 
 
 def _no_last_release(release: Release) -> None:
@@ -190,9 +193,9 @@ def _attachments_before(release: Release) -> None:
         (_project_changed_after, "was not green with a whole"),
         (_project_tested_before, "tested before the last change"),
         (_project_of_another_version, "has Aquarium 1.4.1, not 1.5.0"),
-        (_none_updated, "no test project was updated from the last release, 1.4.0"),
-        (_none_made, "no test project was made from the release branch"),
-        (_one_project_twice, "2 different test projects"),
+        (_not_updated, "was not updated from the last release, 1.4.0"),
+        (_no_project, "the test project that was updated"),
+        (_changed_since_the_candidate, "the test project that was updated"),
         (_no_last_release, "no release tag"),
         (_no_attachments, "no attachments"),
         (_attachment_gone, "is not there"),
@@ -207,19 +210,17 @@ def test_without_one_of_its_parts_there_is_no_proof(
     _write(release.root, ".git/aquarium/release-green", "an older proof\n")
     broken(release)
     with pytest.raises(release_proof.MissingError, match=missing):
-        release_proof.prove(release.root, VERSION, [release.updated, release.made])
+        release_proof.prove(release.root, VERSION, release.project)
     assert release.proof() == ""
     assert ran == []
 
 
 def test_a_red_check_of_the_branch_leaves_no_proof(release: Release) -> None:
-    scripts = {"scripts/gates": '[ "$1" = check ]', "scripts/standards_release.py": ""}
-    for name, body in scripts.items():
-        _write(release.root, name, f"#!/bin/sh\n{body}\n" if body else "")
-        (release.root / name).chmod(0o755)
+    _write(release.root, "scripts/standards_release.py", "")
+    _write(release.root, "scripts/maintain/check_push.py", "raise SystemExit(1)\n")
     _commit(release.root, VERSION, Release.CHANGED)
-    with pytest.raises(release_proof.MissingError, match="full --part checks` is not green"):
-        release_proof.prove(release.root, VERSION, [release.updated, release.made])
+    with pytest.raises(release_proof.MissingError, match=r"check_push\.py ready` is not green"):
+        release_proof.prove(release.root, VERSION, release.updated)
     assert release.proof() == ""
 
 
@@ -228,7 +229,7 @@ def test_a_change_of_text_alone_keeps_the_tests_of_the_projects(
 ) -> None:
     _write(release.root, "CHANGELOG.md", "later\n")
     _commit(release.root, VERSION, Release.TESTED + 100)
-    release_proof.prove(release.root, VERSION, [release.updated, release.made])
+    release_proof.prove(release.root, VERSION, release.updated)
     assert release.proof()
     assert ran
 
@@ -243,5 +244,5 @@ def test_the_command_line_names_what_is_missing(
     release: Release, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(release_proof, "ROOT", release.root)
-    assert release_proof.main(["v9.9.9", str(release.updated), str(release.made)]) == 1
+    assert release_proof.main(["v9.9.9", str(release.updated)]) == 1
     assert "the branch release-9.9.9 is not checked out" in capsys.readouterr().err

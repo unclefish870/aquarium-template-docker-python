@@ -2,24 +2,41 @@
 
 All notable changes to Aquarium are documented in this file.
 
-## [1.5.0-rc.1] - 2026-12-25
+## [1.5.0-rc.2] - 2026-12-26
 
 ### Highlights
 
-Databases are safer: a commit counts as confirmed only once it is on the disk, and a process killed at the wrong moment
-no longer locks the program out of its own databases. A small change now sends about 20 KB to the disk instead of 300.
-Python 3.15.3 brings the newest security fixes, and a slow start no longer looks like a frozen database.
+Aquarium is becoming a family of three variants, Cove, Reef and Atoll, and today's template is its first one, Aquarium
+Reef. Databases are safer: a commit counts as confirmed only once it is on the disk, and a process killed at the wrong
+moment no longer locks the program out of its own databases. A change is checked much faster with the same safety, and
+an existing project takes a new version with one merge.
 
 ### Security
 
 - **Python 3.15.3** with SQLite 3.55.0, for the security fixes of the standard library, among them CVE-2026-16052 in
   `http.cookies` and CVE-2026-116566 in `socket.getaddrinfo`. Each fix was checked against 1.4.0: none closes a hole
   that someone outside could use there.
+- **The image** takes `glibc` 2.41-12+deb13u6, which closes 8 CVEs, and `libzstd` 1.5.7+dfsg-1+deb13u1, which closes
+  CVE-2026-124851, from the Debian snapshot of 2026-12-21.
+- **`starlette` 1.11.2** bounds the backtracking of its route matching.
 
 ### Added
 
+- **Variants:** the setup asks for the variant (`scripts/setup --variant`), with Reef as the first and only one so far.
+  What the variants share lies once at its normal place, `variants/reef/` holds only Reef's own files, and
+  `config/build/blocks.toml` names every part that not all of them have. The setup removes what belongs to the others.
+  The page "About" and `--version` name the variant (BLK-03, SET-05, ADR 0020).
+- **Updating the code of a project:** `scripts/update_standards code` lays out Aquarium's code before and after an
+  update as the project has it, so that Git merges the difference and keeps the project's own changes. Each code step in
+  the changelog says whom it concerns, `[all]` or a variant by name (REL-12).
+- **Database first with a test of its own:** `tests/structure/test_facts_in_code.py` finds facts that stand in the code
+  instead of a database, and `config/build/facts_in_code.toml` names the reason of each one that stays. DAT-15 knows two
+  exceptions and no third: a technical one with fixed conditions, and the user's own instruction for one named thing.
+- **Updates go from one version to the next.** Only the way from the release directly before is guaranteed.
+  `scripts/update_standards check` offers the version that follows the project's own, and `apply --version` refuses to
+  skip one (REL-12, REL-13).
 - **Locks in Aquarium's own repository:** no push, no new pull request and no manual run on GitHub goes through before
-  everything is green locally, and manual release commands are refused. A project made from the template has none of
+  the short check is green locally, and manual release commands are refused. A project made from the template has none of
   them.
 
 ### Changed
@@ -28,8 +45,25 @@ Python 3.15.3 brings the newest security fixes, and a slow start no longer looks
   `docs/build.md`). Each commit of one row sends 20 KB to the disk instead of 300, and a program writes a fifth more
   commits a second; small reads from a long log are about 5% slower with the new SQLite. The databases need no
   conversion, in either direction.
+- **The gates** run in parts, side by side where the computer has room for it. A part that was green does not run again
+  on the same files, a change runs only the parts and tests it can reach, and after a red part the same command goes on
+  where it stopped. `scripts/gates full` of a project took 16 to 20 minutes and takes about 10. No test was left out
+  (QUA-14).
+- **Kept results, events that wait for a webhook and the details of running uploads** are in the databases instead of
+  files of their own. Media types, the ways to sign in, the short forms of a schedule, the pairs of colors that are
+  checked and the icons and shortcuts of the installed app are tables of the reference database. An update and the
+  restore of an older backup take over what waits.
+- **The version line names the variant:** `myprog 1.4.2 (Aquarium Reef 1.5.0, Python 3.15.3)`.
+- **Schedules** such as `0 0 31 2 1` are accepted again: a day of the month that never comes, or a weekday. One that can
+  never run is still refused (`croniter` 8.0.1).
+- **Packages and toolchain:** Python packages (`croniter` 8.0.1, `starlette` 1.11.2; for development `playwright` 1.66.1
+  and `schemathesis` 4.36.4), npm packages (`@tabler/core` 1.8.5, `@tanstack/vue-table` 9.3.3, `bootstrap-vue-next`
+  1.5.1, `motion-v` 2.15.0; for development `knip` 6.57.0, `msw` 3.0.13, `vite` 8.4.5 and `vue-tsc` 3.4.4), `uv` 0.14.0,
+  the browser of the tests (Chromium 161.0.8219.4), the Debian snapshot (`20261221T000000Z`), and the images of Debian
+  13, PostgreSQL 19.0 and MySQL 9.7.4.
 - **The mutation suite** is cut into parts by the time its files take, so the parts end at about the same time.
 - **GitHub CI:** a run with a red job goes on to its end, so that everything red is known before the fix (REL-06).
+- **The README** in both languages presents the family and helps to choose a variant.
 
 ### Fixed
 
@@ -38,59 +72,84 @@ Python 3.15.3 brings the newest security fixes, and a slow start no longer looks
   power failure then, could lock the program out for good, although nothing was wrong with the database. It opens again
   now, also when an older version left it that way. The same error appeared when one process opened a database while the
   last one closed it.
+- **A process killed during a commit** no longer stops the others: when the shared index was full at that moment, every
+  commit failed until all processes had closed the database. Now they wait for room.
 - **Disk space of old log files:** every process gives it back within a second, no longer only at its end. Until now it
   could be up to 2 GB for each process and database.
 - **A wrong log file:** with more than 2 GB of log, a reader could get the bytes of another log file.
 - **A restore while another process opens a database** no longer spoils the restored database, and several processes
   that open a new database at the same moment no longer meet `database is locked`.
+- **A backup beside a starting process** no longer ends with an unexpected error. Every start checks `/config` with a
+  file of its own for a moment, and a backup took it for data that was gone before it was copied. A restore no longer
+  moves that file aside, which would have made the starting process refuse to start.
+- **A file delivered, fetched or removed at the same moment** no longer spoils the list of the backups, a download or
+  the clean-up of old files.
 - **False freezes at a slow start:** the Watcher reads from the kernel what a late answer of the database waits for. For
   the disk or a processor it waits up to 15 seconds, instead of ending every process after one second (CTR-15).
+- **Events of the Watcher, the Stewards and the Scribe,** such as `memory_stage`, could be chosen for a webhook but
+  never reached one. Now they do.
+- **An external database on MariaDB or MySQL:** a command no longer fails with `external_db_refused` when another
+  process creates the first tables in the same moment.
+- **Restoring a building block:** `scripts/prune --restore` no longer brings back lines of other blocks and languages
+  the project left out, nor the template's command instead of the program's.
+- **Projects without a building block:** one without `external-db` no longer keeps lines about it in `.env.example` and
+  `pyproject.toml`, and two integration tests no longer fail without `external-access`. The setup leaves no cache folder
+  of ruff behind.
+- **`scripts/gates full`** no longer ends red in its last part, the tests that run alone.
 - **The tests of the image** no longer fail in a project made from a release candidate: they compare the versions that
   the program names with the pinned ones.
 
 ### Code changes
 
-Carry these steps out in a project built with 1.4.0 (one built with an older version carries out the steps of each
-version in between first). The files come from the tag `v1.5.0-rc.1` of the template (`git -C <template checkout> show
-v1.5.0-rc.1:<path>`, or the release's source archive). What a file marks for something the project does not have stays
-out: everything from `aquarium:begin block <name>` to `aquarium:end block <name>` and each line with `aquarium:block
-<name>`, and the same with `language <code>` for a language it does not have. In Markdown, everything from the comment
-`aquarium:begin template` to `aquarium:end template` and each line with the comment `aquarium:template` stays out too,
-for that is about the template alone. A file the project changed itself: merge the change in, never overwrite it. The
-steps belong together, since every start refuses any pair of extension and SQLite but the tested one: all of them are
-one step (`fix(core): apply the code changes of Aquarium 1.5.0-rc.1`).
+Carry these steps out in a project built with 1.4.0, or with 1.5.0-rc.1, which then stands for 1.4.0 below. One built
+with an older version takes every version before this one first, one after the other. The files come from the tag
+`v1.5.0-rc.2` of the template. The steps belong together, since every start refuses any pair of the extension and SQLite
+but the tested one: all of them are one step (`fix(core): apply the code changes of Aquarium 1.5.0-rc.2`).
 
-1. [Reef] **Security and safe data: the extension and Python.**
-   - Take the stage `native` of the `Dockerfile` and the folder `config/build/patches/`, with
-     `config/build/patches/sqlite-multiwriter-0.7.0.patch` and `config/build/patches/.gitkeep`.
-   - In `config/build/targets.toml`, take the section `[sqlite_multiwriter]`, `version` and `build` of `[python]`, the
-     group `native` of `[debian_packages]`, and the `[[file]]` entry of `sqlite-multiwriter-0.7.0.tar.gz` in place of
-     the one of 0.6.5.
-   - Load the archive from the address in `source` of that entry to `toolchain/tools/sqlite-multiwriter-0.7.0.tar.gz`,
-     delete the one of 0.6.5, and check the new one with `scripts/update_toolchain verify`.
-   - Keep it where the project keeps the one of 0.6.5. In Git: write 0.7.0 instead of 0.6.5 in its line in `.gitignore`
-     and in its path under `[project]` in `config/build/blocks.toml`. In a release of the project, with the user's
-     permission: `scripts/update_toolchain upload` when the project does not publish releases, or
-     `scripts/update_toolchain stage` when it does, so that the archive stays staged until the next release.
-2. [all] **The files of Aquarium Core.** `git -C <template checkout> diff --name-status v1.4.0 v1.5.0-rc.1 -- src tests
-   scripts docs` lists them: take each changed (`M`) and new (`A`) file whose owner in `config/build/blocks.toml` is
-   Aquarium Core or a building block the project has; leave template-only files such as `scripts/maintain/`,
-   `tests/template/` and `docs/decisions/` out, and `docs/openapi.json`, which step 3 writes. Among them are
-   `src/app/platform/multiwriter.py` with the lock for opening a database, `src/app/entrypoints/watcher.py` and
-   `scripts/hooks/pre-push`, which checks nothing itself in a project.
-   - The changed pages in `docs/` name the project's own command and hold its own entries: merge the changes in, also
-     in each further language the project's documentation has.
-   - The other changes in the template's own `config/build/blocks.toml` are about its template-only files; a project
-     has none of them.
-3. [all] **What is written from them:** `scripts/update_toolchain update` (it loads Python 3.15.3 and writes its entries
-   and `config/build/bundled_runtime.toml`), `scripts/licenses generate`, `scripts/dev python scripts/generate_docs.py`,
-   and `scripts/dev bash -c 'ruff check --fix-only --select I src tests scripts && ruff format src tests scripts'`,
-   which puts the imports and the blank lines in order.
-4. [Reef] **The project's own code:** whatever opens one of the program's databases itself, past
-   `app.platform.database`, holds `multiwriter.opening()` around it; `tests/structure/test_transactions.py` names such a
-   place.
-5. [all] `scripts/gates full`, since this changes the foundation the data is stored on, then the commit with "Current
-   state" (GIT-12). Databases, documents, backups and settings stay as they are.
+1. [all] **The new tools first.** Take `scripts/update_standards`, `scripts/update_standards.py` and `scripts/prune.py`
+   from the new version: the older ones do not know the variants and cannot merge the code. Then let the new tool write
+   the rules once more, `scripts/update_standards apply --from <checkout of the tag>`: the older one leaves the markers
+   of the variants in them. This belongs to the commit of the update.
+2. [all] **Security and everything else, in one merge.** Lay out the code of both versions as the project has it, with
+   an empty folder beside the project: `scripts/update_standards code --old 1.4.0 --target ../aquarium-code`. Put the
+   three files of step 1 back, since the merge brings them too: `git checkout -- scripts/update_standards
+   scripts/update_standards.py scripts/prune.py`. Then let Git merge the difference: `git fetch ../aquarium-code`, then
+   `git cherry-pick --no-commit FETCH_HEAD`. Where both sides changed a file, show the user both and keep the project's
+   change. In `[uv]` of `config/build/targets.toml` that is the project's `mirror`, with the new `index_digest`; the new
+   image comes into the project's registry with the user's permission (`scripts/mirror_images --confirm`). The lock
+   files are taken from Aquarium and fitted to the project, as section 5 of
+   `.agents/skills/aquarium-release/references/guide-standards.md` says.
+3. [Reef] **The archive of the extension.** Load `sqlite-multiwriter-0.7.0.tar.gz` from the address in `source` of its
+   entry in `config/build/targets.toml` to `toolchain/tools/`, delete the one of 0.6.5, and check the new one with
+   `scripts/update_toolchain verify`. Keep it where the project keeps the one of 0.6.5. In Git: write 0.7.0 instead of
+   0.6.5 in its line in `.gitignore` and in its path under `[project]` in `config/build/blocks.toml`. In a release of
+   the project, with the user's permission: `scripts/update_toolchain upload` when the project does not publish
+   releases, or `scripts/update_toolchain stage` when it does, so that the archive stays staged until the next release.
+4. [all] **The project's own code** that used what has another place or name now:
+   - `FileCache`, `paths.file_cache` or `/config/cache`: `KeptResults` in `app.platform.results`; the count of the
+     clean-up is called `results`.
+   - `cron.normalize(text)` and `LocalCron(zone)` also take the short forms, from `app.platform.reference.facts`;
+     `ConfigUploads` takes the files, the records and the clock; `start_checks` of the bootstrap is part of
+     `at_this_version`.
+   - `counted` and `COUNT` come from `app.platform.counting`.
+   - A script that reads the output of `--version` takes the new form with the variant.
+5. [Reef] **Own code with a renamed module or its own way to a database:** `app.platform.multiwriter` is
+   `app.platform.database_engine`, `app.platform.scribe` is `app.platform.document_writer`, `tinydb_layouts` of the
+   dashboard is `document_layouts`, `tinydb_tool_directory` of the system module is `document_tool_directory`, and
+   `Write` comes from `app.platform.document_record`. Whatever opens one of the program's databases itself, past
+   `app.platform.database`, holds `database_engine.opening()` around it; `tests/structure/test_transactions.py` names
+   such a place.
+6. [all] **Own facts and texts.** Colors, icons, shortcuts, ways to sign in and media types that the project added to
+   the lists in the code go into the seeds in `reference/seed/`; a command of the project that changes schedules sets
+   `changes_schedules` in the catalog. A UI language of the project's own gets the new keys of
+   `config/frontend/i18n/en.json`.
+7. [all] **What is written from them:** `scripts/update_toolchain update` (it loads Python 3.15.3 and writes its
+   entries), `scripts/licenses generate`, `scripts/dev python scripts/generate_docs.py`, and `scripts/dev bash -c 'ruff
+   check --fix-only --select I src tests scripts && ruff format src tests scripts'`, which puts the imports and the
+   blank lines in order. Then `scripts/dev python scripts/facts_in_code.py pending` enters the facts it finds in the
+   project's own modules as `pending`, so that nothing turns red; propose a milestone that moves them into the database.
+8. [all] `scripts/gates full`, since this changes the foundation the data is stored on, then the commit with "Current
+   state" (GIT-12). The migrations run at the next start; databases, documents, backups and settings stay as they are.
 
 ## [1.4.0] - 2026-12-24
 

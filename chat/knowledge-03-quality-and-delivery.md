@@ -1,6 +1,6 @@
 # Aquarium Knowledge 3: Quality, Operations, Stack and Delivery
 
-> Aquarium v1.5.0-rc.1 — Generated from `.agents/skills/` (`scripts/chat_package.py`); do not edit.
+> Aquarium v1.5.0-rc.2 — Generated from `.agents/skills/` (`scripts/chat_package.py`); do not edit.
 > Testing and gates, code quality, security, container and deployment, operations, stack and licenses, documentation, releases and external access.
 
 ## Contents
@@ -9520,7 +9520,7 @@ scripts/update_standards decline X.Y.Z              # after the user's no
   brings for this project, from the changelog the command prints; the steps under `### Code changes` (also in a
   PATCH or MINOR, security fixes first) become a step of their own, a MAJOR version's migration notes a milestone of
   their own in the plan.
-- **Decline:** recorded for exactly that version; a newer one is offered again.
+- **Decline:** holds until a newer version is out; then the next one is offered, also when it was declined.
 
 The conversation, the dry run, the report, links, new `AGENTS.md` blocks and the migration milestone:
 [guide-standards.md](references/guide-standards.md).
@@ -9581,8 +9581,8 @@ not exist.
 | REL-09 | Image tags; update and rollback of a deployment, documented per target |
 | REL-10 | The GitHub pitfalls: irreversible publishing, limits, visibility, plan gaps |
 | REL-11 | The open-source files: always, with GitHub, when publishing |
-| REL-12 | Standards updates replace only template-owned files; migrations as a milestone |
-| REL-13 | The update check at session start and extension cycle; a decline holds for one version |
+| REL-12 | Standards updates go version by version, none skipped, and replace only template-owned files; migrations as a milestone |
+| REL-13 | The update check at session start and extension cycle; a decline holds until a newer version is out |
 
 All in [rules-release.md](references/rules-release.md). Close by: GIT-02, GIT-05, GIT-07, GIT-08, GIT-09, GIT-10,
 AUT-10 (in `aquarium-workflow`); PLN-05, PLN-19 (in `aquarium-planning`); CTR-12, CTR-14 (in `aquarium-container`);
@@ -9621,7 +9621,7 @@ CLI-08 (in `aquarium-backend`); FIN-10 (in `aquarium-closing`).
 - A breaking change without its migration steps in the changelog; a version that asks users to convert data by hand;
   a down-migration.
 - A breaking change of the API inside `/api/v1/` with the block `external-access`.
-- A standards update applied without the user's yes, or project code changed by it; a declined version offered again.
+- A standards update applied without the user's yes, or project code changed by it; a declined version offered again before a newer one is out; a version skipped.
 - A release or its attachments deleted without the keep/delete question and an explicit yes.
 
 ## 14. Files of this skill
@@ -10138,27 +10138,31 @@ projects.
 ## REL-12 Standards updates
 
 **Rule.** Every project records its Aquarium version in `[standards]` of `targets.toml`, with the template's address,
-license and copyright line, which `--version` and the page "About" name (LIC-01). `scripts/update_standards apply`
-(with `--version`, `--from <template checkout>`, also outside the project, or `--dry-run`) fetches newer versions
-read-only from the template repository, checks the
-skill's `SHA256SUMS` and replaces only template-owned files: the skill, the pointer files of the AI tools in use, the
-template-owned blocks of `AGENTS.md` and the chat package. It respects pruned blocks and unused AI tools and does not
-restore them; a template-owned file that is a link in the project is left alone and named. The agent recognizes new versions (REL-13), recommends the update and asks; the user decides. The update
-never changes code, so every version that fixes or changes the code of Aquarium Core, a patch or a minor one too,
-lists the steps for existing projects under `### Code changes` in its changelog entry, security fixes marked and
-first; each says in brackets whom it concerns (`[all]`, `[Reef]`). `scripts/update_standards code` lays Aquarium's
-code before and after out in Git, as this project has it, so that Git merges the difference and shows where the
-project changed the same lines. The agent carries them out after the update as a step of its own, security fixes before anything else. Code
-changes that a major version requires run as a milestone of their own, following the `### Migration` section.
-Standards versions follow SemVer: major = code migration needed, minor = new rules, options or blocks, patch =
-clarifications and fixes.
+license and copyright line, which `--version` and the page "About" name (LIC-01). `scripts/update_standards apply` (with
+`--version`, `--from <template checkout>`, also outside the project, or `--dry-run`) fetches newer versions read-only
+from the template repository, checks the skill's `SHA256SUMS` and replaces only template-owned files: the skill, the
+pointer files of the AI tools in use, the template-owned blocks of `AGENTS.md` and the chat package. It respects pruned
+blocks and unused AI tools and does not restore them; a template-owned file that is a link in the project is left alone
+and named. The agent recognizes new versions (REL-13), recommends the update and asks; the user decides. **An update
+goes from one version to the next, and none is ever skipped:** Aquarium guarantees only the way from the release
+directly before. A project that is several releases behind takes them one after the other, each one whole, with its code
+changes, green gates and commits, before the next begins; `check` offers only the next one, and `apply --version`
+refuses a later one. Release candidates do not count as versions here. The update never changes code, so every version
+that fixes or changes the code of Aquarium Core, a patch or a minor one too, lists the steps for existing projects under
+`### Code changes` in its changelog entry, security fixes marked and first; each says in brackets whom it concerns
+(`[all]`, `[Reef]`). `scripts/update_standards code` lays Aquarium's code before and after out in Git, as this project
+has it, so that Git merges the difference and shows where the project changed the same lines. The agent carries them out
+after the update as a step of its own, security fixes before anything else. Code changes that a major version requires
+run as a milestone of their own, following the `### Migration` section. Standards versions follow SemVer: major = code
+migration needed, minor = new rules, options or blocks, patch = clarifications and fixes.
 
 **Why.** The rules and Aquarium Core improve over time; projects should benefit, a security fix within days, without
 losing their own decisions or code.
 
-**Rejected alternatives.** "Merge the whole template": project code would be overwritten. "Never update": projects
-keep rules whose defects are already fixed. "Code steps only with a major version": a security fix in Aquarium Core
-would wait for the next major version.
+**Rejected alternatives.** "Straight to the newest version": every jump would be a way of its own that nobody has tried.
+"Merge the whole template": project code would be overwritten. "Never update": projects keep rules whose defects are
+already fixed. "Code steps only with a major version": a security fix in Aquarium Core would wait for the next major
+version.
 
 **Applies when.** A newer Aquarium version exists.
 
@@ -10169,12 +10173,12 @@ would wait for the next major version.
 **Rule.** At the start of every session and every extension cycle the agent checks, read-only through the public
 releases of the template repository (`scripts/update_standards check`), whether a newer Aquarium version exists. If so,
 it proposes it with a summary of the changes: "Load the update? yes/no". The user decides. A declined version is
-recorded (`scripts/update_standards decline <version>`, stored in `declined` in `[standards]` of `targets.toml`) and
-not offered again. A decline holds for exactly that version: the newest one not declined is offered, also a minor
-version after a declined major, and `scripts/update_standards apply` without `--version` never takes a declined one.
+recorded (`scripts/update_standards decline <version>`, stored in `declined` in `[standards]` of `targets.toml`) and not
+offered again until a newer one is out. Then the next version is offered, also when it is the declined one, since the
+way to the newer one leads through it (REL-12); `scripts/update_standards apply` without `--version` takes that one too.
 Without network access the check is skipped with a short note; a private template repository answers only with
-`GH_TOKEN` set, and the check says so and names the read-only way through `gh` signed in on the host
-(`gh release view -R <repository> --json tagName`). The check can be switched off (`update_check = false` in `[standards]`).
+`GH_TOKEN` set, and the check says so and names the read-only way through `gh` signed in on the host (`gh release view
+-R <repository> --json tagName`). The check can be switched off (`update_check = false` in `[standards]`).
 
 **Why.** Users do not watch the template repository. A short check at natural starting points keeps projects current
 without nagging.
@@ -10590,6 +10594,12 @@ scripts/update_standards check
 | `vX was declined; waiting for a newer version` | nothing |
 | `vA -> vB (major/minor/patch …)` with the release notes and "Load the update? yes/no" | propose it (§2) |
 
+**One version after the other (REL-12).** `check` offers only the version that follows the project's own, even when
+newer ones are out, and names those as "then one after the other". The agent takes that one whole: the update (§3), its
+code changes (§5), green gates, the commits. Then it runs `check` again for the next. It never goes to a later version
+at once, neither with `--version` nor with `--from`: only the way from the release directly before is tried and
+guaranteed.
+
 Pre-releases of Aquarium are offered only when the user asks for them (`check --include-prerelease`).
 `check --json` gives the same result for a script.
 
@@ -10642,7 +10652,7 @@ Read its report:
 | `new template-owned AGENTS.md block(s) to review` | a block the project did not have | read it; it applies from now |
 | `action: major standards update …` | the code needs a migration | plan the migration milestone (§5) |
 | `### Code changes` in an entry of the changelog | steps for the code of Aquarium Core in this project, for its variant only | carry them out (§5) |
-| `--- Standards changelog ---` | the entries of every version between the old one and the new one | the source of §4 |
+| `--- Standards changelog ---` | the entry of the new version | the source of §4 |
 
 Then:
 
@@ -10719,7 +10729,7 @@ entry, each with the files, the change and how to check it.
 - A step that brings the test of the facts in the code (DAT-15) enters what it finds in the project's own modules as
   `pending` (`scripts/dev python scripts/facts_in_code.py pending`), so that nothing turns red at once; the agent then
   proposes a milestone that moves these facts into the database.
-- Several versions at once: the steps of every version in order, oldest first.
+- Several versions behind: one whole update per version, oldest first (§1), never the steps of several at once.
 
 A MAJOR Aquarium version needs code changes that break the project, for example a new major version of a tool of the
 package. The changelog's `### Migration` section lists them.
@@ -10740,10 +10750,10 @@ After the user's no:
 scripts/update_standards decline 1.3.0
 ```
 
-- It records exactly that version in `[standards].declined`; the next check stays quiet until a newer version is out,
-  and then offers the newest one not declined, also a MINOR after a declined MAJOR.
-- `apply` without `--version` never takes a declined version; a user who changes their mind runs
-  `apply --version 1.3.0`.
+- `check` names the command with every version it declines. They are recorded in `[standards].declined`, and the next
+  check stays quiet until a newer one is out. Then it offers the next version, also when that one was declined, since
+  the way to the newer one leads through it.
+- A user who changes their mind runs `apply --version` with the next version.
 - The change to `targets.toml` goes with the next step's commit; the decision into `records/decisions.md`.
 - Switching the check off is the user's choice: `update_check = false` in `[standards]`.
 

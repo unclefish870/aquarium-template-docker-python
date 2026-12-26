@@ -499,27 +499,31 @@ projects.
 ## REL-12 Standards updates
 
 **Rule.** Every project records its Aquarium version in `[standards]` of `targets.toml`, with the template's address,
-license and copyright line, which `--version` and the page "About" name (LIC-01). `scripts/update_standards apply`
-(with `--version`, `--from <template checkout>`, also outside the project, or `--dry-run`) fetches newer versions
-read-only from the template repository, checks the
-skill's `SHA256SUMS` and replaces only template-owned files: the skill, the pointer files of the AI tools in use, the
-template-owned blocks of `AGENTS.md` and the chat package. It respects pruned blocks and unused AI tools and does not
-restore them; a template-owned file that is a link in the project is left alone and named. The agent recognizes new versions (REL-13), recommends the update and asks; the user decides. The update
-never changes code, so every version that fixes or changes the code of Aquarium Core, a patch or a minor one too,
-lists the steps for existing projects under `### Code changes` in its changelog entry, security fixes marked and
-first; each says in brackets whom it concerns (`[all]`, `[Reef]`). `scripts/update_standards code` lays Aquarium's
-code before and after out in Git, as this project has it, so that Git merges the difference and shows where the
-project changed the same lines. The agent carries them out after the update as a step of its own, security fixes before anything else. Code
-changes that a major version requires run as a milestone of their own, following the `### Migration` section.
-Standards versions follow SemVer: major = code migration needed, minor = new rules, options or blocks, patch =
-clarifications and fixes.
+license and copyright line, which `--version` and the page "About" name (LIC-01). `scripts/update_standards apply` (with
+`--version`, `--from <template checkout>`, also outside the project, or `--dry-run`) fetches newer versions read-only
+from the template repository, checks the skill's `SHA256SUMS` and replaces only template-owned files: the skill, the
+pointer files of the AI tools in use, the template-owned blocks of `AGENTS.md` and the chat package. It respects pruned
+blocks and unused AI tools and does not restore them; a template-owned file that is a link in the project is left alone
+and named. The agent recognizes new versions (REL-13), recommends the update and asks; the user decides. **An update
+goes from one version to the next, and none is ever skipped:** Aquarium guarantees only the way from the release
+directly before. A project that is several releases behind takes them one after the other, each one whole, with its code
+changes, green gates and commits, before the next begins; `check` offers only the next one, and `apply --version`
+refuses a later one. Release candidates do not count as versions here. The update never changes code, so every version
+that fixes or changes the code of Aquarium Core, a patch or a minor one too, lists the steps for existing projects under
+`### Code changes` in its changelog entry, security fixes marked and first; each says in brackets whom it concerns
+(`[all]`, `[Reef]`). `scripts/update_standards code` lays Aquarium's code before and after out in Git, as this project
+has it, so that Git merges the difference and shows where the project changed the same lines. The agent carries them out
+after the update as a step of its own, security fixes before anything else. Code changes that a major version requires
+run as a milestone of their own, following the `### Migration` section. Standards versions follow SemVer: major = code
+migration needed, minor = new rules, options or blocks, patch = clarifications and fixes.
 
 **Why.** The rules and Aquarium Core improve over time; projects should benefit, a security fix within days, without
 losing their own decisions or code.
 
-**Rejected alternatives.** "Merge the whole template": project code would be overwritten. "Never update": projects
-keep rules whose defects are already fixed. "Code steps only with a major version": a security fix in Aquarium Core
-would wait for the next major version.
+**Rejected alternatives.** "Straight to the newest version": every jump would be a way of its own that nobody has tried.
+"Merge the whole template": project code would be overwritten. "Never update": projects keep rules whose defects are
+already fixed. "Code steps only with a major version": a security fix in Aquarium Core would wait for the next major
+version.
 
 **Applies when.** A newer Aquarium version exists.
 
@@ -530,12 +534,12 @@ would wait for the next major version.
 **Rule.** At the start of every session and every extension cycle the agent checks, read-only through the public
 releases of the template repository (`scripts/update_standards check`), whether a newer Aquarium version exists. If so,
 it proposes it with a summary of the changes: "Load the update? yes/no". The user decides. A declined version is
-recorded (`scripts/update_standards decline <version>`, stored in `declined` in `[standards]` of `targets.toml`) and
-not offered again. A decline holds for exactly that version: the newest one not declined is offered, also a minor
-version after a declined major, and `scripts/update_standards apply` without `--version` never takes a declined one.
+recorded (`scripts/update_standards decline <version>`, stored in `declined` in `[standards]` of `targets.toml`) and not
+offered again until a newer one is out. Then the next version is offered, also when it is the declined one, since the
+way to the newer one leads through it (REL-12); `scripts/update_standards apply` without `--version` takes that one too.
 Without network access the check is skipped with a short note; a private template repository answers only with
-`GH_TOKEN` set, and the check says so and names the read-only way through `gh` signed in on the host
-(`gh release view -R <repository> --json tagName`). The check can be switched off (`update_check = false` in `[standards]`).
+`GH_TOKEN` set, and the check says so and names the read-only way through `gh` signed in on the host (`gh release view
+-R <repository> --json tagName`). The check can be switched off (`update_check = false` in `[standards]`).
 
 **Why.** Users do not watch the template repository. A short check at natural starting points keeps projects current
 without nagging.

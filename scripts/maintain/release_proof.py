@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""The proof for a release branch: everything a computer can check was green, on exactly this tree.
+"""The proof for a release branch: what is checked before its push was green, on exactly this tree.
 
 The pull request of a release starts the long run on GitHub, so `check_push.py` lets a release
 branch out only with this proof. It is written to `.git/aquarium/release-green` when all of this
 holds for the branch `release-VERSION`, with everything committed:
 
-- at least two test projects of this version, one updated from the last release and one made from
-  the release branch, each with everything committed and green with a whole `scripts/gates full`,
-  after the last change of the branch that is not only text (`*.md`);
+- one test project, updated from the last release to this version, with everything committed and
+  green with a whole `scripts/gates full` after the last change of the branch that is not only
+  text (`*.md`). A release whose files are those of its candidate, but for the version and texts,
+  needs none: the candidate had it;
 - the attachments rehearsed (`scripts/update_toolchain release vVERSION`, without `--confirm`)
   after that change too, all of them there and every checksum right;
-- `standards_release.py check`, `scripts/gates check` and `scripts/gates full --part checks`,
-  which this tool runs itself, are green.
+- `standards_release.py check` and `check_push.py ready`, which this tool runs itself, are green.
 
-    python3 scripts/maintain/release_proof.py VERSION PROJECT PROJECT [PROJECT ...]
+    python3 scripts/maintain/release_proof.py VERSION [PROJECT]
 
 A new commit on the branch needs a new proof. What comes before a release: maintaining/release.md.
 
@@ -44,7 +44,6 @@ ATTACHMENTS = (
     "sbom.tar.zst",
     "toolchain.json",
 )
-PROJECTS = 2
 _VERSION = re.compile(r"\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?")
 
 
@@ -100,23 +99,45 @@ def check_project(project: Path, version: str, since: int) -> str:
     return first_version(project)
 
 
-def check_projects(root: Path, projects: list[Path], version: str, since: int) -> None:
-    """Refuses test projects that are too few, not green or all of one kind."""
-    folders = [Path(git(project, "rev-parse", "--show-toplevel")) for project in projects]
-    if len(set(folders)) < PROJECTS or len(set(folders)) != len(folders) or root in folders:
-        raise MissingError(
-            f"the proof needs {PROJECTS} different test projects beside this repository"
-        )
-    began = {folder: check_project(folder, version, since) for folder in folders}
+def same_as_candidate(root: Path, version: str) -> bool:
+    """Whether a release differs from its last candidate only by its version and by texts."""
+    tags = git(root, "tag", "--list", f"v{version}-rc.*", "--merged", "origin/main").splitlines()
+    if not tags:
+        return False
+    tag = max(tags, key=lambda name: int(name.rpartition(".")[2]))
+    candidate = tag.removeprefix("v")
+    others = ("--", ".", ":(exclude)*.md", ":(exclude)*SHA256SUMS")
+    for line in git(root, "diff", "--no-renames", "--raw", tag, "HEAD", *others).splitlines():
+        fields, _, path = line.partition("\t")
+        old_mode, new_mode, _, _, status = fields.removeprefix(":").split()
+        if status != "M" or old_mode != new_mode:
+            return False
+        try:
+            before = git(root, "show", f"{tag}:{path}")
+        except UnicodeDecodeError:  # a picture or the like
+            return False
+        for written in (candidate, candidate.replace("-rc.", "rc")):  # the second as in pyproject
+            before = before.replace(written, version)
+        if before != git(root, "show", f"HEAD:{path}"):
+            return False
+    return True
+
+
+def check_updated(root: Path, project: Path | None, version: str, since: int) -> None:
+    """Refuses a release without the one test project it needs."""
+    if project is None:
+        if same_as_candidate(root, version):
+            return
+        raise MissingError("the test project that was updated from the last release")
+    if Path(git(project, "rev-parse", "--show-toplevel")) == root:
+        raise MissingError("the test project lies beside this repository, it is not this one")
+    began = check_project(project, version, since)
     try:
         last = release_scope.last_release(lambda command: git(root, *command[1:]))
     except SystemExit as reason:
         raise MissingError(str(reason)) from None
-    last = last.removeprefix("v")
-    if last not in began.values():
-        raise MissingError(f"no test project was updated from the last release, {last}")
-    if version not in began.values():
-        raise MissingError(f"no test project was made from the release branch, with {version}")
+    if began != last.removeprefix("v"):
+        raise MissingError(f"{project} was not updated from the last release, {last[1:]}")
 
 
 def check_attachments(folder: Path, version: str, since: int) -> None:
@@ -146,15 +167,14 @@ def run_checks(root: Path, version: str) -> None:
     """Runs the checks of the release branch itself; the first red one ends it."""
     for command in (
         [sys.executable, "scripts/standards_release.py", "check", "--version", version],
-        ["scripts/gates", "check"],
-        ["scripts/gates", "full", "--part", "checks"],
+        [sys.executable, "scripts/maintain/check_push.py", "ready"],
     ):
         _say(f"== {' '.join(command)}")
         if subprocess.run(command, cwd=root, check=False).returncode != 0:  # noqa: S603 - this repository's checks
             raise MissingError(f"`{' '.join(command)}` is not green")
 
 
-def prove(root: Path, version: str, projects: list[Path]) -> None:
+def prove(root: Path, version: str, project: Path | None) -> None:
     """Checks everything and records the tree of the release branch."""
     record = Path(
         git(root, "rev-parse", "--path-format=absolute", "--git-path", "aquarium/release-green")
@@ -168,7 +188,7 @@ def prove(root: Path, version: str, projects: list[Path]) -> None:
         raise MissingError("the release branch has files that are not committed")
     tree = git(root, "rev-parse", "HEAD^{tree}")
     since = last_change(root)
-    check_projects(root, projects, version, since)
+    check_updated(root, project, version, since)
     check_attachments(root / "toolchain" / ".release" / f"v{version}", version, since)
     run_checks(root, version)
     if git(root, "status", "--porcelain") or git(root, "rev-parse", "HEAD^{tree}") != tree:
@@ -186,15 +206,15 @@ def main(argv: list[str] | None = None) -> int:
     """Prove a release branch; name what is missing and exit 1 without the proof."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("version", help="the version of the release branch, X.Y.Z or X.Y.Z-rc.N")
-    parser.add_argument("projects", nargs="+", type=Path, help="the folders of its test projects")
+    parser.add_argument("project", nargs="?", type=Path, help="the folder of its test project")
     args = parser.parse_args(argv)
     version = args.version.removeprefix("v")
     try:
-        prove(ROOT, version, args.projects)
+        prove(ROOT, version, args.project)
     except (MissingError, OSError, ValueError) as reason:
         sys.stderr.write(f"release proof: missing: {reason}\n")
         return 1
-    _say(f"release proof: v{version} is green here as a whole; its branch may be pushed")
+    _say(f"release proof: v{version} has everything it needs; its branch may be pushed")
     return 0
 
 

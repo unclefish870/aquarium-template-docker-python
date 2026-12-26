@@ -175,15 +175,26 @@ _collected: list[str] = []  # the module that is collected now
 _all_collected: list[bool] = []
 
 
+def _is_left_out(name: str) -> bool:
+    """Whether the part leaves out the file `name` of the repository."""
+    # a file of a variant counts as at its place in the program, as in scripts/gates
+    placed = re.sub(r"^variants/[^/]+/", "", name)
+    return any(fnmatch.fnmatchcase(placed, one) for one in _LEFT_OUT) and not any(
+        fnmatch.fnmatchcase(placed, one) for one in _KEPT
+    )
+
+
 def _imported_by_a_helper() -> bool:
     """Whether the module that runs its top level just now is not the test module itself.
 
     Only the first test module that imports a helper runs it, so what it reads counts for all.
+    A file the part leaves out is no helper: what a script imports belongs to who imported it.
     """
     frame: FrameType | None = sys._getframe(1)
     while frame is not None:
         source = frame.f_code.co_filename
-        if frame.f_code.co_name == "<module>" and source.startswith(f"{ROOT}/"):
+        name = source.removeprefix(f"{ROOT}/")
+        if frame.f_code.co_name == "<module>" and name != source and not _is_left_out(name):
             return source != _collected[-1]
         frame = frame.f_back
     return False
@@ -223,11 +234,7 @@ def _watch_reads(event: str, arguments: tuple[object, ...]) -> None:
     name = os.path.abspath(path).removeprefix(f"{ROOT}/")  # noqa: PTH100 - fast, without touching the file
     # a compiled module stands for its source, which Python does not open then
     name = _COMPILED.sub(r"\1.py", name)
-    # a file of a variant counts as at its place in the program, as in scripts/gates
-    placed = re.sub(r"^variants/[^/]+/", "", name)
-    if name.startswith("/") or not any(fnmatch.fnmatchcase(placed, one) for one in _LEFT_OUT):
-        return
-    if (ROOT / name).is_file() and not any(fnmatch.fnmatchcase(placed, one) for one in _KEPT):
+    if not name.startswith("/") and _is_left_out(name) and (ROOT / name).is_file():
         if _collected and _imported_by_a_helper():
             _read_by_helpers.append(name)
             return

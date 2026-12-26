@@ -315,6 +315,7 @@ def test_every_part_is_known_and_leaves_out_only_files_there_are() -> None:
     # What only the template has, or a project takes out with a block.
     may_miss = {"maintaining/*", "chat/*", "scripts/maintain/*", "tests/template/*"}
     may_miss |= {".agents/*", ".claude/*", ".cursor/*", ".gemini/*", ".github/*"}
+    may_miss |= {".github/instructions/*"}  # the hints for one of the AI tools
     may_miss |= {"tests/e2e/database"}
     assert missing <= may_miss
     if blocks.TEMPLATE:
@@ -351,6 +352,22 @@ def test_a_part_without_a_place_in_the_table_is_found() -> None:
     assert _tables_of_the_parts("| `quick` | the tests | always |\n") == []
 
 
+def _watched(*tests: Path, leaves_out: str, keeps: str = "") -> subprocess.CompletedProcess[str]:
+    """Runs test files as a part of the gates that leaves out some files."""
+    return subprocess.run(  # noqa: S603 - fixed pytest call on the given test files
+        [
+            *(sys.executable, "-m", "pytest", "-q", "-p", "conftest", "-p", "no:cacheprovider"),
+            *("-c", str(blocks.ROOT / "pyproject.toml"), "--rootdir", str(blocks.ROOT)),
+            *map(str, tests),
+        ],
+        cwd=blocks.ROOT,
+        env=_environment(AQUARIUM_PART_LEAVES_OUT=leaves_out, AQUARIUM_PART_KEEPS=keeps),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
 def test_a_test_that_reads_a_file_its_part_leaves_out_fails(tmp_path: Path) -> None:
     """QUA-14: tests/conftest.py watches the reads, so the lists of scripts/gates stay true."""
     test = tmp_path / "test_reads.py"
@@ -373,24 +390,22 @@ def test_a_test_that_reads_a_file_its_part_leaves_out_fails(tmp_path: Path) -> N
         "\n\ndef test_import():\n    pass\n",
         encoding="utf-8",
     )
-    done = subprocess.run(  # noqa: S603 - fixed pytest call on two test files
-        [
-            *(sys.executable, "-m", "pytest", "-q", "-p", "conftest", "-p", "no:cacheprovider"),
-            *("-c", str(blocks.ROOT / "pyproject.toml"), "--rootdir", str(blocks.ROOT)),
-            *(str(test), str(imports)),
-        ],
-        cwd=blocks.ROOT,
-        env=_environment(
-            AQUARIUM_PART_LEAVES_OUT="docs/* *.md", AQUARIUM_PART_KEEPS="docs/installation.md"
-        ),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    done = _watched(test, imports, leaves_out="docs/* *.md", keeps="docs/installation.md")
     for name in ("faq", "cli", "data"):
         said = f"docs/{name}.md, which its part of scripts/gates leaves out"
         assert said in done.stdout, done.stdout
     assert "6 passed" in done.stdout and "3 errors" in done.stdout, done.stdout
+
+
+def test_what_a_script_imports_counts_only_for_the_tests_that_import_it(tmp_path: Path) -> None:
+    """QUA-14: `scripts/gates full` collects every test for `serial`, also those of the scripts."""
+    script = tmp_path / "test_script.py"
+    script.write_text("import finish\n\n\ndef test_script():\n    assert finish\n", "utf-8")
+    other = tmp_path / "test_other.py"
+    other.write_text("def test_other():\n    pass\n", encoding="utf-8")
+    done = _watched(script, other, leaves_out="scripts/*")
+    assert "scripts/setup.py" in done.stdout, done.stdout  # what scripts/finish.py imports
+    assert re.search(r"\b2 passed\b.*\b1 error\b", done.stdout), done.stdout
 
 
 def test_vitest_and_the_audits_leave_out_nothing_they_name() -> None:

@@ -1,6 +1,6 @@
 # Aquarium Knowledge 2: Architecture, Backend, Data and Interface
 
-> Aquarium v1.5.0-rc.1 — Generated from `.agents/skills/` (`scripts/chat_package.py`); do not edit.
+> Aquarium v1.5.0-rc.2 — Generated from `.agents/skills/` (`scripts/chat_package.py`); do not edit.
 > Architecture and building blocks, backend commands and jobs, persistence and backup, frontend Vue app and UI design.
 
 ## Contents

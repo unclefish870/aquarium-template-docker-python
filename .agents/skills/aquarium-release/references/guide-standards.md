@@ -25,6 +25,12 @@ scripts/update_standards check
 | `vX was declined; waiting for a newer version` | nothing |
 | `vA -> vB (major/minor/patch …)` with the release notes and "Load the update? yes/no" | propose it (§2) |
 
+**One version after the other (REL-12).** `check` offers only the version that follows the project's own, even when
+newer ones are out, and names those as "then one after the other". The agent takes that one whole: the update (§3), its
+code changes (§5), green gates, the commits. Then it runs `check` again for the next. It never goes to a later version
+at once, neither with `--version` nor with `--from`: only the way from the release directly before is tried and
+guaranteed.
+
 Pre-releases of Aquarium are offered only when the user asks for them (`check --include-prerelease`).
 `check --json` gives the same result for a script.
 
@@ -77,7 +83,7 @@ Read its report:
 | `new template-owned AGENTS.md block(s) to review` | a block the project did not have | read it; it applies from now |
 | `action: major standards update …` | the code needs a migration | plan the migration milestone (§5) |
 | `### Code changes` in an entry of the changelog | steps for the code of Aquarium Core in this project, for its variant only | carry them out (§5) |
-| `--- Standards changelog ---` | the entries of every version between the old one and the new one | the source of §4 |
+| `--- Standards changelog ---` | the entry of the new version | the source of §4 |
 
 Then:
 
@@ -154,7 +160,7 @@ entry, each with the files, the change and how to check it.
 - A step that brings the test of the facts in the code (DAT-15) enters what it finds in the project's own modules as
   `pending` (`scripts/dev python scripts/facts_in_code.py pending`), so that nothing turns red at once; the agent then
   proposes a milestone that moves these facts into the database.
-- Several versions at once: the steps of every version in order, oldest first.
+- Several versions behind: one whole update per version, oldest first (§1), never the steps of several at once.
 
 A MAJOR Aquarium version needs code changes that break the project, for example a new major version of a tool of the
 package. The changelog's `### Migration` section lists them.
@@ -175,10 +181,10 @@ After the user's no:
 scripts/update_standards decline 1.3.0
 ```
 
-- It records exactly that version in `[standards].declined`; the next check stays quiet until a newer version is out,
-  and then offers the newest one not declined, also a MINOR after a declined MAJOR.
-- `apply` without `--version` never takes a declined version; a user who changes their mind runs
-  `apply --version 1.3.0`.
+- `check` names the command with every version it declines. They are recorded in `[standards].declined`, and the next
+  check stays quiet until a newer one is out. Then it offers the next version, also when that one was declined, since
+  the way to the newer one leads through it.
+- A user who changes their mind runs `apply --version` with the next version.
 - The change to `targets.toml` goes with the next step's commit; the decision into `records/decisions.md`.
 - Switching the check off is the user's choice: `update_check = false` in `[standards]`.
 

@@ -4,8 +4,8 @@
 Commands:
 - `check`: read-only check against the template repository's releases on GitHub (default command).
   Skips cleanly when `update_check = false` or when offline; skips a declined version until a newer
-  version exists.
-- `apply`: fetches a newer template version (read-only) and replaces only template-owned files:
+  version exists. It offers the version that follows the project's own: none is skipped.
+- `apply`: fetches the next template version (read-only) and replaces only template-owned files:
   the Aquarium skills `.agents/skills/aquarium-*/**`, pointer files of active AI tools,
   template-owned blocks of `AGENTS.md` and `chat/**` (when present); a skill the template dropped
   goes. Respects pruned building blocks (their skills and those skills' pointers too), languages
@@ -15,7 +15,7 @@ Commands:
   folder is a Git repository with the commits `before` and `after`, so that the project takes what
   changed with `git fetch <folder>` and `git cherry-pick --no-commit FETCH_HEAD`, a three-way merge
   that keeps the project's own changes. It changes nothing in the project itself.
-- `decline <version>`: records a version in `[standards].declined` of `config/build/targets.toml`
+- `decline <version> ...`: records versions in `[standards].declined` of `config/build/targets.toml`
   so it is not offered again.
 """
 
@@ -188,6 +188,7 @@ class CheckResult:
     kind: str = ""
     releases: tuple[ReleaseInfo, ...] = ()
     detail: str = ""
+    undeclined: tuple[SemVer, ...] = ()  # the newer versions a "no" declines
 
 
 @dataclass(slots=True)
@@ -344,9 +345,8 @@ def check_updates(
     )
     if not newer:
         return CheckResult(status="current", current=config.version)
-    # A decline holds for exactly that version (REL-13): the newest one not declined is offered.
-    offered = [rel for rel in newer if rel.version not in config.declined]
-    if not offered:
+    # A decline holds until a newer version is out (REL-13); then the way there leads through it.
+    if all(rel.version in config.declined for rel in newer):
         latest = newer[-1].version
         return CheckResult(
             status="declined",
@@ -354,13 +354,17 @@ def check_updates(
             latest=latest,
             kind=classify_change(config.version, latest),
         )
-    latest = offered[-1].version
+    # One version after the other (REL-12); a candidate only while its release is not out.
+    following = next((rel for rel in newer if not rel.prerelease), newer[-1])
+    later = [str(rel.version) for rel in newer if rel.version > following.version]
     return CheckResult(
         status="update_available",
         current=config.version,
-        latest=latest,
-        kind=classify_change(config.version, latest),
-        releases=tuple(offered),
+        latest=following.version,
+        kind=classify_change(config.version, following.version),
+        releases=(following,),
+        detail=f"then one after the other: {', '.join(later)}" if later else "",
+        undeclined=tuple(rel.version for rel in newer if rel.version not in config.declined),
     )
 
 
@@ -409,11 +413,11 @@ def _replace_toml_list(text: str, section: str, key: str, values: list[str]) -> 
     return "".join(out)
 
 
-def decline_version(root: Path, raw_version: str) -> list[str]:
-    """Records `raw_version` in `[standards].declined` of `targets.toml` (REL-13)."""
-    version = parse_version(raw_version)
+def decline_version(root: Path, *raw_versions: str) -> list[str]:
+    """Records the versions in `[standards].declined` of `targets.toml` (REL-13)."""
+    versions = {parse_version(raw) for raw in raw_versions}
     config = load_standards(root)
-    declined = sorted({*config.declined, version})
+    declined = sorted({*config.declined, *versions})
     values = [str(item) for item in declined]
     path = root / TARGETS_PATH
     text = path.read_text(encoding="utf-8")
@@ -427,7 +431,9 @@ def decline_version(root: Path, raw_version: str) -> list[str]:
         )
     updated = _replace_toml_list(text, "standards", "declined", values)
     if updated == path.read_text(encoding="utf-8"):
-        raise ValueError(f"could not record {version} in [standards] of {TARGETS_PATH}")
+        if versions <= set(config.declined):
+            return values
+        raise ValueError(f"could not record the versions in [standards] of {TARGETS_PATH}")
     path.write_text(updated, encoding="utf-8")
     return values
 
@@ -938,6 +944,26 @@ def _apply_template(root: Path, template: Path, *, dry_run: bool, allow_same: bo
     return report
 
 
+def _refuse_a_jump(
+    config: StandardsConfig, target: SemVer, fetcher: Callable[[str], list[ReleaseInfo]]
+) -> None:
+    """Refuses an update that skips a release (REL-12); without the list there is nothing to say."""
+    try:
+        releases = fetcher(config.repository)
+    except (urllib.error.URLError, OSError, ValueError):
+        return
+    between = [
+        rel.version
+        for rel in releases
+        if not rel.prerelease and config.version < rel.version < target
+    ]
+    if between:
+        raise ValueError(
+            f"{target} skips {', '.join(map(str, sorted(between)))}: an update goes from one "
+            f"version to the next (REL-12). First apply --version {min(between)}"
+        )
+
+
 def apply_update(  # noqa: PLR0913 - explicit CLI options for apply
     root: Path,
     *,
@@ -972,6 +998,8 @@ def apply_update(  # noqa: PLR0913 - explicit CLI options for apply
         raise ValueError(f"refusing downgrade from {config.version} to {target}")
     if kind == "same":
         return UpdateReport(old_version=config.version, new_version=target, kind="same")
+    if version is not None:
+        _refuse_a_jump(config, target, fetcher or fetch_releases)
     with tempfile.TemporaryDirectory(prefix="aquarium-standards-") as temp:
         fetched = _fetch_template_tag(config.repository, target, Path(temp) / "template")
         return _apply_from_dir(root, fetched, dry_run=dry_run)
@@ -1033,10 +1061,12 @@ def _print_check(result: CheckResult, *, as_json: bool) -> int:
         f"update_standards: v{result.current} -> v{result.latest} ({_kind_note(result.kind)})\n"
     )
     sys.stdout.writelines(f"{line}\n" for line in _summarize_releases(result.releases))
+    if result.detail:
+        sys.stdout.write(f"  {result.detail}\n")
     sys.stdout.write(
         f"Load the update? yes/no\n"
         f"  yes: scripts/update_standards apply --version {result.latest}\n"
-        f"  no:  scripts/update_standards decline {result.latest}\n"
+        f"  no:  scripts/update_standards decline {' '.join(map(str, result.undeclined))}\n"
     )
     return 0
 
@@ -1102,7 +1132,9 @@ def _parser() -> argparse.ArgumentParser:
     check.add_argument("--json", action="store_true", dest="as_json", help="machine-readable JSON")
 
     apply_p = sub.add_parser("apply", help="replace template-owned files from a newer version")
-    apply_p.add_argument("--version", default=None, help="target SemVer version (default: latest)")
+    apply_p.add_argument(
+        "--version", default=None, help="target SemVer version (default: the next)"
+    )
     apply_p.add_argument("--from", dest="source", type=Path, help="local template checkout path")
     apply_p.add_argument("--dry-run", action="store_true", help="show what would change only")
     apply_p.add_argument("--include-prerelease", action="store_true", help="include pre-releases")
@@ -1115,8 +1147,8 @@ def _parser() -> argparse.ArgumentParser:
     code.add_argument("--version", default=None, help="the version it is to get (default: its own)")
     code.add_argument("--from", dest="source", type=Path, help="local checkout of that version")
 
-    decline = sub.add_parser("decline", help="record a declined version in targets.toml (REL-13)")
-    decline.add_argument("version", help="SemVer version to decline, e.g. 1.1.0")
+    decline = sub.add_parser("decline", help="record declined versions in targets.toml (REL-13)")
+    decline.add_argument("versions", nargs="+", help="SemVer versions to decline, e.g. 1.1.0")
     return parser
 
 
@@ -1133,7 +1165,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             return _print_check(result, as_json=getattr(args, "as_json", False))
         if command == "decline":
-            declined = decline_version(args.root, args.version)
+            declined = decline_version(args.root, *args.versions)
             sys.stdout.write(
                 f"update_standards: recorded declined version(s): {', '.join(declined)}\n"
             )
